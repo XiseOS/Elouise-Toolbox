@@ -1,0 +1,115 @@
+<div class="elouise-toolbox-card">
+  <header class="aer-chat-header">
+    <h2>{{itemName}}</h2>
+    {{#if noSave}}
+      <div class="aer-header-sub">No Saving Throw</div>
+    {{else}}
+      <div class="aer-header-sub">{{localize "AOE.Chat.SaveText" dc=saveDC type=saveType}}</div>
+    {{/if}}
+    {{#if status}}
+      <div class="aer-status-line aer-status-{{status.key}}"><i class="fas {{status.icon}}"></i> {{status.text}}</div>
+    {{/if}}
+
+    {{#if (ne damageTotal null)}}
+      <div style="display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 5px;">
+        <span class="aer-damage-roll" style="margin-top: 0; display: inline;" data-tooltip="{{#if damageTooltip}}{{damageTooltip}}{{else}}{{damageFormula}}{{/if}}" data-tooltip-direction="UP">
+          {{localize "AOE.Chat.Damage"}} {{#if damageBreakdown}}{{damageBreakdown}}{{else}}{{damageTotal}}{{/if}}
+        </span>
+        <button type="button" class="edit-damage-btn aer-btn-dos" data-tooltip="Edit Damage" style="width: auto; flex: 0 0 auto; font-size: 0.85em;">
+          <i class="fas fa-pencil-alt"></i>
+        </button>
+      </div>
+    {{/if}}
+  </header>
+
+  <div class="aer-targets-section">
+    {{#each targets}}
+      <div class="target-row" data-token-id="{{id}}" style="{{#if hasApplied}}opacity: 0.85;{{/if}}">
+        
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <div class="aer-target-identity" style="display: flex; align-items: center; flex: 1; overflow: hidden; padding-right: 8px; cursor: pointer;" data-tooltip="Click to pan to token">
+            <img class="aer-token-img" src="{{img}}" width="28" height="28" style="border: none; margin-right: 8px; border-radius: 4px;" />
+            <span class="aer-target-name" title="{{name}}">{{name}}</span>
+          </div>
+          
+          <div style="display: flex; align-items: center; gap: 8px;">
+            {{#if isHealing}}
+              <span class="aer-status-heal">{{localize "AOE.Chat.Healing"}}</span>
+            {{else if isImmune}}
+              <span class="aer-status-immune">{{localize "AOE.Chat.Immune"}}</span>
+            {{else if ../noSave}}
+              <span style="font-weight: bold; color: var(--aer-danger); font-size: 0.9em;">Auto-Hit</span>
+            {{else if hasRolled}}
+              <span class="aer-roll-total" style="font-weight: bold; font-size: 1.1em;" data-tooltip="{{rollTooltip}}" data-tooltip-direction="UP">{{rollTotal}}</span>
+              <div style="display: flex; align-items: center; gap: 4px;">
+                {{#if ../isGM}}
+                  <button class="step-dos-btn aer-btn-dos" data-token-id="{{id}}" data-direction="down" data-tooltip="{{localize 'AOE.Chat.DecreaseDos'}}"><i class="fas fa-chevron-down"></i></button>
+                {{/if}}
+                
+                <span class="aer-dos-pill aer-dos-{{degreeOfSuccess}}">{{dosLabel}}</span>
+                
+                {{#if ../isGM}}
+                  <button class="step-dos-btn aer-btn-dos" data-token-id="{{id}}" data-direction="up" data-tooltip="{{localize 'AOE.Chat.IncreaseDos'}}"><i class="fas fa-chevron-up"></i></button>
+                {{/if}}
+              </div>
+            {{else}}
+              <button class="roll-save-btn" data-token-id="{{id}}" style="padding: 2px 8px; font-size: 0.9em;">
+                <i class="fas fa-dice-d20"></i> {{localize "AOE.Chat.SaveBtn"}}
+              </button>
+            {{/if}}
+
+            {{#if hasApplied}}
+              <button type="button" class="toggle-applied-btn aer-btn-dos" data-token-id="{{id}}" data-tooltip="Applied (Click to reset for re-application)" style="color: var(--aer-healing); font-size: 0.95em;">
+                <i class="fas fa-check-circle"></i>
+              </button>
+            {{/if}}
+
+            {{#if ../isGM}}
+              <button type="button" class="remove-target-btn aer-btn-dos" data-token-id="{{id}}" data-tooltip="Remove Target" style="color: var(--aer-danger); margin-left: 2px; font-size: 0.9em;">
+                <i class="fas fa-times"></i>
+              </button>
+            {{/if}}
+          </div>
+        </div>
+
+        {{#if hasRolled}}
+        <div style="display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 6px;">
+          {{#if showUnadjusted}}
+            <span class="aer-unadjusted" style="font-size: 0.75em; color: #888; text-decoration: line-through; margin-right: auto;" data-tooltip="{{localize 'AOE.Chat.OriginalResult'}}">{{unadjustedDosLabel}}</span>
+          {{/if}}
+          
+          <button type="button" class="hero-point-btn aer-hero-point-btn {{#if hasUsedHeroPoint}}aer-hero-point-used{{/if}}" data-token-id="{{id}}" title="{{localize 'AOE.Chat.HeroPoint'}}">
+            <i class="fas fa-star"></i>
+          </button>
+        </div>
+        {{/if}}
+
+      </div>
+    {{/each}}
+  </div>
+
+ <div class="aer-gm-controls" style="display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--aer-border); padding-top: 10px;">
+    {{#if pendingReview}}
+      <div class="aer-gm-review-banner">
+        <button type="button" class="confirm-broadcast-btn" style="width: 100%; background: #27ae60; color: white; border: 1px solid #1e8449; font-weight: bold;">
+          <i class="fas fa-bullhorn"></i> Show to players
+        </button>
+      </div>
+    {{/if}}
+    <div class="aer-main-actions">
+      {{#unless noSave}}
+        <button type="button" class="roll-all-npcs-btn"><i class="fas fa-users"></i> {{localize "AOE.Chat.RollNPCs"}}</button>
+      {{/unless}}
+      {{#unless hideRollDamage}}
+        <button type="button" class="roll-damage-btn"><i class="fas fa-dice"></i> {{localize "AOE.Chat.RollDamage"}}</button>
+      {{/unless}}
+    </div>
+    <button type="button" class="apply-damage-btn">{{#if effectsOnly}}<i class="fas fa-hand-sparkles"></i> {{localize "AOE.Chat.ApplyEffectsOnly"}}{{else}}<i class="fas fa-heart-broken"></i> {{localize "AOE.Chat.ApplyDamage"}}{{/if}}</button>
+    <div class="aer-tools">
+      <button type="button" class="add-targets-btn" data-tooltip="Add the tokens you have selected to this card"><i class="fas fa-user-plus"></i> Add selected</button>
+      {{#if templateId}}
+        <button type="button" class="rescan-area-btn" data-tooltip="Look again for who is in the area, after moving it"><i class="fas fa-sync-alt"></i> Re-scan area</button>
+      {{/if}}
+    </div>
+  </div>
+</div>

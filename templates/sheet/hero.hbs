@@ -1,0 +1,40 @@
+<header class="char-header" data-tooltip-direction="DOWN">
+    <section class="char-details">
+        <h1 class="char-name">
+            <input name="name" type="text" value="{{actor.name}}" placeholder="{{localize "PF2E.CharacterNamePlaceholder"}}" spellcheck="false" />
+        </h1>
+        <p class="elo-line">{{elo.line}}</p>
+        {{#with headerResource as |resource|}}
+            <div class="dots">
+                <span class="label">{{localize resource.label}}</span>
+                <span class="pips elo-lilies" data-action="adjust-resource" data-resource="{{resource.slug}}"
+                    data-tooltip="{{localize "PF2E.Actor.ResourceRatio" value=resource.value max=resource.max resource=(localize resource.label)}}">
+                    {{#times resource.max as |idx|}}<i class="lily{{#if (gt resource.value idx)}} open{{/if}}" style="--i: {{idx}}"></i>{{/times}}
+                </span>
+            </div>
+        {{/with}}
+    </section>
+
+    <section class="elo-hero-side">
+        <div class="elo-find" role="search">
+            <i class="fa-solid fa-magnifying-glass" inert></i>
+            <input type="text" class="elo-find-box" placeholder="Find and use anything" aria-label="Find a skill, action, spell, feat or item and use it" spellcheck="false" />
+            <div class="elo-found" hidden></div>
+        </div>
+        <section class="char-level">
+            <div class="level">
+                <label>{{localize "PF2E.LevelLabel"}}</label>
+                <input name="system.details.level.value" type="number" value="{{data.details.level.value}}" placeholder="1" size="2" />
+            </div>
+            <div class="exp-data">
+                <div class="exp-input">
+                    <label>XP</label>
+                    <input name="system.details.xp.value" type="text" value="{{data.details.xp.value}}" data-dtype="Number" data-allow-delta data-min="0" placeholder="0" size="4" />
+                    <span class="max"> / </span>
+                    <input name="system.details.xp.max" type="text" value="{{data.details.xp.max}}" data-dtype="Number" placeholder="1000" size="4" />
+                                    </div>
+                <span class="elo-xp" style="--part: {{elo.xp}}"></span>
+            </div>
+        </section>
+    </section>
+</header>

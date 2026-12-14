@@ -1,0 +1,596 @@
+// Spirit form: the lasting look of a character who is a spirit (Elouise). Soft mist lies close round her token and
+// drifts through its art: her colours go a little towards pale moonlight where it passes, her edge glows, her lower
+// part thins into it and gathers again. The mist is computed, not a picture: it billows unevenly and never repeats.
+// When she moves, nothing leans or swings; she leaves a faint breath of mist behind that fades. Until switched off.
+//
+// On or off is a flag on the actor ("spiritForm"), so it holds through reloads and scene changes and everyone
+// sees the same. With no flag yet it is on for the pinned character (ui/wheel-pin.js) and off for everyone else.
+// Switches: the deck's header, the wheel's Settings, and the "Toggle spirit form" keybinding.
+// The mist comes in two colours, lilac (the default) or pearl, almost white: the actor flag "spiritMist", switched
+// in the spirit panel (right-click the deck's button) or in the wheel's Settings.
+// How see-through she is: by hand (flag "spiritFade", percent) or by itself from her HP ("spiritFadeAuto", the
+// default: whole at full HP, 75% see-through at 0). The mist, her trail and the motes fade
+// with her, a little less, so a faint trace is always left to find her by.
+// The mist answers the game: it gathers when a spent thrall's farewell reaches her (farewell.js), stands thicker
+// and stirs a little in combat, and grows thin below 60% HP. All of it eased; nothing flashes.
+//
+// The art is never bent or resized: the token itself goes faint and the "skin", a copy of its art in exactly the
+// same place, is drawn over it with the light and the thinning (so the token still stands there, dimly, beneath).
+// Like ghost-form.js, the drawing sits in the canvas's primary group at the token's elevation (fog hides it with
+// the token) and takes no pointer events. Off with "Canvas animations" off; a still picture with "Quiet" or reduced motion. It doesn't follow SUMMONS_ONLY
+// (canvas-fx.js): the owner asked for this one by name. While it shows, ghost-form.js leaves that token alone.
+
+import { fxKit, switchNow } from "./canvas-fx.js";
+import { layer, primaryGroup, tokenObject, still, syncGhostActor, releaseGhost } from "./ghost-form.js";
+import { pinnedActor } from "../ui/wheel-pin.js";
+import { notify } from "./notify.js";
+import { playSpiritSound } from "./spirit-sound.js";
+
+const MODULE = "elouise-toolbox";
+export const SPIRIT_FLAG = "spiritForm", MIST_FLAG = "spiritMist", FADE_FLAG = "spiritFade", AUTO_FLAG = "spiritFadeAuto";
+export const FADE_MAX = 90;             // percent: the most the slider makes her see-through
+const HURT_FADE = 75;                  // percent see-through at 0 HP, when it follows her HP
+
+const IN = 1.8, OUT = 1.4;             // seconds to gather and to thin away
+const MIST_LEFT = .12;                 // the share of the mist that her transparency never takes
+const ALPHA = .26;                     // the token's own opacity beneath its ghostly skin
+const LIFT = 1.5, BOB = 3, PERIOD = 4.6; // px at a 100 px grid
+const TAU = Math.PI * 2;
+// The quad, in halves of the token's width: the mist fades out well inside it.
+const X0 = -1.9, X1 = 1.9, Y0 = -1.9, Y1 = 1.9, MASK = 1.7;
+
+/* ---------------------------------------------------------------- on or off */
+
+/** Is this actor in spirit form? Its own flag, else on for the pinned character only. */
+export function isSpiritActor(actor) {
+    if (!actor) return false;
+    const own = actor.getFlag?.(MODULE, SPIRIT_FLAG);
+    if (typeof own === "boolean") return own;
+    try { return pinnedActor()?.id === actor.id; } catch { return false; }
+}
+
+/** Switch an actor's spirit form. Returns the new state, or null if it couldn't be changed. */
+export async function toggleSpiritForm(actor = pinnedActor()) {
+    if (!actor) { notify("warn", "No character is pinned as the necromancer."); return null; }
+    if (!actor.isOwner) { notify("warn", `You don't control ${actor.name}.`); return null; }
+    const on = !isSpiritActor(actor);
+    await actor.setFlag(MODULE, SPIRIT_FLAG, on);
+    if (on && !allowed()) notify("info", "Spirit form is on, but \"Canvas animations\" is off in your settings, so you won't see it.");
+    return on;
+}
+
+/** The colour of an actor's mist: "lilac" or "pearl". */
+export const mistOf = (actor) => actor?.getFlag?.(MODULE, MIST_FLAG) === "pearl" ? "pearl" : "lilac";
+
+/** Switch an actor's mist to the other colour. Returns the new one, or null if it couldn't be changed. */
+export async function switchMist(actor = pinnedActor()) {
+    if (!actor) { notify("warn", "No character is pinned as the necromancer."); return null; }
+    if (!actor.isOwner) { notify("warn", `You don't control ${actor.name}.`); return null; }
+    const mist = mistOf(actor) === "pearl" ? "lilac" : "pearl";
+    await actor.setFlag(MODULE, MIST_FLAG, mist);
+    return mist;
+}
+
+/** Her HP, 0..1 (1 when the actor has none). */
+export function hpShare(actor) {
+    const hp = actor?.system?.attributes?.hp, max = Number(hp?.max);
+    if (!(max > 0)) return 1;
+    return Math.max(0, Math.min(1, (Number(hp.value) || 0) / max));
+}
+
+/** How see-through an actor's spirit form is, in percent: { auto, byHand, now }. */
+export function fadeOf(actor) {
+    const auto = actor?.getFlag?.(MODULE, AUTO_FLAG) !== false;
+    const byHand = Math.max(0, Math.min(FADE_MAX, Number(actor?.getFlag?.(MODULE, FADE_FLAG)) || 0));
+    return { auto, byHand, now: auto ? Math.round((1 - hpShare(actor)) * HURT_FADE) : byHand };
+}
+
+/** Set it: { auto } and/or { byHand }. Returns the new state, or null if it couldn't be changed. */
+export async function setFade({ auto, byHand } = {}, actor = pinnedActor()) {
+    if (!actor) { notify("warn", "No character is pinned as the necromancer."); return null; }
+    if (!actor.isOwner) { notify("warn", `You don't control ${actor.name}.`); return null; }
+    const flags = {};
+    if (typeof auto === "boolean") flags[AUTO_FLAG] = auto;
+    if (Number.isFinite(byHand)) flags[FADE_FLAG] = Math.max(0, Math.min(FADE_MAX, Math.round(byHand)));
+    await actor.update({ flags: { [MODULE]: flags } });
+    return fadeOf(actor);
+}
+
+/** actorId → percent, while the slider is being dragged: shown here only, before it is saved. Null: done. */
+const trying = new Map();
+export function tryFade(actor, percent) {
+    if (!actor) return;
+    if (percent === null) trying.delete(actor.id); else trying.set(actor.id, percent);
+}
+
+function allowed() {
+    try { return game.settings.get(MODULE, "canvasAnimations") !== false; } catch { return false; }
+}
+/** The same, asked on every frame. */
+const allowedNow = () => { try { return switchNow("canvasAnimations") !== false; } catch { return false; } };
+let suspended = false;
+const wanted = (doc) => !suspended && allowed() && isSpiritActor(doc?.actor);
+
+/** Does this token show the spirit form on this screen? (ghost-form.js then stays off it.) */
+export const isSpiritToken = (doc) => wanted(doc) || spirits.has(doc?.id);
+
+/* ---------------------------------------------------------------- art */
+
+let art = null, loading = null;
+const artReady = () => !!art?.puffs[0].baseTexture;
+function loadArt() {
+    if (artReady()) return;
+    loading ??= foundry.canvas.loadTexture(`modules/${MODULE}/assets/fx/spirit/puffs.webp`).then(sheet => {
+        if (!sheet) throw new Error("art missing");
+        const w = sheet.width / 2, h = sheet.height / 2;
+        art = { puffs: [0, 1, 2, 3].map(i => new PIXI.Texture(sheet.baseTexture, new PIXI.Rectangle((i % 2) * w, (i >> 1) * h, w, h))) };
+    }).catch(err => console.warn(`${MODULE} | Spirit form art didn't load:`, err)).finally(() => { if (artReady()) loading = null; });
+}
+
+/** The four puffs of mist, for the farewell (farewell.js); null until they have loaded. */
+export function spiritPuffs() { loadArt(); return artReady() ? art.puffs : null; }
+
+/* ---------------------------------------------------------------- the mist */
+
+const VERT = `
+precision highp float;
+attribute vec2 aVertexPosition;
+uniform mat3 projectionMatrix, translationMatrix;
+varying vec2 p;
+void main() {
+    p = aVertexPosition;
+    gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.)).xy, 0., 1.);
+}`;
+// What the mist behind her and the skin share: her outline, and fog that changes in place as time passes.
+const MIST = `
+precision highp float;
+varying vec2 p;
+uniform sampler2D uMask;
+uniform float uT, uK, uA, uPearl, uThick;   // uPearl: 0 lilac mist, 1 almost white; uThick: thicker (+) or thinner (-) than usual
+uniform vec4 uTurn;   // the art's turn (cos, sin) and mirror (x, y)
+
+float sil(vec2 q) {                      // her silhouette, softly blurred
+    q = vec2(uTurn.x * q.x + uTurn.y * q.y, -uTurn.y * q.x + uTurn.x * q.y) * uTurn.zw;
+    vec2 u = q / ${(MASK * 2).toFixed(2)} + .5;
+    vec2 in01 = step(vec2(0.), u) * step(u, vec2(1.));
+    return texture2D(uMask, u).a * in01.x * in01.y;
+}
+float lean(vec3 c, vec3 f) {             // a random slope at each corner: smooth every way, no boxes
+    vec3 h = fract(c * vec3(.1031, .1030, .0973));
+    h += dot(h, h.yxz + 33.33);
+    return dot(fract((h.xxy + h.yxx) * h.zyx) * 2. - 1., f);
+}
+float noise(vec3 x) {
+    vec3 c = floor(x), f = fract(x), w = f * f * f * (f * (f * 6. - 15.) + 10.);
+    vec2 o = vec2(0., 1.);
+    float n = mix(mix(mix(lean(c, f), lean(c + o.yxx, f - o.yxx), w.x), mix(lean(c + o.xyx, f - o.xyx), lean(c + o.yyx, f - o.yyx), w.x), w.y),
+                  mix(mix(lean(c + o.xxy, f - o.xxy), lean(c + o.yxy, f - o.yxy), w.x), mix(lean(c + o.xyy, f - o.xyy), lean(c + o.yyy, f - o.yyy), w.x), w.y), w.z);
+    return clamp(.5 + n * .85, 0., 1.);
+}
+// Each finer layer is turned and drifts at its own pace, so no shape comes round twice.
+float fog(vec2 q, float t) {
+    float n = .50 * noise(vec3(q, t));
+    q = mat2(.80, .60, -.60, .80) * q * 2.03 + 17.3;
+    n += .27 * noise(vec3(q, t * 1.4 + 5.1));
+    q = mat2(.80, .60, -.60, .80) * q * 2.01 + 9.7;
+    n += .15 * noise(vec3(q, t * 1.9 + 2.7));
+    q = mat2(.80, .60, -.60, .80) * q * 2.02 + 4.1;
+    return n + .08 * noise(vec3(q, t * 2.5 + 8.3));
+}
+// How thick the mist is here (x) and how much light it catches (y). Fog carried along by fog: that folds it into thin
+// sheer layers, where plain fog would be cotton wool.
+vec2 mist(vec2 at) {
+    vec2 q = at * 1.45 + vec2(uT * .014, uT * .030);
+    // Only the broad shapes carry it (two smooth layers each): finer ones would marble it like oil.
+    vec2 flow = vec2(noise(vec3(q * 1.1, uT * .07)) + .5 * noise(vec3(q * 2.1 + 3.1, uT * .10)),
+                     noise(vec3(q * 1.1 + 41., uT * .07)) + .5 * noise(vec3(q * 2.1 + 47., uT * .10))) - .75;
+    vec2 fold = vec2(noise(vec3(q * 1.3 + flow * 1.3 + 13., uT * .09)), noise(vec3(q * 1.3 + flow * 1.3 + 71., uT * .09))) - .5;
+    float n = fog(q + flow * .55 + fold * 1.25, uT * .085);
+    return vec2(n + uThick, clamp(.50 + (n - .5) * 1.9 + fold.x * .9 - fold.y * .5 + max(uThick, 0.) * .7, 0., 1.));
+}
+// Lilac through and through, or almost white with lilac only in its shade; in both, here and there a breath of gold.
+vec3 mistColour(float lit, vec2 at) {
+    vec3 c = mix(mix(vec3(.42, .31, .72), vec3(.62, .52, .82), uPearl), mix(vec3(.70, .57, .96), vec3(.87, .80, .99), uPearl), smoothstep(.05, .50, lit));
+    c = mix(c, mix(vec3(.90, .83, 1.), vec3(1., .97, 1.), uPearl), smoothstep(.45, .95, lit));
+    // (In the lilac, which would swallow it, also as a few faint threads along the folds. Only a hint: the owner wanted less.)
+    float gold = smoothstep(mix(.52, .54, uPearl), .82, noise(vec3(at * 2.1 + 200., uT * .08)));
+    float thread = smoothstep(.10, .0, abs(lit - .60)) * (1. - uPearl) * smoothstep(.44, .68, noise(vec3(at * 1.6 + 260., uT * .08)));
+    c = mix(c, mix(vec3(1., .83, .52), vec3(1., .86, .62), uPearl), gold * mix(.12 + .26 * lit, .12 + .38 * lit, uPearl));
+    return mix(c, vec3(1., .88, .60), thread * .32);
+}
+`;
+const FRAG = MIST + `
+void main() {
+    vec2 m = mist(p);
+    // It hangs close to her, deeper in some places than others, and those places wander.
+    float deep = noise(vec3(p * 1.05 + 80., uT * .07));
+    vec2 at = p * (1. + (.5 - deep) * .26);
+    float near = sil(at) * .32 + sil(at * .87) * .27 + sil(at * .75) * .23 + sil(at * .64) * .18;
+    if (near <= 0.) { gl_FragColor = vec4(0.); return; }   // clear of her: no mist, so none is worked out
+    near *= .5 + .5 * uK;
+    float thick = smoothstep(.24, .80, m.x + (near - .42) * .50) * smoothstep(0., .62, near);
+    float al = (thick * .74 + smoothstep(0., .8, near) * .20) * smoothstep(1.88, 1.5, length(p)) * uA;
+    gl_FragColor = vec4(mistColour(m.y * (.55 + .45 * thick) + .14, p) * al, al);
+}`;
+
+// The skin: her art, made of spirit, with the same mist passing through it.
+const SKIN = MIST + `
+uniform sampler2D uArt;
+uniform vec4 uFit, uFrame;   // position → place in the art (scale, anchor); the art's frame in its texture
+void main() {
+    vec2 q = vec2(uTurn.x * p.x + uTurn.y * p.y, -uTurn.y * p.x + uTurn.x * p.y) * uTurn.zw;
+    vec2 u = q * uFit.xy + uFit.zw;
+    if (u.x < 0. || u.y < 0. || u.x > 1. || u.y > 1.) discard;
+    vec4 t = texture2D(uArt, uFrame.xy + u * uFrame.zw);
+    if (t.a < .004) discard;
+    vec3 art = t.rgb / t.a;
+    float lum = dot(art, vec3(.30, .55, .15)), here = sil(p);
+
+    vec2 m = mist(p);
+    float v = smoothstep(.26, .74, m.x);
+
+    // Where she thins: her lower part most, her whole edge a little. The mist decides which parts hold.
+    float low = smoothstep(.28, 1.10, p.y + (v - .5) * .30);
+    float edge = 1. - smoothstep(.45, .95, here);
+    float loose = clamp(low * 1.05 + edge * .55, 0., 1.15);
+    float hold = smoothstep(loose - .34, loose + .20, v + .18);
+    hold = mix(hold, 1., .80 * smoothstep(.72, .98, here));   // inside she stays whole: no holes onto the floor
+
+    // Where the mist passes she goes from flesh to moonlight, and back as it moves on.
+    float wave = smoothstep(.20, .80, noise(vec3(p * 1.1 + 140., uT * .11)));
+    vec3 moon = mix(mix(vec3(.19, .12, .35), vec3(.24, .18, .36), uPearl), mix(vec3(.60, .51, .89), vec3(.68, .61, .86), uPearl), smoothstep(.04, .52, lum));
+    moon = mix(moon, vec3(.98, .96, 1.), smoothstep(.52, .98, lum));
+    // What is vivid in her (gold threads, her eyes, the blue fire) keeps its colour.
+    float top = max(art.r, max(art.g, art.b)), vivid = smoothstep(.30, .62, (top - min(art.r, min(art.g, art.b))) / max(top, .01)) * smoothstep(.25, .6, top);
+    vec3 c = mix(art, moon, (.16 + .40 * wave * (.5 + .5 * v) + loose * .25) * (1. - .80 * vivid));
+
+    // Light inside her: the mist's own soft billows, brightest where the art is pale, and a thin glow along her edge.
+    vec3 glow = mix(vec3(.68, .56, .98), vec3(.82, .76, .95), uPearl) * v * m.y * (.16 + .40 * lum) * (.55 + .45 * wave);
+    float rim = smoothstep(.36, .60, here) * (1. - smoothstep(.60, .92, here));
+    glow += mix(vec3(.80, .70, 1.), vec3(.96, .90, .86), uPearl) * rim * (.12 + .26 * v);
+    c = 1. - (1. - c) * (1. - glow);     // light laid on softly: her detail never burns out
+
+    // A veil of it crosses in front of her lower part; her face stays clear.
+    float veil = smoothstep(.40, .80, m.x + low * .10) * smoothstep(-.15, .95, p.y) * .62 * uK;
+    c = mix(c, mistColour(m.y + .14, p), veil * (1. - .5 * vivid));
+
+    float al = t.a * mix(1., hold, uK) * uA;
+    gl_FragColor = vec4(min(mix(art, c, uK), 1.) * al, al);
+}`;
+
+let program = null, skinProgram = null;
+function skinQuad() {
+    skinProgram ??= PIXI.Program.from(VERT, SKIN);
+    const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", [-1.5, -1.5, 1.5, -1.5, 1.5, 1.5, -1.5, 1.5], 2).addIndex([0, 1, 2, 0, 2, 3]);
+    const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(skinProgram, {
+        uMask: PIXI.Texture.EMPTY, uArt: PIXI.Texture.EMPTY, uT: 0, uK: 0, uA: 0, uPearl: 0, uThick: 0,
+        uFit: new Float32Array(4), uFrame: new Float32Array([0, 0, 1, 1]), uTurn: new Float32Array([1, 0, 1, 1])
+    }));
+    mesh.eventMode = "none";
+    mesh.visible = false;
+    return mesh;
+}
+function mistQuad() {
+    program ??= PIXI.Program.from(VERT, FRAG);
+    const geometry = new PIXI.Geometry()
+        .addAttribute("aVertexPosition", [X0, Y0, X1, Y0, X1, Y1, X0, Y1], 2)
+        .addIndex([0, 1, 2, 0, 2, 3]);
+    const shader = new PIXI.Shader(program, {
+        uMask: PIXI.Texture.EMPTY, uT: 0, uK: 0, uA: 1, uPearl: 0, uThick: 0,
+        uTurn: new Float32Array([1, 0, 1, 1])
+    });
+    const mesh = new PIXI.Mesh(geometry, shader);
+    mesh.eventMode = "none";
+    mesh.visible = false;
+    return mesh;
+}
+
+/** The art's silhouette, softened, in a small texture of its own (redrawn only when the art changes). */
+function drawMask(g, m) {
+    const N = 192, unit = N / (MASK * 2);
+    g.mask ??= PIXI.RenderTexture.create({ width: N, height: N });
+    const s = new PIXI.Sprite(m.texture);
+    s.anchor.set(m.anchor?.x ?? .5, m.anchor?.y ?? .5);
+    s.position.set(N / 2);
+    s.scale.set(2 * unit / Math.max(m.texture.width, m.texture.height));
+    const blur = new PIXI.BlurFilter(9, 4);
+    blur.repeatEdgePixels = false;
+    const box = new PIXI.Container();
+    box.filterArea = new PIXI.Rectangle(0, 0, N, N);
+    box.filters = [blur];
+    box.addChild(s);
+    canvas.app.renderer.render(box, { renderTexture: g.mask, clear: true });
+    box.filters = null;
+    blur.destroy?.();
+    box.destroy({ children: true }); // the art's texture stays
+    g.maskOf = m.texture;
+}
+
+/* ---------------------------------------------------------------- one spirit per token */
+
+/** tokenId → state */
+const spirits = new Map();
+let ticker = null, clock = 0;
+
+/** For tests and debugging: the spirit form of a token on this scene (null when none). */
+export function spiritState(tokenId) {
+    const g = spirits.get(tokenId);
+    return g ? { on: g.on, fade: g.k, drawn: g.backQuad.visible, bits: g.bits.length, pearl: g.pearl, see: g.see, stir: g.stir, gather: g.gather, hurt: g.hurt } : null;
+}
+
+/** Something of hers has come back to her: her mist gathers for a moment. False when she shows none here. */
+export function gatherMist(tokenId) {
+    const g = spirits.get(tokenId);
+    if (!g?.on) return false;
+    g.pull = Math.min(1, g.pull + .9); // several at once add up, but only so far
+    return g.back.visible;
+}
+
+const ease = (from, to, dt, seconds) => from + (to - from) * (1 - Math.exp(-dt / seconds));
+
+/** Is this token fighting in an encounter that has begun? */
+function fighting(id) {
+    for (const c of game.combats ?? []) {
+        if (c.started && c.combatants?.some?.(x => x.tokenId === id)) return true;
+    }
+    return false;
+}
+
+/** What the game does to her, followed slowly: how see-through (see), combat (stir), a farewell (gather), wounds (hurt). */
+function feel(g, actor, dt, calm) {
+    const see = 1 - (trying.get(actor?.id) ?? fadeOf(actor).now) / 100;
+    const hurt = fxKit.smooth((.6 - hpShare(actor)) / .6);
+    if ((g.look -= dt) <= 0) { g.look = .5; g.fights = fighting(g.id); }
+    if (g.see === null || calm) {
+        Object.assign(g, { see, hurt, stir: calm || !g.fights ? 0 : 1, gather: 0, pull: 0 });
+        return;
+    }
+    g.see = ease(g.see, see, dt, trying.has(actor?.id) ? .12 : .7);
+    g.hurt = ease(g.hurt, hurt, dt, .9);
+    g.stir = ease(g.stir, g.fights ? 1 : 0, dt, 1.6);
+    g.gather = ease(g.gather, g.pull, dt, .25);
+    g.pull *= Math.exp(-dt / 1.1);
+    g.time += dt * (1 + .35 * g.stir + .5 * g.gather);
+}
+
+function make(id, shown) {
+    releaseGhost(id);
+    loadArt();
+    const back = layer(-1), front = layer(+1);
+    const backQuad = mistQuad();
+    const over = layer(0), skin = skinQuad(); // among the tokens, just above her own
+    over.addChild(skin);
+    const trail = new PIXI.Container(), motes = new PIXI.Container();
+    back.addChild(trail, backQuad);
+    front.addChild(motes);
+    spirits.set(id, {
+        id, on: true, pearl: null, k: shown ? 1 : 0, back, front, backQuad, trail, motes, bits: [], nextMote: 1.5, which: 0, gone: 0, seen: null,
+        mask: null, maskOf: null, mesh: null, home: null, last: null, base: 1, lastAlpha: null,
+        phase: Math.random() * 40, over, skin,
+        time: 0, see: null, hurt: 0, stir: 0, gather: 0, pull: 0, look: 0, fights: false
+    });
+    start();
+}
+
+/** Hand the token back exactly as Foundry draws it, and drop our drawing. */
+function finish(g, { restore = true } = {}) {
+    spirits.delete(g.id);
+    const m = g.mesh;
+    if (restore && m && !m.destroyed) {
+        if (g.home && g.last && m.position.x === g.last.x && m.position.y === g.last.y) m.position.set(g.home.x, g.home.y);
+        if (g.lastAlpha !== null && m.alpha === g.lastAlpha) m.alpha = g.base;
+        tokenObject(g.id)?.renderFlags?.set?.({ refreshState: true, refreshMesh: true, refreshPosition: true });
+    }
+    for (const c of [g.back, g.over, g.front]) {
+        if (c && !c.destroyed) { c.parent?.removeChild(c); c.destroy({ children: true }); } // shared textures stay
+    }
+    g.mask?.destroy(true);
+    if (!spirits.size) stop();
+}
+
+/** Put the token and its mist where they belong for this moment. */
+function pose(g, dt) {
+    const obj = tokenObject(g.id), m = obj?.mesh;
+    if (!m || m.destroyed || !m.texture?.baseTexture) { g.back.visible = g.over.visible = g.front.visible = false; return; }
+    const { smooth } = fxKit;
+    const calm = still(), e = smooth(g.k), u = (canvas.grid?.size ?? 100) / 100;
+
+    // Foundry moved or re-faded the art since our last frame: take its values as the new rest.
+    if (g.mesh !== m || !g.last || m.position.x !== g.last.x || m.position.y !== g.last.y) g.home = { x: m.position.x, y: m.position.y };
+    if (g.mesh !== m || g.lastAlpha === null || m.alpha !== g.lastAlpha) g.base = m.alpha;
+    g.mesh = m;
+
+    feel(g, obj.document?.actor, dt, calm);
+    const t = clock + g.phase;
+    const x = g.home.x, y = g.home.y - e * u * (LIFT + (calm ? 0 : BOB * (1 + Math.sin(t * TAU / PERIOD)) / 2));
+    m.position.set(x, y);
+    g.last = { x: m.position.x, y: m.position.y };
+    m.alpha = g.base * (1 - e * (1 - (g.skin.visible ? ALPHA : .86) * g.see));
+    g.lastAlpha = m.alpha;
+
+    const vis = m.visible !== false && m.renderable !== false && obj.visible !== false && g.base > 0;
+    g.back.visible = g.over.visible = g.front.visible = vis;
+    const elev = obj.document?.elevation ?? 0;
+    if (primaryGroup() && (g.over.sort !== m.sort || g.over.zIndex !== (m.zIndex ?? 0) + .5)) {
+        g.over.sort = m.sort ?? 0; g.over.zIndex = (m.zIndex ?? 0) + .5; g.over.parent.sortDirty = true;
+    }
+    for (const c of [g.back, g.over, g.front]) {
+        if (c.elevation !== undefined && c.elevation !== elev && primaryGroup()) { c.elevation = elev; c.parent.sortDirty = true; }
+    }
+
+    const half = Math.max(Math.abs(m.scale.x) * m.texture.width, Math.abs(m.scale.y) * m.texture.height) / 2 || 50 * u;
+    const drawn = artReady();
+    g.backQuad.visible = g.skin.visible = drawn;
+    if (!drawn) { loadArt(); return; }
+    if (g.maskOf !== m.texture) drawMask(g, m);
+    const pearl = mistOf(obj.document?.actor) === "pearl" ? 1 : 0; // one colour melts into the other
+    g.pearl = g.pearl === null || calm ? pearl : g.pearl + Math.max(-dt / 1.2, Math.min(dt / 1.2, pearl - g.pearl));
+    {
+        const n = g.skin.shader.uniforms, tex = m.texture, f = tex.frame, bt = tex.baseTexture;
+        n.uArt = tex;
+        n.uFit[0] = 2 * half / (2 * Math.abs(m.scale.x) * tex.width); n.uFit[1] = 2 * half / (2 * Math.abs(m.scale.y) * tex.height);
+        n.uFit[2] = m.anchor?.x ?? .5; n.uFit[3] = m.anchor?.y ?? .5;
+        n.uFrame[0] = f.x / bt.width; n.uFrame[1] = f.y / bt.height; n.uFrame[2] = f.width / bt.width; n.uFrame[3] = f.height / bt.height;
+    }
+    for (const q of [g.backQuad, g.skin]) {
+        q.position.set(x, y);
+        q.scale.set(half);
+        const n = q.shader.uniforms;
+        n.uMask = g.mask;
+        n.uT = g.phase + g.time;
+        n.uThick = .07 * g.stir + .20 * g.gather - .13 * g.hurt;
+        n.uK = e;
+        n.uPearl = smooth(g.pearl);
+        n.uA = g.base * Math.min(1, g.k * 3);
+        const r = m.rotation ?? 0;
+        n.uTurn[0] = Math.cos(r); n.uTurn[1] = Math.sin(r);
+        n.uTurn[2] = Math.sign(m.scale.x) || 1; n.uTurn[3] = Math.sign(m.scale.y) || 1;
+    }
+    g.skin.shader.uniforms.uA = g.base * e * g.see;
+    const mistSee = MIST_LEFT + (1 - MIST_LEFT) * g.see; // the mist goes see-through with her
+    g.backQuad.shader.uniforms.uA *= mistSee;
+    g.trail.alpha = g.motes.alpha = mistSee;
+    if (dt > 0) drift(g, dt, { x, y, half, e, calm, vis });
+}
+
+/** A soft sprite that lives for a while: a puff of mist she left behind (it stays where it is) or a gold mote (it goes with her). */
+function bit(g, into, texture, size, more) {
+    const s = new PIXI.Sprite(texture);
+    s.anchor.set(.5);
+    s.alpha = 0;
+    into.addChild(s);
+    g.bits.push({ s, size: size / (texture.width || 64), age: 0, ...more });
+    return s;
+}
+
+/** The breath of mist she leaves on her way, and the rare gold mote beside her. */
+function drift(g, dt, { x, y, half, e, calm, vis }) {
+    const { textures, rand, swell, ADD } = fxKit;
+    const at = g.home, dx = g.seen ? at.x - g.seen.x : 0, dy = g.seen ? at.y - g.seen.y : 0, step = Math.hypot(dx, dy);
+    if (g.on && !calm && vis && g.k > .6) {
+        if (step > 0 && step < half * 3) { // a jump across the map leaves nothing
+            const every = half * .20;
+            for (g.gone += step; g.gone >= every; g.gone -= every) {
+                const back = Math.min(1, (g.gone - every) / step), side = rand(-.55, .55) * half; // spread across her path, evenly along it
+                const s = bit(g, g.trail, art.puffs[g.which = (g.which + 1 + Math.floor(rand(0, 3))) % 4], half * rand(1.2, 1.9), {
+                    x: at.x - dx * back - dy / step * side, y: at.y - dy * back + dx / step * side,
+                    vx: rand(-.05, .05) * half, vy: rand(-.09, .01) * half, turn: rand(-.12, .12), grow: .55, life: rand(1.5, 2.5), peak: rand(.20, .34)
+                });
+                s.rotation = rand(0, TAU);
+                s.tint = g.pearl > .5 ? (Math.random() < .5 ? 0xd2c6ee : 0xfbf4ea) : Math.random() < .5 ? 0xa48ae6 : 0xcdbbf6;
+            }
+        }
+        if ((g.nextMote -= dt) <= 0) {
+            g.nextMote = rand(1.6, 3.4);
+            const s = bit(g, g.motes, textures().mote, half * rand(.06, .10), { a: rand(0, TAU), r: rand(.95, 1.12), va: rand(-.05, .05), vr: rand(.03, .06), life: rand(2.8, 4.2), peak: .6 });
+            s.blendMode = ADD();
+            s.tint = 0xf0d79a;
+        }
+    }
+    g.seen = { ...at };
+    for (let i = g.bits.length - 1; i >= 0; i--) {
+        const b = g.bits[i];
+        b.age += dt;
+        const t = b.age / b.life;
+        if (t >= 1 || b.s.destroyed) {
+            if (!b.s.destroyed) { b.s.parent?.removeChild(b.s); b.s.destroy(); }
+            g.bits.splice(i, 1);
+            continue;
+        }
+        if (b.r) { // a mote: kept by its place round her
+            b.a += b.va * dt; b.r += b.vr * dt;
+            b.s.position.set(x + Math.sin(b.a) * b.r * half, y - Math.cos(b.a) * b.r * half);
+        } else {
+            b.x += b.vx * dt; b.y += b.vy * dt;
+            b.s.position.set(b.x, b.y);
+            b.s.rotation += b.turn * dt;
+        }
+        b.s.scale.set(b.size * (1 + (b.grow ?? 0) * t));
+        b.s.alpha = b.peak * swell(t, .18, .75) * Math.min(1, e * 1.5) * (g.base || 0);
+    }
+}
+
+function tick() {
+    if (!canvas?.ready) return;
+    const dt = Math.min(ticker?.deltaMS || 16, 50) / 1000;
+    clock += dt;
+    const on = allowedNow();
+    for (const g of [...spirits.values()]) {
+        const want = g.on && on;
+        g.k = Math.max(0, Math.min(1, g.k + (want ? dt / IN : -dt / OUT)));
+        try { pose(g, dt); } catch (err) { console.warn(`${MODULE} | Spirit form failed:`, err); finish(g); broken.add(g.id); continue; }
+        if (!want && g.k <= 0) {
+            const actor = canvas.scene?.tokens?.get(g.id)?.actor;
+            finish(g);
+            if (actor) syncGhostActor(actor); // Bind Heroic Spirit may take over again
+        }
+    }
+}
+const broken = new Set(); // a token whose drawing failed isn't tried again until the next scene load
+function start() {
+    if (ticker || !canvas?.app?.ticker) return;
+    ticker = canvas.app.ticker;
+    // NORMAL priority: after Foundry applies its render flags (OBJECTS), before the frame is drawn (LOW).
+    ticker.add(tick, null, PIXI.UPDATE_PRIORITY?.NORMAL ?? 0);
+}
+function stop() {
+    ticker?.remove(tick);
+    ticker = null;
+}
+
+/* ---------------------------------------------------------------- following the documents */
+
+/** `shown`: appear at full strength (a reload, a scene change) instead of gathering. */
+export function syncSpiritToken(doc, { shown = false } = {}) {
+    if (!doc || !canvas?.ready || doc.parent?.id !== canvas.scene?.id) return;
+    const want = wanted(doc), g = spirits.get(doc.id);
+    const before = !!g?.on;
+    if (g) g.on = want;
+    else if (want && !broken.has(doc.id)) make(doc.id, shown);
+    if (!shown && before !== !!spirits.get(doc.id)?.on && doc.object?.visible) playSpiritSound(want ? "form" : "fade");
+}
+
+/** The whole scene. */
+export function syncSpiritForms({ shown = false } = {}) {
+    if (!canvas?.ready || !canvas.scene) return;
+    for (const doc of canvas.scene.tokens.values()) syncSpiritToken(doc, { shown });
+}
+
+/** For the FPS test: take every spirit form off this screen for a moment, then put them back as they were. */
+export function suspendSpirits(on) {
+    if (suspended === !!on) return;
+    suspended = !!on;
+    if (suspended) for (const g of [...spirits.values()]) finish(g);
+    else syncSpiritForms({ shown: true });
+}
+
+export function registerSpiritForm() {
+    game.keybindings.register(MODULE, "toggleSpiritForm", {
+        name: "Toggle spirit form",
+        hint: "Turns the pinned character's spirit form (the mist round her token) on or off. Also in the Command Deck's header and the command wheel's Settings.",
+        editable: [],
+        onDown: () => { toggleSpiritForm(); return true; },
+        restricted: false,
+        precedence: CONST.KEYBINDING_PRECEDENCE.NORMAL
+    });
+}
+
+export function setupSpiritForms() {
+    Hooks.on("updateActor", (actor, changes) => {
+        if (!changes?.flags?.[MODULE]) return;
+        for (const doc of canvas?.scene?.tokens?.values?.() ?? []) if (doc.actorId === actor.id) syncSpiritToken(doc);
+    });
+    Hooks.on("updateSetting", (setting) => { if (setting?.key === `${MODULE}.wheelOwner`) setTimeout(() => syncSpiritForms(), 0); });
+    Hooks.on("updateToken", (doc, changes) => {
+        if (["delta", "actorId", "actorLink"].some(k => k in (changes ?? {}))) setTimeout(() => syncSpiritToken(doc), 0);
+    });
+    Hooks.on("drawToken", (token) => setTimeout(() => syncSpiritToken(token.document, { shown: true }), 0));
+    Hooks.on("refreshToken", (token) => {
+        const g = spirits.get(token.document?.id);
+        if (g) { try { pose(g, 0); } catch { /* the next frame tries again */ } }
+    });
+    Hooks.on("deleteToken", (doc) => { const g = spirits.get(doc.id); if (g) finish(g, { restore: false }); });
+    Hooks.on("canvasTearDown", () => { for (const g of [...spirits.values()]) finish(g, { restore: false }); broken.clear(); });
+    Hooks.on("canvasReady", () => syncSpiritForms({ shown: true }));
+    if (canvas?.ready) syncSpiritForms({ shown: true });
+}

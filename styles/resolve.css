@@ -1,0 +1,115 @@
+/* --- BASE MODULE VARIABLES--- */
+:root {
+  --aer-border: var(--color-border-light-primary, #7a7971);
+  --aer-bg-faint: rgba(0, 0, 0, 0.05);
+  --aer-bg-dim: rgba(0, 0, 0, 0.1);
+  --aer-bg-dark: rgba(0, 0, 0, 0.2);
+  --aer-text-muted: var(--color-text-light-highlight, #888);
+  --aer-accent-purple: #9b59b6;
+  --aer-accent-purple-bg: rgba(155, 89, 182, 0.15);
+  --aer-accent-purple-text: #d2b4de;
+  --aer-danger: var(--color-text-dark-error, #ff6b6b);
+  --aer-healing: #4ade80;
+  --aer-btn-bg: rgba(0, 0, 0, 0.1);
+}
+
+/* --- NEXT STEP ---
+   The button for the next step is lit steadily (no pulsing). The light eases in and out as the step
+   changes, so nothing on the card blinks. Class names are the old ones; the code still sets them. */
+.elouise-toolbox-card button { transition: background-color 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease, color 0.4s ease; }
+.aer-pulse-player { font-weight: bold; color: #fff; background: rgba(52, 152, 219, 0.28); border-color: #3498db; box-shadow: 0 0 6px rgba(52, 152, 219, 0.45); }
+.aer-pulse-gm { font-weight: bold; color: #fff; background: rgba(155, 89, 182, 0.32); border-color: #9b59b6; box-shadow: 0 0 6px rgba(155, 89, 182, 0.45); }
+.aer-pulse-apply { font-weight: bold; color: #fff; background: rgba(46, 204, 113, 0.28); border-color: #2ecc71; box-shadow: 0 0 6px rgba(46, 204, 113, 0.45); }
+
+/* --- CHAT CARD STYLING --- */
+.elouise-toolbox-card .aer-chat-header { text-align: center; margin-bottom: 10px; border-bottom: 2px solid var(--aer-border); padding-bottom: 5px; }
+.elouise-toolbox-card .aer-chat-header h2 { margin: 0; font-size: 1.5em; border: none; }
+.elouise-toolbox-card .aer-header-sub { font-weight: bold; font-size: 1.2em; }
+.elouise-toolbox-card .aer-damage-roll { margin-top: 5px; font-weight: bold; color: var(--aer-danger); text-shadow: 1px 1px 2px black; font-size: 1.1em; cursor: help; display: block; }
+.elouise-toolbox-card .aer-targets-section { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.elouise-toolbox-card .target-row { display: flex; flex-direction: column; background: var(--aer-bg-dark); padding: 6px; border-radius: 4px; }
+
+/* Degree of Success Colors */
+.elouise-toolbox-card .dos-criticalFailure { color: #ff0000; font-weight: bold; text-shadow: 1px 1px 1px black; }
+.elouise-toolbox-card .dos-failure { color: #ffcc00; font-weight: bold; text-shadow: 1px 1px 1px black; }
+.elouise-toolbox-card .dos-success { color: #0080ff; font-weight: bold; text-shadow: 1px 1px 1px black; }
+.elouise-toolbox-card .dos-criticalSuccess { color: #00ff00; font-weight: bold; text-shadow: 1px 1px 1px black; }
+
+/* Status Text */
+.elouise-toolbox-card .aer-status-heal { font-weight: bold; color: var(--aer-healing); text-shadow: 1px 1px 2px black; }
+.elouise-toolbox-card .aer-status-immune { font-weight: bold; color: var(--aer-text-muted); }
+.elouise-toolbox-card .aer-target-name { font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Action Buttons */
+.elouise-toolbox-card .aer-btn-dos { border: none; background: none; padding: 0; color: var(--aer-text-muted); font-size: 0.8em; cursor: pointer; height: auto; }
+.elouise-toolbox-card .aer-hero-point-btn { flex: 0 0 26px; height: 24px; line-height: 24px; padding: 0; color: var(--aer-border); background: var(--aer-btn-bg); border: 1px solid var(--aer-border); }
+.elouise-toolbox-card .aer-hero-point-used { color: #d4af37; border-color: #d4af37; background: rgba(212, 175, 55, 0.1); }
+.elouise-toolbox-card .aer-cover-btn { flex: 0 0 30px; margin-left: 4px; color: var(--aer-border); background: var(--aer-btn-bg); border: 1px solid var(--aer-border); }
+.elouise-toolbox-card .aer-cover-active { color: #fff; background: #3498db; border-color: #3498db; }
+
+/* Receipt Styling */
+.elouise-toolbox-card .aer-receipt-row { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px; border-radius: 4px; }
+.elouise-toolbox-card .aer-receipt-row[data-row-type="heal"] { background: rgba(46, 204, 113, 0.15); }
+.elouise-toolbox-card .aer-receipt-row[data-row-type="criticalSuccess"] { background: rgba(212, 175, 55, 0.15); }
+.elouise-toolbox-card .aer-receipt-row[data-row-type="success"] { background: rgba(52, 152, 219, 0.15); }
+.elouise-toolbox-card .aer-receipt-row[data-row-type="failure"] { background: rgba(0, 0, 0, 0.4); }
+.elouise-toolbox-card .aer-receipt-row[data-row-type="criticalFailure"] { background: rgba(231, 76, 60, 0.15); }
+
+.elouise-toolbox-card .aer-receipt-wrapper { display: flex; flex-direction: column; align-items: flex-end; width: 100%; }
+.elouise-toolbox-card .aer-receipt-main { display: flex; align-items: center; gap: 6px; justify-content: flex-end; width: 100%; margin-bottom: 3px; }
+.elouise-toolbox-card .aer-receipt-text { font-weight: 500; text-shadow: 1px 1px 1px rgba(0,0,0,0.4); }
+.elouise-toolbox-card .aer-receipt-chips { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.elouise-toolbox-card .aer-chip-condition { background: var(--aer-accent-purple-bg); color: var(--aer-accent-purple-text); padding: 2px 6px; border-radius: 4px; font-size: 0.8em; border: 1px solid rgba(155, 89, 182, 0.4); white-space: nowrap; line-height: 1; box-shadow: 0 1px 2px rgba(0,0,0,0.2); }
+
+/* --- CONFIG APP STYLING --- */
+.aer-app-nav { display: flex; border-bottom: 1px solid var(--aer-border); margin-bottom: 15px; }
+.aer-app-nav a { padding: 8px 15px; cursor: pointer; border: 1px solid transparent; border-bottom: none; font-size: 1.1em; }
+.aer-app-nav a:hover { background: var(--aer-bg-faint); }
+.aer-app-nav a.active { border-color: var(--aer-border); background: var(--aer-bg-dim); border-radius: 4px 4px 0 0; font-weight: bold; }
+.aer-tab-content .tab { display: none; padding: 5px; }
+.aer-tab-content .tab.active { display: block; }
+.aer-rule-card { border: 1px solid var(--aer-border); padding: 10px; margin-bottom: 10px; background: var(--aer-bg-faint); border-radius: 4px; position: relative; }
+.aer-wizard-content { min-height: 450px; background: rgba(0,0,0,0.03); border: 1px solid var(--aer-border); border-radius: 4px; padding: 15px; }
+.aer-wizard-progress-bg { width: 50%; height: 8px; background: var(--aer-bg-dim); border-radius: 4px; overflow: hidden; }
+.aer-wizard-progress-bar { height: 100%; background: var(--aer-accent-purple); transition: width 0.3s ease; }
+.aer-step-header { border-bottom: 1px solid #ccc; padding-bottom: 5px; margin-top: 0; }
+.aer-notes { margin-bottom: 10px; font-size: 0.9em; font-style: italic; color: var(--aer-text-muted); }
+.aer-radio-box { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 10px; background: var(--aer-bg-faint); border: 1px solid var(--aer-bg-dim); border-radius: 4px; }
+.aer-sub-settings { margin-top: 15px; padding: 15px; background: rgba(0,0,0,0.02); border-left: 4px solid var(--aer-accent-purple); border-radius: 4px; }
+.aer-info-box { margin-top: 20px; padding: 10px; background: rgba(52, 152, 219, 0.1); border: 1px solid rgba(52, 152, 219, 0.3); border-radius: 4px; }
+.aer-danger-box { margin-top: 20px; padding: 10px; background: rgba(231, 76, 60, 0.1); border: 1px solid rgba(231, 76, 60, 0.3); border-radius: 4px; }
+/* --- CARD LAYOUT (status line, result pills, actions) --- */
+.elouise-toolbox-card .aer-status-line { margin: 6px auto 0; padding: 3px 10px; width: fit-content; max-width: 100%; border-radius: 999px; font-size: 0.85em; background: var(--aer-bg-dim); border: 1px solid var(--aer-border); }
+.elouise-toolbox-card .aer-status-line i { margin-right: 3px; opacity: 0.8; }
+.elouise-toolbox-card .aer-status-review { border-color: #f1c40f; color: #f1c40f; background: rgba(241, 196, 15, 0.1); }
+.elouise-toolbox-card .aer-status-damage { border-color: #9b59b6; }
+.elouise-toolbox-card .aer-status-apply { border-color: #2ecc71; }
+.elouise-toolbox-card .aer-status-done { border-color: #2ecc71; color: var(--aer-healing); }
+
+.elouise-toolbox-card .aer-dos-pill { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 0.8em; font-weight: bold; white-space: nowrap; color: #fff; border: 1px solid transparent; }
+.elouise-toolbox-card .aer-dos-criticalSuccess { background: rgba(46, 204, 113, 0.35); border-color: #2ecc71; }
+.elouise-toolbox-card .aer-dos-success { background: rgba(52, 152, 219, 0.35); border-color: #3498db; }
+.elouise-toolbox-card .aer-dos-failure { background: rgba(230, 126, 34, 0.35); border-color: #e67e22; }
+.elouise-toolbox-card .aer-dos-criticalFailure { background: rgba(231, 76, 60, 0.4); border-color: #e74c3c; }
+
+.elouise-toolbox-card .aer-main-actions { display: flex; gap: 5px; }
+.elouise-toolbox-card .aer-main-actions > button { flex: 1; }
+.elouise-toolbox-card .aer-main-actions:not(:has(> button:not([style*="display: none"]))) { display: none; }
+.elouise-toolbox-card .apply-damage-btn { width: 100%; }
+.elouise-toolbox-card .aer-tools { display: flex; gap: 5px; justify-content: center; }
+.elouise-toolbox-card .aer-tools > button { flex: 0 1 auto; width: auto; font-size: 0.8em; line-height: 1.6; padding: 0 8px; opacity: 0.8; }
+.elouise-toolbox-card .aer-tools > button:hover { opacity: 1; }
+/* Nothing left for this user to press: no empty strip with a rule above it. */
+.elouise-toolbox-card .aer-gm-controls:not(:has(button:not([style*="display: none"]))) { display: none !important; }
+
+/* A player's own rows (marked on their screen only): a coloured edge and a "You" tag, brighter while their save is still to roll. */
+.elouise-toolbox-card .target-row.aer-row-mine { box-shadow: inset 3px 0 0 rgba(52, 152, 219, 0.6); transition: box-shadow 0.4s ease, background-color 0.4s ease; }
+.elouise-toolbox-card .target-row.aer-row-mine-pending { box-shadow: inset 3px 0 0 #3498db; background: rgba(52, 152, 219, 0.12); }
+.elouise-toolbox-card .aer-you-tag { flex: 0 0 auto; margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 0.7em; font-weight: bold; line-height: 1.6; color: #fff; background: rgba(52, 152, 219, 0.45); }
+
+/* Resolution summary: Undo on each row; an undone row is struck through and dimmed. */
+.elouise-toolbox-card .aer-undo-damage-btn { flex: 0 0 auto; width: 22px; height: 22px; line-height: 20px; padding: 0; font-size: 0.75em; color: var(--aer-text-muted); background: var(--aer-btn-bg); border: 1px solid var(--aer-border); }
+.elouise-toolbox-card .aer-undo-damage-btn:hover { color: #fff; border-color: #e67e22; }
+.elouise-toolbox-card .aer-receipt-row { transition: opacity 0.4s ease; }
+.elouise-toolbox-card .aer-receipt-row.aer-reverted { opacity: 0.5; }
+.elouise-toolbox-card .aer-receipt-row.aer-reverted .aer-receipt-text { text-decoration: line-through; }

@@ -1,0 +1,665 @@
+/* Elouise Toolbox: the Command Deck.
+   Built from the original prototype (design/command-deck.html in git history). Art in assets/deck/, made with Codex
+   (design/art-src/SOURCES.md). Motion lives in scripts/thralls/ui/deck-motion.js, her painted strings and braid in deck-energy.js, sizing in deck-fit.js; this file
+   holds the looks and the CSS-only movement. Preview: design/command-deck.html.
+
+   Sizing: the window is fitted to its content and to the screen by deck-fit.js, which picks a density class
+   (d-roomy, d-compact, d-dense) and a number of roster columns (--cols) and, only as a last resort, scales the
+   whole window down. Nothing in here may make the deck scroll or clip: the deck never caps its own height.
+   Motion: only opacity and transforms move (the spell drawer's height is the one exception). Quiet (the deckQuiet
+   setting) and reduced motion turn every movement off; hold-to-confirm still fills, because it says how long to hold. */
+
+/* ---- The Foundry window around the deck ---------------------------------- */
+#thrall-command-deck {
+  background: var(--el-void-1, #0d0a12); border: 1px solid var(--el-thread, rgba(233,201,135,.28)); border-radius: var(--el-radius, 8px); color: var(--el-ink-text, #ece8f4);
+  box-shadow: 0 18px 48px rgba(0,0,0,.6), 0 2px 8px rgba(0,0,0,.5), inset 0 1px 0 rgba(233,201,135,.08);
+  transform-origin: top left; max-height: none; min-height: 0;
+}
+#thrall-command-deck .window-header {
+  background: linear-gradient(180deg, #120e18, #0b0910); border-bottom: 1px solid rgba(233,201,135,.16); color: #cfc8dc;
+  position: relative;
+}
+/* A gold thread along the header's lower edge; a light runs along it once when the deck opens. */
+#thrall-command-deck .window-header::after {
+  content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(233,201,135,.55) 20%, rgba(255,241,204,.9) 50%, rgba(233,201,135,.55) 80%, transparent) no-repeat;
+  background-size: 40% 100%; background-position: -60% 0; opacity: 0;
+}
+#thrall-command-deck:has(.el-deck.opening:not(.quiet)) .window-header::after { animation: el-thread-run 1.1s cubic-bezier(.33,0,.2,1) .15s both; }
+@keyframes el-thread-run { 0% { opacity: 0; background-position: -60% 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; background-position: 160% 0; } }
+#thrall-command-deck .window-header .window-title { font-family: "Cormorant Garamond", "Iowan Old Style", Georgia, serif; font-size: 15px; letter-spacing: 1px; color: #e9c987; }
+#thrall-command-deck .window-header .header-control { transition: color 160ms ease, background-color 160ms ease; }
+#thrall-command-deck .window-header .header-control:hover { color: #e9c987; }
+#thrall-command-deck .window-content { padding: 0; background: transparent; overflow: hidden; display: flex; flex-direction: column; min-height: 0; height: auto; flex: 1; }
+#thrall-command-deck .window-content > form, #thrall-command-deck .window-content > .el-deck { min-height: 100%; flex: 1 0 auto; }
+/* Only past the smallest the deck is ever drawn (a tiny screen) may it scroll; deck-fit.js sets is-overfull then. */
+#thrall-command-deck .window-content:has(> .el-deck.is-overfull) { overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a3446 transparent; }
+
+/* ===========================================================================
+   ELOUISE COMMAND DECK
+   Her (top) is light: silver-lavender silk, gold filigree, her six-petal flower.
+   Her thralls (cards) are matter: graphite and dark leather, no glow.
+   Gold strings tie them to her.
+=========================================================================== */
+.el-deck {
+  /* Shared tokens from elouise-tokens.css (Void ink, Vitality light, her thread); the fallbacks are the old values. */
+  --gold: var(--el-vital, #e9c987);
+  --gold-hi: var(--el-vital-hi, #fff1cc);
+  --gold-deep: #b48a43;
+  --gold-glow: rgba(233, 201, 135, .45);
+  --gold-faint: rgba(233, 201, 135, .12);
+  --silver: #dcdde9;
+  --silver-dim: #8f8ca0;
+  --lavender: #c9b4ff;
+  --lavender-faint: rgba(201, 180, 255, .08);
+  --bone: #d9ccb2;
+  --bone-dim: #8a7f6c;
+  --graphite: var(--el-void-2, #1b1820);
+  --graphite-2: var(--el-void-3, #221e29);
+  --graphite-edge: #36303f;
+  --enemy: #e0848f;
+  --ally: #9cc3e6;
+  --wine: #a8424f;
+  --ink: #0d0a12;
+  --ink-2: #15101c;
+  --text: var(--el-ink-text, #ece8f4);
+  --text-dim: var(--el-ink-muted, #a29cb2);
+  --ring: 0 0 0 1.5px rgba(255, 241, 204, .85), 0 0 10px rgba(233, 201, 135, .45);
+  --serif: "Cormorant Garamond", "Cormorant", "Iowan Old Style", Georgia, serif;
+  --sans: "Signika", "Segoe UI", system-ui, sans-serif;
+  --ease: cubic-bezier(.33, 0, .2, 1);       /* soft in, long settle */
+  --ease-out: cubic-bezier(.16, .8, .3, 1);
+  --fast: 180ms;
+  --mid: 320ms;
+  --slow: 600ms;
+
+  /* Sizes: roomy. The compact and dense classes below tighten them; deck-fit.js chooses. */
+  --cols: 1;
+  --col-w: 340px;          /* one roster column, its string gutter included */
+  --col-gap: 12px;
+  --gutter: 26px;          /* room on a column's left for her strings */
+  --pad-x: 14px;
+  --pad-top: 14px;
+  --gap: 12px;
+  --fs: 14px;
+  --fs-sm: 12px;
+  --fs-xs: 11px;
+  --name-fs: clamp(24px, 1.6vw + 6px, 28px);
+  --flower: 30px;
+  --portrait: 42px;
+  --card-pad: 9px 10px 10px 14px;
+  --card-gap: 8px;
+  --slot-gap: 10px;
+  --cmd-h: 31px;
+  --tile-min: 104px;
+  --tile-pad: 7px 9px 8px;
+
+  position: relative; isolation: isolate; overflow: hidden; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: var(--gap);
+  padding: var(--pad-top) var(--pad-x) 12px;
+  color: var(--text); font-family: var(--sans); font-size: var(--fs);
+  background: radial-gradient(120% 60% at 50% 0%, #1b1524 0%, transparent 70%), linear-gradient(180deg, var(--ink-2), var(--ink));
+}
+.el-deck.d-compact {
+  --col-w: 312px; --col-gap: 10px; --gutter: 24px; --pad-x: 12px; --pad-top: 8px; --gap: 8px;
+  --fs: 13px; --fs-sm: 11.5px; --fs-xs: 10.5px; --name-fs: 24px; --flower: 26px;
+  --portrait: 36px; --card-pad: 7px 9px 7px 13px; --card-gap: 6px; --slot-gap: 7px; --cmd-h: 28px; --tile-min: 96px; --tile-pad: 5px 8px 6px;
+}
+.el-deck.d-dense {
+  --col-w: 292px; --col-gap: 8px; --gutter: 22px; --pad-x: 10px; --pad-top: 8px; --gap: 7px;
+  --fs: 12.5px; --fs-sm: 11px; --fs-xs: 10px; --name-fs: 21px; --flower: 24px;
+  --portrait: 30px; --card-pad: 6px 8px 7px 12px; --card-gap: 5px; --slot-gap: 6px; --cmd-h: 26px; --tile-min: 92px; --tile-pad: 4px 7px 5px;
+}
+.el-deck button { font: inherit; color: inherit; }
+.el-deck > * { position: relative; z-index: 2; flex-shrink: 0; }
+/* One focus ring for every control: a gold hairline with a soft glow (buttons here are unstyled, so they need it). */
+.el-deck :is(button, [role="button"], input):focus-visible { outline: none; box-shadow: var(--ring); }
+
+/* Two layers of particles: the ambient one sits under everything, the effects one over it. */
+.el-deck .el-ambient, .el-deck .el-fx { position: absolute !important; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.el-deck .el-ambient { z-index: 1 !important; }
+.el-deck .el-fx { z-index: 6 !important; }
+
+/* ---- Header: her ------------------------------------------------------- */
+.el-deck .el-head { display: grid; align-items: start; }
+
+.el-deck .el-name {
+  margin: 4px 0 0; border: 0; padding: 0; font-family: var(--serif); font-weight: 500; font-size: var(--name-fs); line-height: 1.05; letter-spacing: .6px;
+  background: linear-gradient(100deg, var(--silver) 0%, #fbf8ff 30%, #fff4d6 45%, #fbf8ff 60%, var(--lavender) 100%);
+  background-size: 250% 100%; background-position: 100% 0;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  animation: el-sheen 16s ease-in-out var(--el-clock, 0s) infinite;
+}
+@keyframes el-sheen { 0%, 100% { background-position: 100% 0; } 50% { background-position: 0% 0; } }
+.el-deck .el-sub { margin-top: 4px; color: var(--text-dim); font-size: var(--fs-sm); letter-spacing: .3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.el-deck .el-sub b { color: var(--bone); font-weight: 500; }
+.el-deck .el-tools { display: flex; gap: 2px; justify-self: end; }
+.el-deck .el-icon-btn {
+  all: unset; box-sizing: border-box; width: 28px; height: 28px; display: grid; place-items: center; cursor: pointer; border-radius: 50%; color: var(--silver-dim);
+  transition: color var(--mid) var(--ease), background-color var(--mid) var(--ease), box-shadow var(--mid) var(--ease), transform var(--fast) var(--ease-out);
+}
+.el-deck.d-dense .el-icon-btn { width: 24px; height: 24px; }
+.el-deck .el-icon-btn:hover, .el-deck .el-icon-btn:focus-visible { color: var(--gold); background: var(--gold-faint); }
+.el-deck .el-icon-btn:hover { transform: translateY(-1px); }
+.el-deck .el-icon-btn:active { transform: scale(.94); }
+.el-deck .el-icon-btn i { font-size: 13px; line-height: 1; }
+
+/* Focus: her flowers. Open = a point to spend; a closed silver bud = spent. Two drawings, crossfaded. */
+.el-deck .el-focus { grid-column: 3; display: flex; gap: 2px; justify-self: end; margin-top: 4px; }
+.el-deck .el-flower { all: unset; cursor: pointer; position: relative; width: var(--flower); height: var(--flower); border-radius: 50%; transition: transform var(--fast) var(--ease-out); }
+.el-deck .el-flower:hover { transform: translateY(-1px) scale(1.06); }
+.el-deck .el-flower:active { transform: scale(.94); }
+.el-deck .el-flower img { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity var(--slow) var(--ease), transform var(--slow) var(--ease-out), filter var(--slow) var(--ease); }
+.el-deck .el-flower .open { animation: el-sway 9s ease-in-out infinite; animation-delay: calc(var(--el-clock, 0s) - var(--n) * 3s); }
+@keyframes el-sway { 0%, 100% { rotate: -4deg; } 50% { rotate: 4deg; } }
+.el-deck .el-flower.is-open .open { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 4px rgba(233,201,135,.55)); }
+.el-deck .el-flower.is-open .bud { opacity: 0; transform: scale(.7); }
+.el-deck .el-flower.is-closed .open { opacity: 0; transform: scale(.55) rotate(-25deg); }
+.el-deck .el-flower.is-closed .bud { opacity: .8; transform: scale(.78); }
+.el-deck .el-flower:hover .bud { opacity: 1; }
+/* A ring of light that opens out when a point comes back. */
+.el-deck .el-flower .halo { position: absolute; inset: -4px; border-radius: 50%; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle, rgba(255,240,205,.5), rgba(233,201,135,.15) 50%, transparent 70%); }
+.el-deck .el-flower.blooming .halo { animation: el-halo 1.1s var(--ease-out); }
+@keyframes el-halo { 0% { opacity: 0; transform: scale(.4); } 30% { opacity: 1; } 100% { opacity: 0; transform: scale(1.6); } }
+
+/* ---- The crossbar she holds, with the multiple attack beads below it ---- */
+.el-deck .el-bar { display: flex; flex-direction: column; gap: 6px; margin-top: -2px; }
+.el-deck .el-crossbar { display: block; width: 100%; max-width: 460px; margin: 0 auto; height: auto; aspect-ratio: 960 / 83; filter: drop-shadow(0 1px 4px rgba(0,0,0,.6)); }
+.el-deck.d-dense .el-crossbar { max-width: 320px; }
+/* Several columns wide: the crossbar and the attack beads share one line. */
+.el-deck.is-wide .el-bar { flex-direction: row; align-items: center; gap: 14px; margin-top: 0; }
+.el-deck.is-wide .el-crossbar { flex: 1 1 0; min-width: 0; max-width: 520px; margin: 0; }
+.el-deck.is-wide .el-map { flex: none; }
+.el-deck .el-map { display: flex; align-items: center; gap: 8px; padding: 0 2px; }
+.el-deck .el-map-label { font-family: var(--serif); font-style: italic; font-size: calc(var(--fs) + .5px); color: var(--text-dim); }
+.el-deck .el-beads { position: relative; margin-left: auto; display: flex; gap: 4px; padding: 2px; border-radius: 13px; background: rgba(0,0,0,.35); border: 1px solid rgba(233,201,135,.14); }
+.el-deck .el-bead-light { position: absolute; top: 2px; bottom: 2px; left: 0; width: 0; border-radius: 11px; z-index: 0;
+  background: linear-gradient(180deg, #f7e6bd, var(--gold) 60%, var(--gold-deep)); box-shadow: 0 0 12px var(--gold-glow);
+  transition: left var(--mid) var(--ease), width var(--mid) var(--ease); }
+.el-deck .el-bead { all: unset; position: relative; z-index: 1; cursor: pointer; min-width: 32px; height: 22px; padding: 0 7px; box-sizing: border-box; text-align: center; border-radius: 11px; font-size: var(--fs-sm); line-height: 22px; color: var(--silver-dim); transition: color var(--mid) var(--ease); }
+.el-deck .el-bead:hover { color: var(--silver); }
+.el-deck .el-bead[aria-pressed="true"] { color: #1d1609; font-weight: 600; }
+
+/* ---- Her abilities ----------------------------------------------------- */
+.el-deck .el-abilities { display: flex; flex-wrap: wrap; gap: 6px; }
+.el-deck.d-dense .el-abilities { gap: 4px; }
+.el-deck .el-pill {
+  all: unset; cursor: pointer; position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px 4px 9px; border-radius: 999px;
+  font-size: var(--fs-sm); color: var(--text-dim); border: 1px solid rgba(201,180,255,.2); background: var(--lavender-faint);
+  transition: color var(--mid) var(--ease), border-color var(--mid) var(--ease), background-color var(--mid) var(--ease), transform var(--fast) var(--ease-out), box-shadow var(--mid) var(--ease);
+}
+.el-deck.d-dense .el-pill { padding: 3px 9px 3px 7px; }
+.el-deck .el-pill:hover { color: var(--text); border-color: rgba(201,180,255,.45); transform: translateY(-1px); box-shadow: 0 3px 10px rgba(0,0,0,.35); }
+.el-deck .el-pill:active { transform: scale(.97); }
+.el-deck .el-pill[aria-pressed="true"] { color: var(--gold); border-color: rgba(233,201,135,.55); background: var(--gold-faint); }
+
+/* ---- Section headings: a short vine trailing from each ----------------- */
+.el-deck .el-h { display: flex; align-items: center; gap: 8px; margin: 2px 0 0; padding: 0; border: 0; font-family: var(--serif); font-weight: 600; font-size: calc(var(--fs) + 1px); letter-spacing: 1.6px; color: var(--gold); font-variant: small-caps; text-transform: lowercase; }
+.el-deck .el-h::after { content: ""; flex: 1; height: 12px; opacity: .55;
+  background: url("../assets/deck/crest.webp") right center / auto 100% no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%); mask-image: linear-gradient(90deg, transparent, #000 30%); }
+/* The small switch beside "her thralls": fit everything, or let the list scroll. */
+.el-deck .el-h::after { order: 1; }
+.el-deck .el-h-tool {
+  all: unset; order: 2; box-sizing: border-box; width: 22px; height: 22px; display: grid; place-items: center; cursor: pointer; border-radius: 50%;
+  font-family: var(--sans); font-variant: normal; color: var(--silver-dim); border: 1px solid transparent;
+  transition: color var(--mid) var(--ease), border-color var(--mid) var(--ease), background-color var(--mid) var(--ease), transform var(--fast) var(--ease-out);
+}
+.el-deck .el-h-tool i { font-size: 10.5px; line-height: 1; }
+.el-deck .el-h-tool:hover, .el-deck .el-h-tool:focus-visible { color: var(--gold); border-color: rgba(233,201,135,.35); background: var(--gold-faint); }
+.el-deck .el-h-tool:active { transform: scale(.92); }
+.el-deck .el-h-tool[aria-pressed="true"] { color: var(--gold); border-color: rgba(233,201,135,.3); }
+.el-deck .el-h .count { font-family: var(--sans); font-variant: normal; letter-spacing: 0; font-size: var(--fs-xs); color: var(--text-dim); }
+.el-deck .el-h .count:not(:empty) { padding: 0 6px; line-height: 16px; border-radius: 8px; border: 1px solid rgba(233,201,135,.22); background: rgba(0,0,0,.25); }
+
+/* ---- Roster: thralls hanging from her strings, in one or more columns -------- */
+.el-deck .el-roster {
+  position: relative; padding: 0; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); column-gap: var(--col-gap); align-items: start;
+}
+.el-deck .el-roster > .el-empty { grid-column: 1 / -1; }
+/* "Scroll" chosen: the cards keep their size and the list scrolls inside the height deck-fit.js leaves it
+   (--list-max), with a slim gold scrollbar and a soft fade at an edge that has more beyond it. */
+.el-deck.list-scroll .el-roster {
+  box-sizing: border-box; max-height: var(--list-max, none); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+  /* The cards keep their roomy size whatever density the rest of the deck takes to fit. */
+  --col-w: 340px; --col-gap: 12px; --gutter: 26px; --fs: 14px; --fs-sm: 12px; --fs-xs: 11px;
+  --portrait: 42px; --card-pad: 9px 10px 10px 14px; --card-gap: 8px; --slot-gap: 10px; --cmd-h: 31px;
+  scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: rgba(233,201,135,.38) transparent;
+  padding-top: 4px; margin-top: -4px; scroll-padding-block: 8px;
+  --ft: 0px; --fb: 0px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--ft), #000 calc(100% - var(--fb)), transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 var(--ft), #000 calc(100% - var(--fb)), transparent 100%);
+}
+.el-deck.list-scroll .el-roster.fade-top { --ft: 22px; }
+.el-deck.list-scroll .el-roster.fade-bottom { --fb: 28px; }
+.el-deck.list-scroll .el-knot { top: 19px; width: 15px; height: 15px; }
+.el-deck.list-scroll .el-roster .el-who { gap: 10px; }
+.el-deck.list-scroll .el-roster .el-commands { gap: 6px; }
+.el-deck.list-scroll .el-roster .el-marks { gap: 9px; margin-top: 3px; }
+.el-deck.list-scroll .el-roster :is(.el-cmd.spells) { padding: 0 10px; }
+.el-deck.list-scroll .el-roster :is(.el-spell) { padding: 3px 7px; }
+.el-deck.list-scroll .el-roster .el-dmg button { padding: 2px 7px; }
+.el-deck.list-scroll .el-roster .el-dmg-label { margin-right: 4px; }
+.el-deck.list-scroll .el-roster:hover { scrollbar-color: rgba(233,201,135,.6) transparent; }
+/* Several columns: a thrall whose spells are open takes two of them, so its list is wide and short. */
+.el-deck.is-wide .el-roster { grid-auto-flow: row dense; }
+.el-deck.is-wide .el-slot:has(> .el-thrall .el-drawer.open) { grid-column: span 2; }
+.el-deck .el-strings { position: absolute; left: 0; top: 0; width: 100%; pointer-events: none; overflow: visible; z-index: 3; }
+.el-deck .el-strings path { fill: none; stroke-linecap: round; }
+.el-deck .el-strings .spine { stroke: url(#el-spine-grad); stroke-width: 1.1; }
+.el-deck .el-strings .string { stroke-width: 1; transition: stroke var(--slow) var(--ease); }
+.el-deck .el-strings .string.near { stroke: var(--gold); filter: drop-shadow(0 0 2px rgba(233,201,135,.6)); }
+.el-deck .el-strings .string.mid { stroke: var(--silver); stroke-opacity: .8; }
+.el-deck .el-strings .string.far { stroke: var(--silver-dim); stroke-opacity: .55; stroke-dasharray: 2 3; }
+.el-deck .el-strings .mote { fill: #fff8e6; filter: drop-shadow(0 0 3px rgba(255,226,160,1)) drop-shadow(0 0 7px rgba(233,201,135,.8)); }
+.el-deck .el-strings .mote.lav { fill: #f1e9ff; filter: drop-shadow(0 0 3px rgba(214,196,255,1)) drop-shadow(0 0 7px rgba(201,180,255,.8)); }
+
+.el-deck .el-empty { margin: 12px 0 6px; font-family: var(--serif); font-style: italic; font-size: 16px; color: var(--text-dim); text-align: center; animation: el-fade 600ms var(--ease) both; }
+
+/* A slot closes smoothly once its thrall has sunk away. */
+.el-deck .el-slot { display: grid; grid-template-rows: 1fr; padding-left: var(--gutter); margin-bottom: var(--slot-gap); min-width: 0; transition: grid-template-rows var(--mid) var(--ease) 260ms, margin var(--mid) var(--ease) 260ms; }
+.el-deck .el-slot > .el-thrall { min-height: 0; min-width: 0; }
+.el-deck .el-slot.leaving { grid-template-rows: 0fr; margin-bottom: 0; }
+
+.el-deck .el-thrall {
+  position: relative;
+  /* Void: layered ink, lifted a little at the centre and sinking toward the edges. */
+  background: var(--el-void-fill, linear-gradient(180deg, var(--graphite-2), var(--graphite))); border: 1px solid var(--graphite-edge); border-radius: 7px;
+  box-shadow: 0 2px 6px rgba(0,0,0,.45), var(--el-void-inset, inset 0 1px 0 rgba(255,255,255,.03));
+  transition: border-color var(--mid) var(--ease), box-shadow var(--mid) var(--ease), transform var(--mid) var(--ease-out), opacity 500ms var(--ease);
+}
+/* A hairline of gold thread on the card's top edge, lit while it is under the pointer or pulled. */
+.el-deck .el-thrall::before {
+  content: ""; position: absolute; left: 14px; right: 14px; top: -1px; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255,241,204,.85), transparent); transform: scaleX(.2); opacity: 0;
+  transition: transform var(--slow) var(--ease-out), opacity var(--mid) var(--ease);
+}
+.el-deck .el-thrall:hover::before, .el-deck .el-thrall.canvas-hover::before, .el-deck .el-thrall.pulled::before { transform: none; opacity: .8; }
+/* The knot where her string ties on: one of her flowers, on the card's shoulder. */
+.el-deck .el-knot { position: absolute; left: -8px; top: 19px; width: 15px; height: 15px; z-index: 4; pointer-events: none; transition: opacity var(--mid) var(--ease), transform var(--slow) var(--ease-out); animation: el-sway 8s ease-in-out calc(var(--el-clock, 0s) - var(--n, 0) * 1.7s) infinite; }
+.el-deck.d-compact .el-knot { top: 16px; }
+.el-deck.d-dense .el-knot { top: 13px; width: 13px; height: 13px; }
+.el-deck .el-thrall.is-far .el-knot { opacity: .45; filter: grayscale(.7); }
+.el-deck .el-thrall:hover, .el-deck .el-thrall.canvas-hover { transform: translateY(-1px); border-color: #4d4357; box-shadow: 0 6px 16px rgba(0,0,0,.5), 0 0 0 1px rgba(233,201,135,.08); }
+/* Pulled up by her string, then let back down. */
+.el-deck .el-thrall.pulled { transform: translateY(-3px); border-color: rgba(233,201,135,.65); box-shadow: 0 6px 16px rgba(0,0,0,.5), 0 0 22px rgba(233,201,135,.22); transition-duration: 380ms; }
+.el-deck .el-thrall.pulled.lav { border-color: rgba(201,180,255,.6); box-shadow: 0 6px 16px rgba(0,0,0,.5), 0 0 22px rgba(201,180,255,.22); }
+.el-deck .el-thrall.pulled.lav::before { background: linear-gradient(90deg, transparent, rgba(232,222,255,.9), transparent); }
+
+/* Arriving: the body rises up out of the dark, then the knot blooms. */
+.el-deck .el-thrall.arriving { animation: el-rise 520ms var(--ease-out) both; }
+.el-deck .el-thrall.arriving .el-knot { animation: el-knot-bloom 520ms var(--ease-out) 260ms both; }
+@keyframes el-rise { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes el-knot-bloom { from { opacity: 0; transform: scale(0) rotate(-90deg); } to { opacity: 1; transform: none; } }
+/* Leaving: released from the string, it sinks back into the dark. */
+/* Leaving: it fades back into the Void, sinking a little. */
+.el-deck .el-slot.leaving .el-thrall { opacity: 0; transform: translateY(8px) scale(.975); transition: opacity 600ms var(--el-ease-in, ease-in), transform 600ms var(--el-ease-in, ease-in); }
+.el-deck .el-slot.leaving .el-knot { opacity: 0; transform: scale(.3) rotate(60deg); }
+
+.el-deck .el-card { padding: var(--card-pad); display: flex; flex-direction: column; gap: var(--card-gap); }
+.el-deck .el-who { display: grid; grid-template-columns: var(--portrait) minmax(0, 1fr) auto; gap: 10px; align-items: center; cursor: pointer; }
+.el-deck.d-dense .el-who { gap: 8px; }
+.el-deck .el-id { min-width: 0; }
+.el-deck .el-portrait { width: var(--portrait); height: var(--portrait); border-radius: 4px; object-fit: cover; background: #000; border: 1px solid #000; box-shadow: inset 0 0 0 1px rgba(217,204,178,.25), 0 1px 3px rgba(0,0,0,.6); filter: saturate(.85) contrast(1.05); transition: filter var(--mid) var(--ease); }
+.el-deck .el-who:hover .el-portrait { filter: saturate(1) contrast(1.08) brightness(1.08); }
+.el-deck .el-portrait-wrap { position: relative; flex: none; display: block; line-height: 0; }
+.el-deck .el-view { position: absolute; right: -3px; bottom: -3px; width: 18px; height: 18px; min-height: 0; padding: 0; margin: 0; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgba(217,204,178,.45); background: rgba(12,10,14,.85); color: #e8d9a8; font-size: 9px; line-height: 1; cursor: zoom-in; opacity: 0; transform: scale(.8); transition: opacity var(--mid) var(--ease), transform var(--mid) var(--ease-out), border-color var(--mid) var(--ease); }
+.el-deck .el-who:hover .el-view, .el-deck .el-view:focus-visible { opacity: 1; transform: none; }
+.el-deck .el-view:hover { border-color: #e8d9a8; }
+.el-deck .el-tname { font-weight: 600; color: var(--bone); font-size: var(--fs); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.el-deck .el-marks { display: flex; align-items: center; gap: 9px; margin-top: 3px; font-size: var(--fs-xs); color: var(--text-dim); white-space: nowrap; }
+.el-deck.d-dense .el-marks { gap: 7px; margin-top: 2px; }
+.el-deck .el-mark { display: inline-flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
+.el-deck .el-mark i { font-size: 8.5px; width: 9px; text-align: center; }
+.el-deck .el-mark.enemy { color: var(--enemy); }
+.el-deck .el-mark.ally { color: var(--ally); }
+.el-deck .el-mark.none { opacity: .4; }
+.el-deck .el-mark.dist { color: var(--gold); }
+.el-deck .el-mark.hpnum { margin-left: auto; color: var(--bone-dim); }
+.el-deck .el-thrall.is-mid .el-mark.dist { color: var(--silver); }
+.el-deck .el-thrall.is-far .el-mark.dist { color: var(--silver-dim); }
+/* Hit Points: the bar scales (never resizes); a pale trace of what was lost lingers, then follows it down. */
+.el-deck .el-hp { position: relative; height: 3px; margin-top: 5px; border-radius: 2px; background: rgba(255,255,255,.06); overflow: hidden; }
+.el-deck .el-hp > i, .el-deck .el-hp > b { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(var(--hp, 1)); border-radius: inherit; }
+.el-deck .el-hp > b { background: rgba(240,190,180,.38); transition: transform 700ms var(--ease) 380ms; }
+/* HP is Vitality: a warm living light, from blood-rose to pale gold. */
+.el-deck .el-hp > i { background: linear-gradient(90deg, #8a3c3c, var(--el-hp, #c25a4f) 55%, var(--el-hp-hi, #e2a07a)); transition: transform 520ms var(--ease-out); }
+
+/* Dismiss: hold until the ring closes. Let go early and it drains back. */
+.el-deck .el-hold { all: unset; position: relative; cursor: pointer; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: var(--bone-dim); transition: color var(--mid) var(--ease), background-color var(--mid) var(--ease); }
+.el-deck .el-hold:hover, .el-deck .el-hold:focus-visible { color: var(--enemy); background: rgba(224,132,143,.08); }
+.el-deck .el-hold i { font-size: 12px; line-height: 1; }
+.el-deck .el-hold svg.ring { position: absolute; inset: 0; width: 26px; height: 26px; transform: rotate(-90deg); }
+.el-deck .el-hold svg.ring circle { fill: none; stroke: var(--enemy); stroke-width: 1.5; stroke-dasharray: 75.4; stroke-dashoffset: 75.4; transition: stroke-dashoffset 500ms var(--ease); }
+.el-deck .el-hold.holding svg.ring circle { stroke-dashoffset: 0; transition: stroke-dashoffset 800ms linear; }
+
+/* Commands */
+.el-deck .el-commands { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; }
+.el-deck.d-dense .el-commands { gap: 4px; }
+.el-deck .el-cmd {
+  all: unset; box-sizing: border-box; position: relative; overflow: hidden; cursor: pointer; height: var(--cmd-h); display: flex; align-items: center; justify-content: center; gap: 6px;
+  border-radius: 5px; font-size: calc(var(--fs) - 1px); font-weight: 600; letter-spacing: .4px; color: var(--bone);
+  border: 1px solid #463c4c; background: linear-gradient(180deg, #2a2430, #1c1820);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 1px 2px rgba(0,0,0,.4);
+  transition: border-color var(--mid) var(--ease), color var(--mid) var(--ease), background-color var(--mid) var(--ease), transform var(--fast) var(--ease-out), box-shadow var(--mid) var(--ease);
+}
+/* A gold thread draws across the bottom of a button you rest on. */
+.el-deck .el-cmd::after { content: ""; position: absolute; left: 12%; right: 12%; bottom: 3px; height: 1px; background: linear-gradient(90deg, transparent, var(--gold), transparent); transform: scaleX(0); transition: transform var(--mid) var(--ease); }
+.el-deck .el-cmd:hover::after, .el-deck .el-cmd:focus-visible::after { transform: scaleX(1); }
+.el-deck .el-cmd:hover, .el-deck .el-cmd:focus-visible { color: #fff6e2; border-color: var(--gold-deep); transform: translateY(-1px); }
+.el-deck .el-cmd:hover { box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 4px 10px rgba(0,0,0,.45), 0 0 12px rgba(233,201,135,.12); }
+.el-deck .el-cmd:focus-visible { box-shadow: var(--ring); }
+.el-deck .el-cmd:active { transform: translateY(0) scale(.98); transition-duration: 90ms; }
+.el-deck .el-cmd[disabled] { opacity: .35; cursor: default; transform: none; box-shadow: none; }
+.el-deck .el-cmd[disabled]::after { display: none; }
+.el-deck .el-cmd i { font-size: 12px; line-height: 1; width: 13px; text-align: center; }
+.el-deck .el-cmd.spells { padding: 0 10px; font-weight: 500; color: var(--lavender); border-color: rgba(201,180,255,.24); background: linear-gradient(180deg, rgba(201,180,255,.09), rgba(201,180,255,.03)); }
+.el-deck.d-dense .el-cmd.spells { padding: 0 8px; }
+.el-deck .el-cmd.spells::after { background: linear-gradient(90deg, transparent, var(--lavender), transparent); }
+.el-deck .el-cmd.spells:hover, .el-deck .el-cmd.spells:focus-visible { color: #f3edff; border-color: rgba(201,180,255,.55); }
+.el-deck .el-cmd.spells[aria-expanded="true"] { border-color: rgba(201,180,255,.55); background: rgba(201,180,255,.12); }
+.el-deck .el-cmd.spells .chev { transition: transform var(--mid) var(--ease); }
+.el-deck .el-cmd.spells[aria-expanded="true"] .chev { transform: rotate(180deg); }
+
+/* Damage type: a quiet row; a light slides under the chosen one. */
+.el-deck .el-dmg { position: relative; display: flex; gap: 2px; align-items: center; flex-wrap: nowrap; }
+.el-deck .el-dmg-label { color: var(--text-dim); margin-right: 4px; font-family: var(--serif); font-style: italic; font-size: calc(var(--fs-sm) + .5px); }
+.el-deck.d-dense .el-dmg-label { margin-right: 2px; }
+.el-deck .el-dmg-light { position: absolute; top: 0; bottom: 0; left: 0; width: 0; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--c, #ccc) 45%, transparent); background: color-mix(in srgb, var(--c, #ccc) 12%, transparent); transition: left var(--mid) var(--ease), width var(--mid) var(--ease), border-color var(--mid) var(--ease), background-color var(--mid) var(--ease); }
+.el-deck .el-dmg button { all: unset; position: relative; cursor: pointer; padding: 2px 7px; border-radius: 4px; font-size: var(--fs-xs); color: var(--text-dim); transition: color var(--mid) var(--ease); }
+.el-deck.d-dense .el-dmg button { padding: 1px 6px; }
+.el-deck .el-dmg button:hover { color: var(--text); }
+.el-deck .el-dmg button[aria-pressed="true"] { color: var(--c); }
+
+/* Grave spells drawer: a vine unfurls along the top, then the spells settle in one by one. */
+.el-deck .el-drawer { display: grid; grid-template-rows: 0fr; margin-top: calc(-1 * var(--card-gap)); transition: grid-template-rows var(--mid) var(--ease); }
+.el-deck .el-drawer.open { grid-template-rows: 1fr; }
+.el-deck .el-drawer > div { min-height: 0; overflow: hidden; }
+/* A closed list of spells is skipped entirely (style, layout, paint) until it opens; it is let go once it has folded. */
+.el-deck .el-drawer:not(.open) > div { content-visibility: hidden; transition: content-visibility var(--mid) allow-discrete; }
+.el-deck .el-spells { list-style: none; margin: 0; padding: 12px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 3px 4px; position: relative; }
+.el-deck .el-spells::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 10px; opacity: .5; background: url("../assets/deck/crest.webp") center / auto 100% no-repeat; clip-path: inset(0 50% 0 50%); transition: clip-path var(--slow) var(--ease); }
+.el-deck .el-drawer.open .el-spells::before { clip-path: inset(0 0 0 0); }
+.el-deck .el-spells li { opacity: 0; transform: translateY(-4px); transition: opacity 220ms var(--ease), transform 220ms var(--ease); }
+.el-deck .el-drawer.open .el-spells li { opacity: 1; transform: none; transition-duration: 300ms; transition-delay: calc(80ms + min(var(--k), 18) * 18ms); }
+.el-deck .el-spell { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; min-height: 24px; display: flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 4px; font-size: var(--fs-sm); line-height: 1.15; color: var(--text); background: rgba(201,180,255,.04); border: 1px solid rgba(201,180,255,.1); transition: border-color var(--mid) var(--ease), background-color var(--mid) var(--ease), color var(--mid) var(--ease), transform var(--fast) var(--ease-out); }
+.el-deck.d-dense .el-spell { padding: 3px 6px; }
+.el-deck .el-spell:hover, .el-deck .el-spell:focus-visible { border-color: rgba(201,180,255,.45); background: rgba(201,180,255,.1); }
+.el-deck .el-spell:hover { transform: translateX(1px); }
+.el-deck .el-spell:active { transform: scale(.985); }
+.el-deck .el-spell .cost { margin-left: auto; display: inline-flex; align-items: center; gap: 1px; color: var(--gold); font-size: var(--fs-xs); }
+.el-deck .el-spell .cost img { width: 15px; height: 15px; transition: filter var(--mid) var(--ease); }
+.el-deck .el-spell .range { color: var(--enemy); font-size: calc(var(--fs-xs) - .5px); white-space: nowrap; opacity: .85; }
+.el-deck .el-spell.is-far { color: var(--text-dim); }
+.el-deck .el-spell[aria-disabled="true"] { opacity: .4; cursor: default; }
+.el-deck .el-spell[aria-disabled="true"] .cost img { filter: grayscale(1); }
+.el-deck .el-spells .group { grid-column: 1 / -1; font-family: var(--serif); font-style: italic; font-size: calc(var(--fs-sm) + 1px); color: var(--text-dim); margin: 2px 0 0; }
+
+/* ---- On the field -------------------------------------------------------- */
+.el-deck .el-field { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 6px; }
+.el-deck .el-zone { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; border-radius: 5px; border: 1px solid #3b2a2c; background: linear-gradient(90deg, rgba(150,50,60,.13), transparent 70%); font-size: calc(var(--fs) - 1px); transition: opacity var(--slow) var(--ease), transform var(--slow) var(--ease), border-color var(--mid) var(--ease); }
+.el-deck.d-dense .el-zone { padding: 4px 6px 4px 8px; }
+.el-deck .el-zone:hover { border-color: #55393d; }
+.el-deck .el-zone.gone { opacity: 0; transform: translateX(8px); }
+.el-deck .el-zone .name { color: var(--bone); }
+.el-deck .el-zone .meta { color: var(--text-dim); font-size: var(--fs-xs); }
+.el-deck .el-zone .acts { margin-left: auto; display: flex; gap: 4px; }
+.el-deck .el-mini { all: unset; cursor: pointer; padding: 3px 8px; border-radius: 4px; font-size: var(--fs-xs); color: var(--text-dim); border: 1px solid #3a3446; transition: color var(--mid) var(--ease), border-color var(--mid) var(--ease), transform var(--fast) var(--ease-out); }
+.el-deck .el-mini:hover { color: var(--text); border-color: var(--gold-deep); transform: translateY(-1px); }
+.el-deck .el-mini:active { transform: scale(.97); }
+
+/* ---- Raise ---------------------------------------------------------------- */
+.el-deck .el-raise { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile-min), 1fr)); gap: 6px; }
+.el-deck.d-dense .el-raise { gap: 4px; }
+.el-deck .el-tile {
+  all: unset; box-sizing: border-box; cursor: pointer; position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 2px; padding: var(--tile-pad); border-radius: 5px;
+  border: 1px solid #3a3240; background: linear-gradient(180deg, #211c26, #17131b);
+  transition: border-color var(--mid) var(--ease), background-color var(--mid) var(--ease), transform var(--fast) var(--ease-out), box-shadow var(--mid) var(--ease);
+}
+/* Her flower surfaces faintly in the corner of a tile you rest on. */
+.el-deck .el-tile::before { content: ""; position: absolute; right: -14px; bottom: -16px; width: 52px; height: 52px; background: url("../assets/deck/flower-open.webp") center / contain no-repeat; opacity: 0; transform: rotate(-20deg) scale(.8); transition: opacity var(--slow) var(--ease), transform var(--slow) var(--ease-out); }
+.el-deck .el-tile:hover::before, .el-deck .el-tile:focus-visible::before { opacity: .28; transform: rotate(0) scale(1); }
+.el-deck .el-tile:hover, .el-deck .el-tile:focus-visible { border-color: var(--gold-deep); }
+.el-deck .el-tile:hover { transform: translateY(-1px); box-shadow: 0 5px 12px rgba(0,0,0,.45); }
+.el-deck .el-tile:focus-visible { box-shadow: var(--ring); }
+.el-deck .el-tile:active { transform: scale(.98); transition-duration: 90ms; }
+.el-deck .el-tile .t { position: relative; font-size: calc(var(--fs) - 1.5px); font-weight: 600; color: var(--bone); line-height: 1.15; }
+.el-deck .el-tile .s { position: relative; font-size: var(--fs-xs); color: var(--text-dim); }
+.el-deck.d-dense .el-tile .s { font-size: calc(var(--fs-xs) - .5px); }
+.el-deck .el-tile[aria-disabled="true"] { opacity: .4; cursor: default; transform: none; box-shadow: none; }
+.el-deck .el-tile[aria-disabled="true"]::before { display: none; }
+.el-deck .el-tile.primary { border-color: rgba(233,201,135,.35); background: linear-gradient(180deg, #2a2218, #19140f); }
+.el-deck .el-tile.primary .t { color: var(--gold); }
+
+/* ---- Release / clear ------------------------------------------------------ */
+.el-deck .el-release { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-top: 4px; }
+.el-deck .el-holdwide { all: unset; position: relative; overflow: hidden; isolation: isolate; cursor: pointer; text-align: center; padding: 6px 8px; border-radius: 5px; font-size: var(--fs-sm); color: var(--text-dim); border: 1px solid #332c3c; transition: color var(--mid) var(--ease), border-color var(--mid) var(--ease); }
+.el-deck.d-dense .el-holdwide { padding: 4px 8px; }
+.el-deck .el-holdwide:hover { color: var(--text); border-color: #5a4a5c; }
+.el-deck .el-holdwide::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(224,132,143,.08), rgba(224,132,143,.24)); transform: scaleX(0); transform-origin: left; transition: transform 500ms var(--ease); }
+.el-deck .el-holdwide.holding::before { transform: scaleX(1); transition: transform 800ms linear; }
+.el-deck .el-hint { grid-column: 1 / -1; text-align: center; color: #6f6880; font-family: var(--serif); font-style: italic; font-size: var(--fs-sm); }
+.el-deck.d-dense .el-hint { display: none; }
+
+/* ---- Opening: a quick settle, top to bottom, the cards one after another ---- */
+.el-deck.opening .el-name, .el-deck.opening .el-sub { animation: el-fade-up 420ms var(--ease-out) 90ms both; }
+.el-deck.opening .el-tools, .el-deck.opening .el-focus { animation: el-fade-up 420ms var(--ease-out) 140ms both; }
+.el-deck.opening .el-map, .el-deck.opening .el-abilities { animation: el-fade-up 420ms var(--ease-out) 180ms both; }
+.el-deck.opening .el-h, .el-deck.opening .el-field, .el-deck.opening .el-raise, .el-deck.opening .el-release { animation: el-fade-up 420ms var(--ease-out) 240ms both; }
+.el-deck.opening .el-thrall { animation: el-rise 460ms var(--ease-out) both; animation-delay: calc(200ms + min(var(--i, 0), 14) * 35ms); }
+.el-deck.opening .el-raise .el-tile { animation: el-fade-up 380ms var(--ease-out) both; }
+.el-deck.opening .el-raise .el-tile:nth-child(n+2) { animation-delay: 280ms; }
+.el-deck.opening .el-raise .el-tile:nth-child(n+4) { animation-delay: 310ms; }
+.el-deck.opening .el-raise .el-tile:nth-child(n+7) { animation-delay: 340ms; }
+@keyframes el-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes el-fade-up { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+
+/* ---- Quiet: no motion at all; changes simply happen. Holds still fill (they show how long to hold). ---- */
+.el-deck.quiet, .el-deck.quiet *, .el-deck.quiet *::before, .el-deck.quiet *::after { animation: none !important; transition: none !important; }
+.el-deck.quiet .el-ambient { display: none; }
+.el-deck.quiet .el-hold.holding svg.ring circle, .el-deck.quiet .el-holdwide.holding::before { transition: transform 800ms linear, stroke-dashoffset 800ms linear !important; }
+@media (prefers-reduced-motion: reduce) {
+  .el-deck *, .el-deck *::before, .el-deck *::after { animation: none !important; transition: none !important; }
+  .el-deck .el-ambient { display: none; }
+  .el-deck .el-hold.holding svg.ring circle, .el-deck .el-holdwide.holding::before { transition: transform 800ms linear, stroke-dashoffset 800ms linear !important; }
+  #thrall-command-deck .window-header::after { animation: none !important; }
+}
+
+/* ---- Pieces the prototype didn't have ------------------------------------ */
+.el-deck .el-note { margin: 0; color: var(--text-dim); font-family: var(--serif); font-style: italic; font-size: calc(var(--fs-sm) + .5px); }
+.el-deck .el-note i { font-size: 10px; margin-right: 3px; color: var(--bone-dim); }
+.el-deck .el-pill[aria-disabled="true"] { opacity: .45; cursor: help; border-style: dashed; transform: none; box-shadow: none; }
+.el-deck .el-pill[aria-disabled="true"]:hover { color: var(--text-dim); border-color: rgba(201,180,255,.3); }
+.el-deck .el-spell[aria-disabled="true"] { cursor: help; transform: none; }
+.el-deck .el-spell.recent { border-color: rgba(233,201,135,.28); }
+.el-deck .el-spells li[hidden] { display: none; }
+.el-deck .el-filter { display: flex; align-items: center; gap: 6px; margin: 12px 0 0; padding: 3px 8px; border-radius: 6px; border: 1px solid rgba(201,180,255,.18); background: rgba(0,0,0,.25); color: var(--text-dim); font-size: var(--fs-xs); transition: border-color var(--mid) var(--ease), box-shadow var(--mid) var(--ease); }
+.el-deck .el-filter:focus-within { border-color: rgba(233,201,135,.5); box-shadow: 0 0 10px rgba(233,201,135,.15); }
+.el-deck .el-filter input { all: unset; flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--text); }
+.el-deck .el-filter input:focus-visible { box-shadow: none; }
+.el-deck .el-filter input::placeholder { color: var(--text-dim); font-style: italic; }
+.el-deck .el-filter + .el-spells { padding-top: 8px; }
+.el-deck .el-spell.short { opacity: .55; }
+.el-deck .el-tile[disabled] { opacity: .4; cursor: default; transform: none; box-shadow: none; }
+.el-deck .el-zone.storm { border-color: #3b2a3a; background: linear-gradient(90deg, rgba(120,60,140,.13), transparent 70%); }
+.el-deck .el-zone.nightmare { border-color: #2f2b46; background: linear-gradient(90deg, rgba(110,100,190,.13), transparent 70%); }
+.el-deck .el-zone.graveyard { border-color: #33302b; background: linear-gradient(90deg, rgba(120,110,90,.13), transparent 70%); }
+.el-deck button:disabled { cursor: default; }
+
+/* ==========================================================================
+   The painted coat: the two energies of the command wheel, Vitality gold and Void violet.
+   Endless movements start at --el-clock (how long the deck has been open), so a redraw never restarts them.
+   ========================================================================== */
+#thrall-command-deck {
+  overflow: hidden; isolation: isolate; border-color: rgba(233,201,135,.34);
+  background: #0c0912 url("../assets/deck/backdrop.webp") center bottom / cover;
+  box-shadow: 0 22px 60px rgba(0,0,0,.65), 0 0 46px rgba(96,48,170,.22), inset 0 0 0 1px rgba(201,180,255,.05);
+}
+/* Her silk hangs across the top, behind the title bar and her name, and stirs very slowly. */
+#thrall-command-deck::before {
+  content: ""; position: absolute; z-index: -1; inset: -14px -14px auto -14px; height: 330px; pointer-events: none;
+  background: url("../assets/deck/banner.webp") right top / max(100%, 760px) auto no-repeat;
+  -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent 96%); mask-image: linear-gradient(180deg, #000 45%, transparent 96%);
+  transform-origin: 100% 0; animation: dk-silk 22s ease-in-out infinite alternate;
+}
+@keyframes dk-silk { from { transform: scale(1) rotate(0); } to { transform: scale(1.05) rotate(-.6deg); } }
+#thrall-command-deck .window-header { background: linear-gradient(180deg, rgba(10,7,16,.72), rgba(10,7,16,.3)); border-bottom-color: transparent; }
+.el-deck { background: none !important; }
+/* deck-energy.js paints her strings and the braid. Without WebGL ("unpainted") the drawn strings and crossbar stand in. */
+.el-deck:not(.unpainted) .el-strings { visibility: hidden; }
+.el-deck.unpainted .el-crossbar { background: url("../assets/deck/crossbar.webp") center / contain no-repeat; }
+.el-deck.unpainted .el-knot { opacity: 1; }
+
+/* The painted energy: one canvas under everything (the braid, her strings), one over it (what she sends along them). */
+.el-deck .dk-under, .el-deck .dk-over { position: absolute !important; left: 0; top: 0; pointer-events: none; }
+.el-deck .dk-under { z-index: 1 !important; }
+.el-deck .dk-over { z-index: 6 !important; }
+.el-deck .dk-corner { position: absolute !important; z-index: 1 !important; bottom: 0; width: 150px; pointer-events: none; opacity: .55; }
+.el-deck .dk-corner.l { left: 0; transform: scaleY(-1); }
+.el-deck .dk-corner.r { right: 0; transform: scale(-1, -1); }
+
+/* ---- Her: her portrait in a ring of wound thread, energy turning behind it ---- */
+.el-deck { --her: 78px; }
+.el-deck.d-compact { --her: 66px; }
+.el-deck.d-dense { --her: 56px; }
+.el-deck .el-head { grid-template-columns: var(--her) minmax(0, 1fr) auto; column-gap: calc(var(--her) * .3); padding: 6px 0 0 calc(var(--her) * .16); }
+.el-deck .dk-her { grid-row: span 2; position: relative; width: var(--her); height: var(--her); margin: 2px 0 6px; }
+.el-deck .dk-her > * { position: absolute; left: 50%; top: 50%; }
+.el-deck .dk-her .nest { width: 158%; height: 158%; margin: -79% 0 0 -79%; background: center / contain no-repeat; }
+.el-deck .dk-her .nest.v { background-image: url("../assets/ui/radial/nest-void.webp"); opacity: .85; animation: dk-turn 46s linear var(--el-clock, 0s) infinite; }
+.el-deck .dk-her .nest.g { background-image: url("../assets/ui/radial/nest-gold.webp"); opacity: .3; animation: dk-turn 64s linear var(--el-clock, 0s) infinite reverse, dk-breathe 6.5s ease-in-out var(--el-clock, 0s) infinite; }
+@keyframes dk-turn { to { transform: rotate(360deg); } }
+@keyframes dk-breathe { 0%, 100% { opacity: .18; } 50% { opacity: .5; } }
+.el-deck .dk-her .face { width: 88%; height: 88%; margin: -44% 0 0 -44%; border-radius: 50%; object-fit: cover; object-view-box: inset(4% 24% 24% 4%); background: #140b22; }
+.el-deck .dk-her .ring { width: 131%; height: 131%; margin: -52.5% 0 0 -65%; filter: drop-shadow(0 2px 4px rgba(0,0,0,.7)); }
+.el-deck .el-name { margin-top: 8px; font-size: calc(var(--name-fs) + 5px); filter: drop-shadow(0 1px 6px rgba(8,3,14,.9)); }
+.el-deck .el-sub { text-shadow: 0 1px 4px #08030e; }
+.el-deck .el-tools, .el-deck .el-focus { border-radius: 20px; background: radial-gradient(closest-side, rgba(10,6,18,.62), rgba(10,6,18,.34) 70%, transparent); padding: 1px 6px; }
+.el-deck .el-icon-btn { color: #d8cfe6; }
+.el-deck .el-icon-btn[aria-pressed="true"] { color: #d9c8ff; background: rgba(120,84,200,.28); box-shadow: 0 0 10px rgba(160,124,240,.4), inset 0 0 6px rgba(190,160,255,.25); }
+.el-deck .el-flower .halo { inset: -70%; background: url("../assets/ui/radial/bloom.webp") center / contain no-repeat; }
+@keyframes el-halo { 0% { opacity: 0; transform: scale(.35) rotate(-30deg); } 30% { opacity: 1; } 100% { opacity: 0; transform: scale(1.15) rotate(35deg); } }
+
+/* One column wide: a smaller ring, and her line may wrap, so nothing is cut short */
+.el-deck:not(.is-wide) { --her: 60px; }
+.el-deck:not(.is-wide) .el-head { column-gap: 18px; padding-left: 10px; }
+.el-deck:not(.is-wide) .el-name { font-size: calc(var(--name-fs) + 1px); margin-top: 5px; }
+.el-deck:not(.is-wide) .el-sub { white-space: normal; line-height: 1.25; }
+.el-deck:not(.is-wide) :is(.el-tools, .el-focus) { padding: 1px 0; }
+
+/* ---- The crossbar is now the braid itself, alive (drawn on the canvas) ---- */
+.el-deck .el-crossbar { width: 100%; max-width: none !important; height: 26px; aspect-ratio: auto; filter: none; animation: none !important; }
+.el-deck.is-wide .el-crossbar { height: 30px; }
+.el-deck .el-beads { background: rgba(8,4,14,.6); }
+.el-deck .el-bead-light { background: #e9c987 url("../assets/ui/radial/braid-gold.webp") 0 50% / 170px 100%; background-blend-mode: soft-light; animation: dk-flow 9s linear var(--el-clock, 0s) infinite; box-shadow: 0 0 14px rgba(233,201,135,.5), inset 0 0 6px rgba(255,250,235,.7); }
+@keyframes dk-flow { to { background-position-x: 170px; } }
+
+/* ---- Painted icons ---- */
+.el-deck .dk-em { display: block; object-fit: contain; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.8)) brightness(1.3) contrast(1.05); transition: filter var(--mid) var(--ease), transform var(--slow) var(--ease-out); }
+.el-deck .el-pill { gap: 5px; padding: 3px 12px 3px 6px !important; background: rgba(16,10,26,.66); }
+.el-deck .el-pill .dk-em { width: 22px; height: 22px; }
+.el-deck.d-dense .el-pill .dk-em { width: 18px; height: 18px; }
+.el-deck .el-pill:hover .dk-em, .el-deck .el-cmd:hover .dk-em, .el-deck .el-spell:hover .dk-em { transform: scale(1.14); filter: drop-shadow(0 0 6px rgba(233,201,135,.7)) brightness(1.25); }
+.el-deck .el-pill[aria-pressed="true"] { background: rgba(60,40,18,.5); box-shadow: 0 0 14px rgba(233,201,135,.2), inset 0 0 10px rgba(233,201,135,.12); }
+.el-deck .el-pill[aria-pressed="true"]::after { content: ""; position: absolute; left: 10%; right: 10%; bottom: -3px; height: 8px; background: url("../assets/ui/radial/braid-gold.webp") 0 50% / 170px 100%; animation: dk-flow 7s linear var(--el-clock, 0s) infinite; opacity: .9;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 25% 75%, transparent); mask-image: linear-gradient(90deg, transparent, #000 25% 75%, transparent); }
+
+/* ---- Headings: two threads trail away from each ---- */
+.el-deck .el-h::after { height: 15px; opacity: .9; background: url("../assets/deck/trail.webp") left center / 260px 100% no-repeat; -webkit-mask-image: none; mask-image: none; }
+
+/* ---- Thralls: the portrait bleeds into the card ---- */
+.el-deck .el-thrall { border-color: rgba(120,92,168,.34); background: linear-gradient(180deg, rgba(34,25,48,.9), rgba(16,11,23,.94)); }
+.el-deck .dk-skin { position: absolute; inset: 0; border-radius: 6px; overflow: hidden; pointer-events: none; }
+.el-deck .dk-bleed { position: absolute; left: 0; top: 0; width: calc(var(--portrait) + 84px); height: calc(var(--portrait) + 36px); object-fit: cover; object-position: 50% 24%; transform: scale(1.12); opacity: .95; filter: brightness(1.18);
+  -webkit-mask-image: linear-gradient(90deg, #000 52%, transparent 98%), linear-gradient(180deg, #000 62%, transparent 100%); mask-image: linear-gradient(90deg, #000 52%, transparent 98%), linear-gradient(180deg, #000 62%, transparent 100%); -webkit-mask-composite: source-in; mask-composite: intersect; transform-origin: 45% 24%;
+  transition: opacity var(--slow) var(--ease), transform 1.4s var(--ease-out); }
+.el-deck .dk-skin::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 18px rgba(8,4,14,.55); }
+.el-deck .el-thrall:hover .dk-bleed { transform: scale(1.18); opacity: 1; }
+.el-deck .el-card { position: relative; }
+.el-deck .el-who { grid-template-columns: calc(var(--portrait) + 46px) minmax(0, 1fr) auto; }
+.el-deck .el-portrait { opacity: 0; }
+.el-deck .el-view { right: -30px; }
+.el-deck .el-tname { text-shadow: 0 1px 3px #000; color: #efe4cd; }
+.el-deck .el-mark, .el-deck .el-dmg button { text-shadow: 0 1px 2px #000; }
+.el-deck .el-knot { opacity: 0; }
+/* HP is Vitality: the gold flows in it */
+.el-deck .el-hp { height: 6px; border-radius: 3px; background: rgba(0,0,0,.5); box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); }
+.el-deck .el-hp > i { overflow: hidden; background: linear-gradient(90deg, #8e3a44, #cf7d5e 55%, #e8bd7c); }
+.el-deck .el-hp > i::before { content: ""; position: absolute; top: 0; bottom: 0; left: -130px; right: 0; background: url("../assets/ui/radial/braid-gold.webp") 0 50% / 130px 220%; mix-blend-mode: soft-light; animation: dk-hp 10s linear var(--el-clock, 0s) infinite; }
+@keyframes dk-hp { to { transform: translateX(130px); } }
+/* Buttons: painted icon, and a strand of energy that draws itself along the bottom */
+.el-deck .el-cmd { background: linear-gradient(180deg, rgba(50,38,66,.85), rgba(22,15,31,.92)); border-color: rgba(140,112,186,.34); }
+.el-deck .el-cmd .dk-em { width: 22px; height: 22px; }
+.el-deck .el-cmd { gap: 3px; }
+.el-deck.d-dense .el-cmd .dk-em { width: 18px; height: 18px; }
+.el-deck .el-cmd::after { left: 4%; right: 4%; bottom: -3px; height: 9px; background: url("../assets/ui/radial/braid-gold.webp") 0 50% / 170px 100%;
+  transform: none; clip-path: inset(0 50% 0 50%); transition: clip-path 420ms var(--ease-out); -webkit-mask-image: linear-gradient(90deg, transparent, #000 20% 80%, transparent); mask-image: linear-gradient(90deg, transparent, #000 20% 80%, transparent); }
+.el-deck .el-cmd.spells::after { background-image: url("../assets/ui/radial/braid-void.webp"); }
+.el-deck .el-cmd:hover::after, .el-deck .el-cmd:focus-visible::after, .el-deck .el-cmd.spells[aria-expanded="true"]::after { transform: none; clip-path: inset(0); animation: dk-flow 6s linear infinite; }
+.el-deck .el-spells { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.el-deck .el-spell { background: rgba(30,20,48,.6); }
+.el-deck .el-spell .dk-em { width: 20px; height: 20px; flex: none; }
+/* Spell icons kindle as the drawer unfolds (a transition, so a redraw with the drawer open doesn't replay it). */
+.el-deck .el-spells li .dk-em { opacity: 0; transform: scale(.6); filter: brightness(2.2) drop-shadow(0 0 8px rgba(201,160,255,.9)); }
+.el-deck .el-drawer.open .el-spells li .dk-em { opacity: 1; transform: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.8)) brightness(1.3) contrast(1.05);
+  transition: opacity 400ms var(--ease), transform 700ms var(--ease-out), filter 700ms var(--ease-out); transition-delay: calc(140ms + min(var(--k), 18) * 22ms); }
+.el-deck .el-drawer.open .el-spells .el-spell:hover .dk-em { transform: scale(1.14); filter: drop-shadow(0 0 6px rgba(233,201,135,.7)) brightness(1.25); transition-duration: 260ms; transition-delay: 0ms; }
+@keyframes dk-kindle { from { opacity: 0; transform: scale(.6); filter: brightness(2.2) drop-shadow(0 0 8px rgba(201,160,255,.9)); } 60% { opacity: 1; } }
+
+/* Her command lands: a sheet of energy passes through the card, gold for a blow, void for a spell */
+.el-deck .dk-sweep { position: absolute; left: 0; right: 0; top: -30px; height: 200px; opacity: 0; background: url("../assets/ui/radial/braid-gold.webp") 0 50% / 420px 100%; mix-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(closest-side, #000 20%, transparent); mask-image: radial-gradient(closest-side, #000 20%, transparent); }
+.el-deck .el-thrall.pulled .dk-sweep { animation: dk-sweep 900ms var(--ease) both; }
+.el-deck .el-thrall.pulled.lav .dk-sweep { background-image: url("../assets/ui/radial/braid-void.webp"); }
+@keyframes dk-sweep { 0% { opacity: 0; transform: translateX(-75%); } 35% { opacity: .5; } 100% { opacity: 0; transform: translateX(75%); } }
+
+/* Arriving: void mist wells up in the card and the thrall is lifted out of it */
+.el-deck .dk-mist { position: absolute; left: 0; right: 0; bottom: 0; height: 120%; opacity: 0; background: url("../assets/deck/mist.webp") 0 100% / 420px 100% repeat-x; }
+.el-deck .el-thrall.arriving { animation-duration: 1100ms; }
+.el-deck .el-thrall.risen .dk-mist { animation: dk-well 1900ms var(--ease-out) calc(350ms + var(--since, 0ms)) both; }
+.el-deck .el-thrall.risen .dk-bleed { animation: dk-emerge 1500ms var(--ease-out) calc(450ms + var(--since, 0ms)) both; }
+@keyframes dk-well { 0% { opacity: 0; transform: translateY(45%); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-18%); } }
+@keyframes dk-emerge { 0% { opacity: 0; transform: translateY(26px) scale(1.12); filter: brightness(.2); } 45% { opacity: .7; } 100% { opacity: .95; transform: scale(1.12); filter: brightness(1.18); } }
+.el-deck .el-slot.leaving .dk-mist { animation: dk-well 900ms var(--ease-out) both; }
+
+/* ---- Raise: painted tiles with void mist lying in them ---- */
+.el-deck { --tile-min: 138px; }
+.el-deck.d-compact { --tile-min: 126px; }
+.el-deck.d-dense { --tile-min: 116px; }
+.el-deck .el-tile { --em: 36px; display: grid; grid-template-columns: var(--em) minmax(0, 1fr); column-gap: 8px; align-content: center; align-items: center; min-height: 48px; padding: 5px 8px 5px 6px;
+  background: linear-gradient(180deg, rgba(38,28,54,.8), rgba(14,9,20,.9)); border-color: rgba(120,92,168,.34); }
+.el-deck.d-compact .el-tile { --em: 30px; min-height: 40px; }
+.el-deck.d-dense .el-tile { --em: 26px; min-height: 35px; column-gap: 6px; padding: 3px 6px 3px 5px; }
+.el-deck .el-tile .dk-em { grid-row: span 2; width: var(--em); height: var(--em); position: relative; z-index: 1; }
+.el-deck .el-tile .t { align-self: end; z-index: 1; }
+.el-deck .el-tile .s { align-self: start; z-index: 1; }
+.el-deck .el-tile::before { left: -260px; right: 0; top: auto; bottom: -2px; width: auto; height: 100%; opacity: .34; transform: translateY(38%); background: url("../assets/deck/mist.webp") 0 100% / 260px 100% repeat-x; animation: dk-drift 26s linear var(--el-clock, 0s) infinite; }
+@keyframes dk-drift { to { translate: 260px 0; } }
+.el-deck .el-tile:hover::before, .el-deck .el-tile:focus-visible::before { opacity: .95; transform: translateY(6%); }
+.el-deck .el-tile:hover .dk-em { transform: translateY(-2px) scale(1.12); filter: drop-shadow(0 0 8px rgba(233,201,135,.65)) brightness(1.25); }
+.el-deck .el-tile.called .dk-em { animation: dk-called 800ms var(--ease-out); }
+@keyframes dk-called { 35% { transform: translateY(-5px) scale(1.2); filter: brightness(1.9) drop-shadow(0 0 12px rgba(255,226,160,.95)); } }
+.el-deck .el-zone { background: linear-gradient(90deg, rgba(96,50,160,.22), transparent 75%), rgba(12,8,18,.6); border-color: rgba(120,92,168,.34); }
+.el-deck .el-zone .dk-em { width: 24px; height: 24px; margin: -2px 0; }
+.el-deck .el-holdwide { background: rgba(12,8,18,.5); }
+.el-deck .el-holdwide::before { background: url("../assets/ui/radial/braid-void.webp") 0 50% / 300px 160%, rgba(120,40,70,.4); opacity: .75; }
+.el-deck .el-holdwide.holding::before { animation: dk-flow 5s linear infinite; }
+
+/* Never more than five tiles to a row, so nine sit as five and four */
+.el-deck .el-raise { grid-template-columns: repeat(auto-fill, minmax(max(var(--tile-min), 17%), 1fr)); }
+.el-deck.is-wide .el-tile { column-gap: 11px; }
+
+/* ---- Opening: the silk falls in, her ring winds, the braid weaves out, the icons kindle in a wave.
+   deck-energy.js sets .kindling and --since, so a redraw in the middle carries on instead of starting over. ---- */
+#thrall-command-deck.kindling::before { animation: dk-silk-in 1300ms var(--el-ease-out, ease-out) both; }
+@keyframes dk-silk-in { from { opacity: 0; transform: translate(50px, -50px) scale(1.12); } to { opacity: 1; transform: none; } }
+.el-deck.kindling .dk-her { animation: dk-her-in 1100ms var(--ease-out) var(--since, 0ms) both; }
+@keyframes dk-her-in { from { opacity: 0; transform: scale(.86) rotate(-14deg); } to { opacity: 1; transform: none; } }
+.el-deck.kindling .dk-em { animation: dk-kindle 800ms var(--ease-out) both; animation-delay: calc(420ms + var(--since, 0ms) + min(var(--e, 8), 20) * 45ms); }
+.el-deck.kindling .dk-corner { animation: el-fade-vine 1200ms var(--ease) calc(400ms + var(--since, 0ms)) backwards; }
+@keyframes el-fade-vine { from { opacity: 0; } }
+.el-deck.kindling .dk-bleed { animation: dk-emerge 1000ms var(--ease-out) both; animation-delay: calc(300ms + var(--since, 0ms) + min(var(--i, 0), 14) * 60ms); }
+#thrall-command-deck:has(.el-deck.quiet)::before { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { #thrall-command-deck::before { animation: none !important; } }

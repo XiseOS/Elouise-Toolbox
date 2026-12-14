@@ -1,0 +1,10 @@
+/dist/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+/assets/fx/licensed/
+/assets/fx/found/
+/packs/*/LOCK
+/packs/*/LOG
+/packs/*/LOG.old

@@ -1,0 +1,42 @@
+name: Publish Foundry module
+
+on:
+  push:
+    branches: [main]
+    paths: [module.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: foundry-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Validate and package the module
+        run: |
+          set -euo pipefail
+          python3 tools/package.py
+          unzip -tq dist/elouise-toolbox.zip
+      - name: Publish the manifest and its matching archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v$(jq -r .version dist/module.json)"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::Release $tag already exists. Increase the version in module.json to publish an update."
+            exit 1
+          fi
+          gh release create "$tag" dist/module.json dist/elouise-toolbox.zip \
+            --target "$GITHUB_SHA" --title "Elouise Toolbox $tag" --latest \
+            --notes "Foundry VTT 14 · PF2e · Requires socketlib. [Installation instructions](https://github.com/$GITHUB_REPOSITORY#installation)"

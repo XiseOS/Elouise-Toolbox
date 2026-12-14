@@ -1,0 +1,54 @@
+/* Elouise Toolbox: the shared look of the Command Deck and the command wheel (Dec 2026).
+   One small token set, so both read as one thing. The theme: the necromancer's two energies, held with restraint.
+     Void      the base: layered translucent ink that drinks light at its edges (near-black, deep violet).
+     Vitality  the living light: soft gold-ivory, only on what is hovered, active, ready, and on HP.
+     Thread    her fine gold line: hairlines, edges, the wheel's gliding highlight.
+   Function: void-violet for harm and spells, vitality-gold for summoning, healing and sustaining, neutral ink
+   for management. Disabled things sink into the Void (desaturated, dimmed). Her six-petal flower appears once
+   per surface at most. Text on ink keeps WCAG AA (ivory #f2ecdf on #120e18 is about 15:1, muted #b9b0c8 about 8.9:1). */
+
+#thrall-command-deck, .el-deck, .elouise-radial {
+  /* Void: ink layers, from the deepest to the lifted surface */
+  --el-void-0: #08060c;
+  --el-void-1: #0e0b14;
+  --el-void-2: #15111d;
+  --el-void-3: #1d1828;
+  --el-void-violet: #3b2a5c;          /* the Void's colour, for harm and spells */
+  --el-void-violet-hi: #b9a3f0;       /* its readable tint on ink */
+  --el-void-edge: rgba(185, 163, 240, .16);
+  /* A panel drinks light toward its edges: a lifted centre that sinks into ink. */
+  --el-void-fill: radial-gradient(120% 90% at 50% 30%, rgba(46, 36, 64, .55), rgba(14, 11, 20, .0) 70%), linear-gradient(180deg, #17121f, #0e0b14);
+  --el-void-inset: inset 0 0 0 1px rgba(255, 255, 255, .025), inset 0 -18px 28px -18px rgba(0, 0, 0, .55);
+
+  /* Vitality: warm living light, never neon */
+  --el-vital: #e9cf98;                /* pale gold */
+  --el-vital-hi: #fbf1d8;             /* warm ivory */
+  --el-vital-soft: rgba(233, 207, 152, .14);
+  --el-vital-glow: 0 0 10px rgba(233, 207, 152, .22);
+  --el-hp: #d98c8c;                   /* life, in a muted blood-rose */
+  --el-hp-hi: #f0c5a0;
+
+  /* Her gold thread */
+  --el-thread: rgba(233, 201, 135, .42);
+  --el-thread-faint: rgba(233, 201, 135, .18);
+  --el-thread-hi: rgba(251, 241, 216, .85);
+
+  /* Ink text */
+  --el-ink-text: #f2ecdf;
+  --el-ink-muted: #b9b0c8;
+  --el-ink-faint: #8a8299;
+
+  /* Shape and depth */
+  --el-radius: 8px;
+  --el-radius-sm: 5px;
+  --el-shadow: 0 10px 30px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .4);
+  --el-shadow-sm: 0 3px 10px rgba(0, 0, 0, .45);
+
+  /* Motion: calm and deliberate */
+  --el-ease: cubic-bezier(.3, 0, .15, 1);          /* soft in, long settle */
+  --el-ease-out: cubic-bezier(.16, .84, .3, 1);    /* answering the pointer */
+  --el-ease-in: cubic-bezier(.5, 0, .75, .5);      /* going back into the Void */
+  --el-t-fast: 140ms;
+  --el-t-mid: 220ms;
+  --el-t-slow: 420ms;
+}

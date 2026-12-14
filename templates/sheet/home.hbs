@@ -1,0 +1,55 @@
+<section class="tab elo-home" data-group="primary" data-tab="elouise">
+    <section class="elo-panel elo-grave">
+        <span class="elo-ink" data-ink="lily" data-art="{{elo.url}}" style="--day: url('{{elo.url}}lily-light.webp'); --night: url('{{elo.url}}lily-dark.webp')" inert></span>
+        <div>
+        <header class="elo-h">
+            <h2>Grave Spells</h2>
+            {{#if data.resources.focus.max}}
+                <span class="elo-focus"><span>{{localize "PF2E.Focus.Pool"}}</span><span class="elo-lilies" data-action="adjust-resource" data-resource="focus" data-tooltip="{{localize "PF2E.Focus.Pool"}}: {{data.resources.focus.value}} / {{data.resources.focus.max}}. Click to regain one, right-click to spend one.">
+                    {{#times data.resources.focus.max as |idx|}}<i class="lily{{#if (gt @root.data.resources.focus.value idx)}} open{{/if}}"></i>{{/times}}
+                </span></span>
+            {{/if}}
+        </header>
+        {{#if elo.spells.length}}
+            <ol class="elo-spells">
+                {{#each elo.spells as |s|}}
+                    <li class="elo-spell{{#if s.spent}} spent{{/if}}" data-item-id="{{s.id}}" data-entry-id="{{s.entry}}" data-cast-rank="{{s.rank}}" data-group-id="{{s.group}}"{{#if s.slotted}} data-slot-id="{{s.slot}}"{{/if}} style="--i: {{@index}}">
+                        <a class="art" data-action="item-to-chat" data-tooltip="Show in chat"><span class="pic{{#if s.painted}} painted{{/if}}"><img src="{{s.img}}" alt="" /></span><b>{{s.name}}</b></a>
+                        {{#if s.glyph}}<span class="action-glyph">{{s.glyph}}</span>{{/if}}
+                        <small>{{s.note}}</small>
+                        <button type="button" class="elo-cast" data-action="cast-spell">{{localize "PF2E.Item.Spell.Cast.Verb"}}</button>
+                    </li>
+                {{/each}}
+            </ol>
+        {{else}}<p class="elo-none">No spells yet. Add them on the Spells tab.</p>{{/if}}
+        </div>
+    </section>
+
+    <div class="elo-cols">
+        <section class="elo-panel elo-thralls">
+            <header class="elo-h"><h2>Thralls</h2><span class="count"></span><button type="button" class="elo-link" data-elo="deck">Command Deck</button></header>
+            <div class="elo-raise">
+                <button type="button" class="spawn-btn" data-count="1" data-tooltip="Place them at once. Alt+click to choose who comes."><b>Raise one</b><small data-raise="1"></small></button>
+                <button type="button" class="spawn-btn" data-count="2" data-tooltip="Place them at once. Alt+click to choose who comes."><b>Raise two</b><small data-raise="2"></small></button>
+            </div>
+            <ul class="elo-company"></ul>
+            <p class="elo-empty">No thralls on this scene.</p>
+        </section>
+
+        <section class="elo-panel elo-hand">
+            <header class="elo-h"><h2>At Hand</h2></header>
+            <span class="elo-ink" data-ink="hand" data-art="{{elo.url}}" style="--day: url('{{elo.url}}hand-light.webp'); --night: url('{{elo.url}}hand-dark.webp')" inert></span>
+            <ul class="elo-tiles"></ul>
+            <p class="elo-none">Click the star beside any skill, action, feat or item to keep it here.</p>
+        </section>
+    </div>
+
+    <section class="elo-panel">
+        <header class="elo-h"><h2>{{localize "PF2E.CoreSkillsHeader"}}</h2></header>
+        <ul class="elo-skills">
+            {{#each data.skills as |skill|}}
+                <li><button type="button" class="elo-skill" data-action="roll-check" data-statistic="{{skill.slug}}"><span>{{localize skill.label}}</span><em class="pf-rank" data-rank="{{skill.rank}}">{{lookup @root.numberToRank skill.rank}}</em><b>{{numberFormat skill.value decimals=0 sign=true}}</b></button></li>
+            {{/each}}
+        </ul>
+    </section>
+</section>

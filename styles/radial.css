@@ -1,0 +1,104 @@
+/* Elouise Toolbox: her command wheel, the Braid (design/wheel-v3e.html, approved Dec 2026). Shared tokens: elouise-tokens.css.
+   Behaviour and layout: scripts/thralls/ui/radial-view.js. The painting: scripts/thralls/ui/radial-braid.js, one canvas
+   sized to the wheel. Foundry glue: scripts/thralls/ui/radial-menu.js. Preview: design/radial-menu.html.
+   Everything you see is on the canvas; the buttons here are invisible hit targets over it (keys, focus, screen readers,
+   the deck's own handlers). Only the caption (her Focus flowers, the find line) and the thread back to a token the wheel
+   had to slide off are drawn in HTML. */
+
+.elouise-radial {
+  --gold: var(--el-vital, #e9c987);
+  --gold-hi: var(--el-vital-hi, #fff1cc);
+  --bone: #e4dccb;
+  --text-dim: #aaa3bb;
+  --sans: "Signika", "Segoe UI", system-ui, sans-serif;
+  --ease: cubic-bezier(.3, 0, .15, 1);
+  --hole: 50px;   /* the token: the hub */
+  --tip: 222px;   /* how far a knot's wedge reaches */
+
+  position: fixed; left: 0; top: 0; width: 0; height: 0;
+  z-index: calc(var(--z-index-app, 30) + 1); /* over the map, under Foundry's windows */
+  pointer-events: none; user-select: none; -webkit-user-select: none;
+  font-family: var(--sans); color: #f1ecf7;
+}
+.elouise-radial *, .elouise-radial *::before, .elouise-radial *::after { box-sizing: border-box; }
+.elouise-radial button { all: unset; box-sizing: border-box; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.elouise-radial img { display: block; pointer-events: none; }
+.elouise-radial .rw-shift { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform; }
+
+/* The painting: one canvas, only as large as the wheel (the view places and sizes it). */
+.elouise-radial .rw-canvas { position: fixed; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; }
+
+/* A thread back to her token when the wheel had to slide off it. */
+.elouise-radial .rw-tether {
+  position: absolute; left: 0; top: 0; height: 1px; width: var(--len, 0); transform-origin: 0 50%; transform: rotate(var(--rot, 0deg));
+  background: linear-gradient(90deg, rgba(233, 201, 135, 0) 0, var(--el-thread, rgba(233, 201, 135, .55)) 30%, var(--el-thread-hi, #f3dca8));
+  opacity: 0; transition: opacity 400ms var(--ease);
+}
+.elouise-radial.is-open.is-tethered .rw-tether { opacity: .9; }
+
+/* ---- The knots: each button is its whole wedge, clipped by the view ---- */
+.elouise-radial .rw-wheel, .elouise-radial .rw-fans, .elouise-radial .rw-fan { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.elouise-radial .rw-petal {
+  position: absolute; left: calc(-1 * (var(--tip) + 2px)); top: calc(-1 * (var(--tip) + 2px));
+  width: calc(2 * (var(--tip) + 2px)); height: calc(2 * (var(--tip) + 2px));
+  pointer-events: none; cursor: pointer; outline: none;
+}
+.elouise-radial.is-open .rw-petal { pointer-events: auto; }
+.elouise-radial .rw-petal[aria-disabled="true"], .elouise-radial .rw-seed[aria-disabled="true"] { cursor: not-allowed; }
+
+/* ---- A fan's seeds, on the outer ring ---- */
+.elouise-radial .rw-seed {
+  position: absolute; left: -20px; top: -20px; width: 40px; height: 40px; border-radius: 50%;
+  pointer-events: none; outline: none;
+  transform: rotate(var(--a)) translateY(calc(-1 * var(--r))) rotate(calc(-1 * var(--a)));
+}
+.elouise-radial .rw-fan.is-open .rw-seed { pointer-events: auto; cursor: pointer; }
+.elouise-radial .rw-fan.is-open .rw-seed.is-hidden, .elouise-radial .rw-fan.is-closing .rw-seed { pointer-events: none; }
+
+/* ---- The hub: the token itself (clicked, the Command Hub) ---- */
+.elouise-radial .rw-hub {
+  position: absolute; left: calc(-1 * var(--hole)); top: calc(-1 * var(--hole)); width: calc(2 * var(--hole)); height: calc(2 * var(--hole));
+  border-radius: 50%; overflow: hidden; cursor: pointer; pointer-events: none; outline: none;
+}
+.elouise-radial div.rw-hub { cursor: default; }
+.elouise-radial.is-open .rw-hub { pointer-events: auto; }
+/* Her face shows only when the wheel slid off her token, so there is no token under it. */
+.elouise-radial .rw-hub-face {
+  position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; object-position: 50% 18%;
+  opacity: 0; transition: opacity 220ms var(--ease);
+}
+.elouise-radial.is-open.is-adrift .rw-hub-face { opacity: .92; }
+/* The words are for screen readers; the canvas says them. */
+.elouise-radial .rw-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.elouise-radial .rw-cap:not(.on) { display: none; }
+
+/* ---- Under the wheel: her Focus flowers, and the find line while a name is typed ---- */
+.elouise-radial .rw-caption {
+  position: absolute; left: 0; top: 0; width: max-content; transform: translate(-50%, var(--cap-y, 190px));
+  display: grid; justify-items: center; gap: 2px; padding: 3px 9px; border-radius: 999px;
+  background: rgba(14, 9, 22, .78); border: 1px solid rgba(233, 201, 135, .22); box-shadow: 0 2px 8px rgba(0, 0, 0, .45);
+  opacity: 0; transition: opacity 120ms linear;
+}
+.elouise-radial .rw-caption.is-empty { display: none; }
+.elouise-radial.is-open .rw-caption { opacity: 1; transition: opacity 260ms var(--ease) 380ms; }
+.elouise-radial.is-open.is-settled .rw-caption { transition: opacity 200ms var(--ease), transform 300ms var(--ease); }
+.elouise-radial .rw-sub { font: italic 400 12px / 1.25 "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif; color: #d2c8e2; letter-spacing: .2px; white-space: nowrap; }
+.elouise-radial .rw-sub[hidden] { display: none; }
+.elouise-radial .rw-pips { display: flex; align-items: center; gap: 2px; }
+.elouise-radial .rw-pips[hidden] { display: none; }
+.elouise-radial .rw-pips span { display: none; }
+.elouise-radial .rw-pips img { width: 12px; height: 12px; opacity: .5; }
+.elouise-radial .rw-pips img.on { opacity: 1; filter: drop-shadow(0 0 3px rgba(255, 236, 190, .6)); }
+.elouise-radial .rw-hint { display: none; grid-column: 1 / -1; font-size: 10px; color: var(--text-dim); white-space: nowrap; }
+.elouise-radial.is-finding .rw-hint { display: block; }
+.elouise-radial .rw-hint kbd {
+  display: inline-block; min-width: 14px; margin-right: 3px; padding: 0 3px; border-radius: 4px; font: 600 9.5px / 14px var(--sans);
+  color: var(--bone); background: rgba(228, 220, 203, .1); border: 1px solid rgba(228, 220, 203, .25); box-shadow: none;
+}
+.elouise-radial .rw-hint b { color: var(--gold-hi); font-weight: 600; }
+
+/* ---- Quiet: everything at once ---- */
+.elouise-radial.rw-quiet, .elouise-radial.rw-quiet *, .elouise-radial.rw-quiet *::before, .elouise-radial.rw-quiet *::after { transition: none !important; animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .elouise-radial, .elouise-radial *, .elouise-radial *::before, .elouise-radial *::after { transition: none !important; animation: none !important; }
+}

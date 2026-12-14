@@ -1,0 +1,198 @@
+{{!-- Elouise's Command Deck. Looks: styles/deck.css. Motion: scripts/thralls/ui/deck-motion.js and deck-energy.js.
+      Button classes ending in -btn are bound by the spell modules (spells/index.js); keep them. --}}
+<div class="el-deck{{#if quiet}} quiet{{/if}}{{#if listScroll}} list-scroll{{/if}}" style="--el-clock: {{clock}}s">
+    <canvas class="el-ambient" aria-hidden="true"></canvas>
+    <canvas class="dk-under" aria-hidden="true"></canvas>
+    <img class="dk-corner l" src="{{art}}vine.webp" alt="" aria-hidden="true">
+    <img class="dk-corner r" src="{{art}}vine.webp" alt="" aria-hidden="true">
+
+    {{!-- Her --}}
+    <header class="el-head">
+        <div class="dk-her" aria-hidden="true">
+            <span class="nest v"></span><span class="nest g"></span>
+            <img class="face" src="{{herImg}}" alt="" decoding="sync"><img class="ring" src="{{art}}frame.webp" alt="" decoding="sync">
+        </div>
+        <h2 class="el-name" title="{{actorName}}">{{actorName}}</h2>
+        <div class="el-tools">
+            <button type="button" class="el-icon-btn spirit-form-btn" aria-pressed="{{spiritForm}}" data-tooltip="Spirit form: {{#if spiritForm}}on{{else}}off{{/if}}. Right-click: look and sounds" aria-label="Spirit form"><i class="fas fa-ghost"></i></button>
+            <button type="button" class="el-icon-btn effect-colors-btn" data-tooltip="Necromancer settings" aria-label="Necromancer settings"><i class="fas fa-gear"></i></button>
+            <button type="button" class="el-icon-btn edit-portfolio-btn" data-tooltip="Thrall portfolio" aria-label="Thrall portfolio"><i class="fas fa-book-skull"></i></button>
+            <button type="button" class="el-icon-btn set-default-img-btn" data-tooltip="Default thrall look" aria-label="Default thrall look"><i class="fas fa-image"></i></button>
+        </div>
+        <div class="el-sub">Level {{actorLevel}}{{#if fatalMethod}} · {{fatalMethod}}{{/if}} · thralls <b>{{thrallDamage}}</b></div>
+        {{#if maxFocus}}
+        <div class="el-focus" role="group" aria-label="Focus Points">
+            {{#each focusPips}}
+            <button type="button" class="el-flower {{#if this.filled}}is-open{{else}}is-closed{{/if}}" data-index="{{this.index}}" style="--n: {{this.index}}"
+                    data-tooltip="{{#if this.filled}}Spend a Focus Point{{else}}Restore a Focus Point{{/if}}" aria-label="{{#if this.filled}}Spend Focus Point {{this.index}}{{else}}Restore Focus Point {{this.index}}{{/if}}">
+                <span class="halo"></span>
+                <img class="bud" src="{{../art}}flower-bud.webp" alt="">
+                <img class="open" src="{{../art}}flower-open.webp" alt="">
+            </button>
+            {{/each}}
+        </div>
+        {{/if}}
+    </header>
+
+    {{!-- The crossbar she holds, and the multiple attack penalty --}}
+    <div class="el-bar">
+        <div class="el-crossbar" aria-hidden="true"></div>
+        <div class="el-map">
+            <span class="el-map-label">multiple attack</span>
+            <div class="el-beads" role="group" aria-label="Multiple attack penalty">
+                <span class="el-bead-light" aria-hidden="true"></span>
+                {{#each mapOptions}}
+                <button type="button" class="el-bead" data-value="{{this.value}}" aria-pressed="{{this.pressed}}">{{this.label}}</button>
+                {{/each}}
+            </div>
+        </div>
+    </div>
+
+    {{#if abilities.length}}
+    <div class="el-abilities">
+        {{#each abilities}}
+        <button type="button" class="el-pill {{this.cls}}" aria-pressed="{{this.active}}" {{#if this.disabled}}aria-disabled="true"{{/if}} data-tooltip="{{this.tip}}">
+            <img class="dk-em" src="{{../em}}{{this.em}}.webp" alt="" decoding="sync" style="--e: {{@index}}">{{this.label}}
+        </button>
+        {{/each}}
+    </div>
+    {{/if}}
+
+    {{!-- Them --}}
+    <h3 class="el-h">her thralls <span class="count">{{#if activeThralls.length}}{{activeThralls.length}}{{/if}}</span>
+        <button type="button" class="el-h-tool list-mode-btn" aria-pressed="{{listScroll}}" aria-label="Let the thrall list scroll"
+                data-tooltip="{{#if listScroll}}The thrall list scrolls. Click to fit everything instead{{else}}Everything fits. Click to let the thrall list scroll instead{{/if}}"><i class="fas {{#if listScroll}}fa-arrows-up-down{{else}}fa-down-left-and-up-right-to-center{{/if}}"></i></button></h3>
+    <section class="el-roster" aria-label="Thralls">
+        <svg class="el-strings" aria-hidden="true">
+            <defs><linearGradient id="el-spine-grad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#e9c987"/><stop offset=".75" stop-color="#e9c987" stop-opacity=".55"/><stop offset="1" stop-color="#e9c987" stop-opacity=".1"/>
+            </linearGradient></defs>
+            <path class="spine"/>
+        </svg>
+        {{#each activeThralls}}
+        <div class="el-slot">
+            <article class="el-thrall thrall-row is-{{this.range}}" data-token-id="{{this.id}}" style="--i: {{@index}}; --n: {{@index}}">
+                <div class="dk-skin" aria-hidden="true"><img class="dk-bleed" src="{{this.img}}" alt="" decoding="sync"><div class="dk-mist"></div><div class="dk-sweep"></div></div>
+                <img class="el-knot" src="{{../art}}flower-open.webp" alt="">
+                <div class="el-card">
+                    <div class="el-who" data-tooltip="Select and pan to {{this.name}} (Shift: add to selection)">
+                        <span class="el-portrait-wrap">
+                            <img class="el-portrait" src="{{this.img}}" alt="">
+                            {{#if this.hasFullBody}}<button type="button" class="el-view" data-tooltip="View full art" aria-label="View full art"><i class="fas fa-eye"></i></button>{{/if}}
+                        </span>
+                        <div class="el-id">
+                            <div class="el-tname">{{this.name}}</div>
+                            <div class="el-marks">
+                                <span class="el-mark enemy{{#unless this.nearbyEnemies}} none{{/unless}}" data-tooltip="Enemies within 10 ft"><i class="fas fa-diamond"></i>{{this.nearbyEnemies}}</span>
+                                <span class="el-mark ally{{#unless this.nearbyFriendlies}} none{{/unless}}" data-tooltip="Allies within 10 ft"><i class="far fa-circle"></i>{{this.nearbyFriendlies}}</span>
+                                {{#if this.hasMasterDist}}<span class="el-mark dist" data-tooltip="Distance from {{../actorName}}"><i class="fas fa-ruler-horizontal"></i>{{this.distToMaster}} ft</span>{{/if}}
+                                {{#if this.hpMax}}<span class="el-mark hpnum" data-tooltip="Hit Points">{{this.hp}}/{{this.hpMax}}</span>{{/if}}
+                            </div>
+                            {{#if this.hpMax}}<div class="el-hp" data-tooltip="{{this.hp}} / {{this.hpMax}} HP" style="--hp: {{this.hpFrac}}"><b></b><i></i></div>{{/if}}
+                        </div>
+                        <button type="button" class="el-hold kill-btn" aria-label="Hold to dismiss {{this.name}}" data-tooltip="Hold to dismiss">
+                            <svg class="ring" viewBox="0 0 26 26"><circle cx="13" cy="13" r="12"/></svg>
+                            <i class="fas fa-xmark"></i>
+                        </button>
+                    </div>
+
+                    <div class="el-commands">
+                        <button type="button" class="el-cmd" data-action-key="strike"><img class="dk-em" src="{{../em}}strike.webp" alt="" decoding="sync">Strike</button>
+                        {{#if this.isTendril}}
+                        <button type="button" class="el-cmd" disabled data-tooltip="Stationary: a tendril can't Charge"><i class="fas fa-anchor"></i>Charge</button>
+                        {{else if this.isConglomerate}}
+                        <button type="button" class="el-cmd" data-action-key="conglomerate-charge"><img class="dk-em" src="{{../em}}charge.webp" alt="" decoding="sync">Charge</button>
+                        {{else}}
+                        <button type="button" class="el-cmd" data-action-key="charge"><img class="dk-em" src="{{../em}}charge.webp" alt="" decoding="sync">Charge</button>
+                        {{/if}}
+                        <button type="button" class="el-cmd spells" aria-expanded="{{this.drawerOpen}}"><img class="dk-em" src="{{../em}}grave.webp" alt="" decoding="sync">Spells <i class="fas fa-chevron-down chev"></i></button>
+                    </div>
+
+                    {{#if this.isTendril}}
+                    <p class="el-note" data-tooltip="An enemy that ends its turn within 10 feet takes the tendril's lash (basic Reflex save)."><i class="fas fa-anchor"></i>stationary · {{this.tendrilReachFt}} ft reach</p>
+                    {{/if}}
+
+                    <div class="el-dmg">
+                        <span class="el-dmg-label">damage</span><span class="el-dmg-light"></span>
+                        {{#each this.dmgOptions}}
+                        <button type="button" style="--c: {{this.color}}" data-dmg="{{this.key}}" data-tooltip="{{this.name}}" aria-pressed="{{this.pressed}}">{{this.label}}</button>
+                        {{/each}}
+                    </div>
+
+                    <div class="el-drawer{{#if this.drawerOpen}} open{{/if}}">
+                        <div>
+                            {{#if this.filterable}}<label class="el-filter"><i class="fas fa-magnifying-glass"></i><input type="search" placeholder="Find a spell…" aria-label="Find a spell" autocomplete="off"></label>{{/if}}
+                            <ul class="el-spells">
+                                {{#each this.spells}}
+                                {{#if this.group}}
+                                <li class="group" style="--k: {{@index}}">{{this.group}}</li>
+                                {{else}}
+                                <li style="--k: {{@index}}">
+                                    <button type="button" class="el-spell{{#if this.far}} is-far{{/if}}{{#if this.short}} short{{/if}}{{#if this.recent}} recent{{/if}}" data-action-key="{{this.key}}" data-cost="{{this.cost}}"
+                                            {{#if this.disabled}}aria-disabled="true"{{/if}} {{#if this.tip}}data-tooltip="{{this.tip}}"{{/if}}>
+                                        <img class="dk-em" src="{{../../em}}{{this.key}}.webp" alt="" decoding="sync">{{this.name}}{{#if this.far}} <span class="range">&gt;{{this.range}} ft</span>{{/if}}
+                                        {{#if this.cost}}<span class="cost"><img src="{{../../art}}flower-open.webp" alt="">{{this.cost}}</span>{{/if}}
+                                    </button>
+                                </li>
+                                {{/if}}
+                                {{/each}}
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </article>
+        </div>
+        {{else}}
+        <p class="el-empty">No one answers her strings yet.</p>
+        {{/each}}
+    </section>
+
+    {{#if hasField}}
+    <h3 class="el-h">on the field</h3>
+    <div class="el-field">
+        {{#if activeHordeCount}}
+        <div class="el-zone"><img class="dk-em" src="{{em}}zombie-horde.webp" alt="" decoding="sync"><span class="name">Zombie Horde</span>
+            <span class="acts"><button type="button" class="el-mini sustain-horde-btn">Move</button><button type="button" class="el-mini dismiss-horde-btn">End</button></span></div>
+        {{/if}}
+        {{#if activeGoreCount}}
+        <div class="el-zone"><img class="dk-em" src="{{em}}blossoming-gore.webp" alt="" decoding="sync"><span class="name">Gore Field</span>
+            <span class="acts"><button type="button" class="el-mini dismiss-gore-btn">End</button></span></div>
+        {{/if}}
+        {{#if activeStormCount}}
+        <div class="el-zone storm"><img class="dk-em" src="{{em}}storm.webp" alt="" decoding="sync"><span class="name">Dread Mosquito Storm</span>
+            <span class="acts"><button type="button" class="el-mini dismiss-storm-btn">End</button></span></div>
+        {{/if}}
+        {{#if isGraveyardActive}}
+        <div class="el-zone graveyard"><img class="dk-em" src="{{em}}graveyard.webp" alt="" decoding="sync"><span class="name">Living Graveyard</span>
+            <span class="acts"><button type="button" class="el-mini graveyard-shed-btn">Shed 5 corpses</button></span></div>
+        {{/if}}
+        {{#if canSustainNightmare}}
+        <div class="el-zone nightmare"><img class="dk-em" src="{{em}}nightmare.webp" alt="" decoding="sync"><span class="name">Recurring Nightmare</span><span class="meta">destroyed</span>
+            <span class="acts"><button type="button" class="el-mini sustain-nightmare-btn">Resummon</button><button type="button" class="el-mini end-nightmare-btn">Let it fade</button></span></div>
+        {{/if}}
+    </div>
+    {{/if}}
+
+    <h3 class="el-h">raise</h3>
+    <div class="el-raise">
+        <button type="button" class="el-tile primary spawn-btn" title="Place them at once. Alt+click to choose who comes." data-count="1"><img class="dk-em" src="{{em}}raise-one.webp" alt="" style="--e: 8" decoding="sync"><span class="t">Raise one</span><span class="s">{{raiseOne}}</span></button>
+        <button type="button" class="el-tile primary spawn-btn" title="Place them at once. Alt+click to choose who comes." data-count="2"><img class="dk-em" src="{{em}}raise-two.webp" alt="" style="--e: 9" decoding="sync"><span class="t">Raise two</span><span class="s">{{raiseTwo}}</span></button>
+        {{#if hasConglomerateOfLimbs}}<button type="button" class="el-tile conjure-conglom-btn"><img class="dk-em" src="{{em}}conglomerate.webp" alt="" style="--e: 10" decoding="sync"><span class="t">Conglomerate</span><span class="s">of limbs</span></button>{{/if}}
+        {{#if hasLivingGraveyard}}<button type="button" class="el-tile living-graveyard-btn"><img class="dk-em" src="{{em}}graveyard.webp" alt="" style="--e: 11" decoding="sync"><span class="t">Living Graveyard</span><span class="s">a walking grave</span></button>{{/if}}
+        {{#if hasSkeletalLancers}}<button type="button" class="el-tile conjure-lancers-btn"><img class="dk-em" src="{{em}}lancers.webp" alt="" style="--e: 12" decoding="sync"><span class="t">Skeletal Lancers</span><span class="s">5 thralls</span></button>{{/if}}
+        {{#if hasBloodyTendrils}}<button type="button" class="el-tile conjure-tendrils-btn"><img class="dk-em" src="{{em}}tendrils.webp" alt="" style="--e: 13" decoding="sync"><span class="t">Bloody Tendrils</span><span class="s">{{tendrilCount}} stationary</span></button>{{/if}}
+        {{#if hasPerfectedThrall}}<button type="button" class="el-tile conjure-perfected-btn"><img class="dk-em" src="{{em}}perfected.webp" alt="" style="--e: 14" decoding="sync"><span class="t">Perfected Thrall</span><span class="s">endures sacrifice</span></button>{{/if}}
+        {{#if hasInstantArmy}}<button type="button" class="el-tile instant-army-btn" {{#if instantArmyUsed}}disabled aria-disabled="true"{{/if}}><img class="dk-em" src="{{em}}army.webp" alt="" style="--e: 15" decoding="sync"><span class="t">Instant Army</span><span class="s">{{#if instantArmyUsed}}used today{{else}}once a day{{/if}}</span></button>{{/if}}
+        {{#if hasDreadMosquitoStorm}}{{#unless activeStormCount}}<button type="button" class="el-tile dms-btn"><img class="dk-em" src="{{em}}storm.webp" alt="" style="--e: 16" decoding="sync"><span class="t">Mosquito Storm</span><span class="s">a dread swarm</span></button>{{/unless}}{{/if}}
+        {{#if canConjureNightmare}}<button type="button" class="el-tile conjure-nightmare-btn"><img class="dk-em" src="{{em}}nightmare.webp" alt="" style="--e: 17" decoding="sync"><span class="t">Recurring Nightmare</span><span class="s">it returns</span></button>{{/if}}
+    </div>
+
+    <div class="el-release">
+        <button type="button" class="el-holdwide dismiss-all-btn">Release all thralls</button>
+        <button type="button" class="el-holdwide dismiss-effects-btn">Clear all effects</button>
+        <div class="el-hint">hold to confirm</div>
+    </div>
+
+    <canvas class="el-fx" aria-hidden="true"></canvas>
+    <canvas class="dk-over" aria-hidden="true"></canvas>
+</div>

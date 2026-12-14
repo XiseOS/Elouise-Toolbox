@@ -1,0 +1,5 @@
+# Keep Foundry's compiled compendiums and media byte-for-byte intact.
+packs/** binary
+*.webp binary
+*.webm binary
+*.zip binary

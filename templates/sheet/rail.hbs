@@ -1,0 +1,176 @@
+{{!-- HIT POINTS --}}
+<header>
+    <h2>{{localize "PF2E.HitPointsHeader"}}</h2>
+    <button type="button" class="hover" data-tooltip-content="#{{options.id}}-hp-modifiers">{{localize "PF2E.ModifiersTitle"}}</button>
+</header>
+<section class="hitpoints elo-vital {{elo.hpState}}">
+    <div class="elo-trio">
+        <div>
+            <label for="{{options.id}}-pc-hp-temp" class="sidebar_label">{{localize "PF2E.TempHitPointsShortLabel"}}</label>
+            <input name="system.attributes.hp.temp" id="{{options.id}}-pc-hp-temp" type="text" value="{{data.attributes.hp.temp}}" placeholder="0" data-dtype="Number" data-allow-delta data-min="0" />
+        </div>
+        <div class="now">
+            <label for="{{options.id}}-pc-hp" class="sidebar_label">{{localize "PF2E.CurrentHitPointsShortLabel"}}</label>
+            <input name="system.attributes.hp.value" id="{{options.id}}-pc-hp" type="text" value="{{data.attributes.hp.value}}" placeholder="10" data-dtype="Number" data-allow-delta data-min="0" data-max="{{effectiveMaxHP}}" />
+        </div>
+        <div>
+            <span class="sidebar_label">{{localize "PF2E.MaxHitPointsShortLabel"}}</span>
+            <b>{{data.attributes.hp.max}}{{#if data.attributes.hp.unrecoverable}}<span class="unrecoverable" data-tooltip="{{localize "PF2E.Actor.HitPoints.Unrecoverable" value=data.attributes.hp.unrecoverable}}">*</span>{{/if}}</b>
+        </div>
+    </div>
+    <div class="elo-vessel" style="--hp: {{elo.hp}}; --temp: {{elo.temp}}"><span class="ghost"></span><span class="fill"></span><span class="temp"></span></div>
+    {{#if editable}}
+        <div class="elo-quick">
+            <button type="button" data-elo="hurt" data-tooltip="Lose this many Hit Points. Temporary ones go first.">Hurt</button>
+            <input type="text" class="elo-amount" inputmode="numeric" placeholder="0" aria-label="How many Hit Points" />
+            <button type="button" data-elo="heal" data-tooltip="Regain this many Hit Points.">Heal</button>
+            <button type="button" data-elo="temp" data-tooltip="Set temporary Hit Points, if that is more than she has now.">Temp</button>
+        </div>
+    {{/if}}
+    <div class="hp-small">
+        <a class="roll-icon{{#if (not data.attributes.dying.value)}} disabled{{/if}}" data-action="recovery-check" data-tooltip="{{localize "PF2E.Check.Specific.Recovery"}}">{{> (resolvePath "templates/actors/character/icons/d20.hbs")}}</a>
+        <a class="condition-pips" data-action="adjust-condition-value" data-condition="dying">
+            <span class="sidebar_label">{{localize "PF2E.condition.dying.name"}}</span>
+            {{> (resolvePath "templates/actors/partials/dying-pips.hbs")}}
+        </a>
+        <a class="condition-pips" data-action="adjust-condition-value" data-condition="wounded">
+            <span class="sidebar_label">{{localize "PF2E.condition.wounded.name"}}</span>
+            <span class="pips">
+                {{#times data.attributes.wounded.value}}<i class="fa-solid fa-dot-circle"></i>{{/times}}
+                {{#times dying.remainingWounded}}<i class="fa-regular fa-circle"></i>{{/times}}
+            </span>
+        </a>
+        <a class="roll-icon rest" data-action="rest" data-tooltip="PF2E.Actor.Character.Rest.Label"><i class="fa-solid fa-bed"></i></a>
+    </div>
+</section>
+{{#with data.attributes.hp}}
+    {{> (resolvePath "templates/actors/partials/modifiers-tooltip.hbs") title="PF2E.HitPointsHeader"}}
+{{/with}}
+
+{{#if hasStamina}}
+    <ol class="stamina">
+        <li class="sp">
+            <label for="{{options.id}}-pc-stamina" class="sidebar_label">{{localize "PF2E.StaminaPointsShortLabel"}}</label>
+            <div class="stamina-group">
+                <input id="{{options.id}}-pc-stamina" class="left" type="number" min="0" max="{{data.attributes.hp.sp.max}}" name="system.attributes.hp.sp.value" value="{{data.attributes.hp.sp.value}}" />
+                <span class="divider">&sol;</span><span>{{data.attributes.hp.sp.max}}</span>
+            </div>
+        </li>
+        <li class="resolve">
+            <label for="{{options.id}}-pc-resolve" class="sidebar_label">{{localize "PF2E.Actor.Resource.Resolve"}}</label>
+            <div class="stamina-group">
+                <input id="{{options.id}}-pc-resolve" class="left" type="number" min="0" max="{{data.resources.resolve.max}}" name="system.resources.resolve.value" value="{{data.resources.resolve.value}}" />
+                <span class="divider">&sol;</span><span>{{data.resources.resolve.max}}</span>
+            </div>
+        </li>
+    </ol>
+{{/if}}
+
+{{!-- ARMOR CLASS --}}
+<header>
+    <h2>{{localize "PF2E.ArmorClassLabel"}}</h2>
+    <button type="button" class="hover" data-tooltip-content="#{{options.id}}-ac-modifiers">{{localize "PF2E.ModifiersTitle"}}</button>
+</header>
+<section class="elo-guard">
+    <b class="elo-ac">{{data.attributes.ac.value}}</b>
+    {{#if data.attributes.shield.hp.max}}
+        <div class="elo-shield">
+            <div class="sh">
+                <label for="{{options.id}}-shield-hp" class="sidebar_label">{{localize "PF2E.Actor.Creature.Shield.HitPoints.Value"}}</label>
+                <span><input id="{{options.id}}-shield-hp" type="text" placeholder="0" name="system.attributes.shield.hp.value" value="{{data.attributes.shield.hp.value}}" data-dtype="Number" data-allow-delta data-max="{{data.attributes.shield.hp.max}}" /> / {{data.attributes.shield.hp.max}}</span>
+            </div>
+            <p>
+                <span data-tooltip="PF2E.Actor.Creature.Shield.ACBonus">{{localize "PF2E.ArmorClassShortLabel"}} +{{data.attributes.shield.ac}}</span>
+                <span data-tooltip="PF2E.Actor.Creature.Shield.Hardness.Hint">{{localize "PF2E.Actor.Creature.Shield.Hardness.Label"}} {{data.attributes.shield.hardness}}</span>
+                <span data-tooltip="PF2E.Actor.Creature.Shield.BrokenThreshold">{{localize "PF2E.Item.Physical.BrokenThreshold.ShortLabel"}} {{data.attributes.shield.brokenThreshold}}</span>
+                {{#if data.attributes.shield.destroyed}}<em>{{localize "PF2E.Item.Physical.Destroyed"}}</em>{{else if data.attributes.shield.broken}}<em>{{localize "PF2E.Item.Physical.Broken"}}</em>{{/if}}
+            </p>
+        </div>
+    {{/if}}
+</section>
+{{#with data.attributes.ac}}
+    {{> (resolvePath "templates/actors/partials/modifiers-tooltip.hbs") title="PF2E.ArmorClassLabel"}}
+{{/with}}
+
+{{!-- SAVES --}}
+<header><h2>{{localize "PF2E.SavesHeader"}}</h2></header>
+<ul class="saves">
+    {{#each data.saves as |save slug|}}
+        <li class="roll-data" data-save="{{slug}}">
+            <a class="roll-icon elo-roll" data-action="roll-check" data-statistic="{{save.slug}}"><span class="sidebar_label">{{localize save.label}}</span>{{> (resolvePath "templates/actors/character/icons/d20.hbs")}}</a>
+            <a class="modifier hover" data-tooltip-content="#{{@root.options.id}}-{{save.slug}}-modifiers">{{numberFormat save.totalModifier decimals=0 sign=true}}</a>
+            <span class="pf-rank" data-rank="{{save.rank}}">{{lookup @root.numberToRank save.rank}}</span>
+            {{#with save}}
+                {{> (resolvePath "templates/actors/partials/modifiers-tooltip.hbs") title=label}}
+            {{/with}}
+        </li>
+    {{/each}}
+</ul>
+
+{{!-- PERCEPTION AND INITIATIVE --}}
+<section class="perception elo-sense">
+    <div class="roll-data">
+        <a class="roll-icon elo-roll" data-action="roll-check" data-statistic="perception"><h2>{{localize "PF2E.PerceptionHeader"}}</h2>{{> (resolvePath "templates/actors/character/icons/d20.hbs")}}</a>
+        <a class="roll-icon secret" data-action="roll-check" data-statistic="perception" data-secret data-tooltip="PF2E.Check.Specific.Perception.Secret"><i class="fa-solid fa-eye-slash"></i></a>
+        <span class="pf-rank" data-rank="{{data.perception.rank}}">{{lookup @root.numberToRank data.perception.rank}}</span>
+        <a class="modifier hover" data-tooltip-content="#{{options.id}}-perception-modifiers">{{numberFormat data.perception.value decimals=0 sign=true}}</a>
+    </div>
+    {{#if senses.length}}
+        <ol class="tags senses">
+            {{#each senses as |sense slug|}}{{#if sense.label}}<li class="tag tag_secondary" data-slug="{{slug}}">{{sense.label}}</li>{{/if}}{{/each}}
+        </ol>
+    {{/if}}
+</section>
+<section class="roll-data initiative">
+    <a class="roll-icon elo-roll" data-action="roll-initiative" data-tooltip="COMBAT.InitiativeRoll"><h2>{{localize "PF2E.InitiativeLabel"}}</h2>{{> (resolvePath "templates/actors/character/icons/d20.hbs")}}</a>
+    <select name="system.initiative.statistic" aria-label="{{localize "PF2E.InitiativeLabel"}}">
+        {{selectOptions initiativeOptions selected=data.initiative.statistic localize=true sort=true}}
+    </select>
+    <a class="modifier hover" data-tooltip-content="#{{options.id}}-initiative-modifiers">{{numberFormat data.initiative.totalModifier decimals=0 sign=true}}</a>
+</section>
+{{#with data.perception}}
+    {{> (resolvePath "templates/actors/partials/modifiers-tooltip.hbs") title="PF2E.PerceptionHeader"}}
+{{/with}}
+{{#with data.initiative}}
+    {{> (resolvePath "templates/actors/partials/modifiers-tooltip.hbs") title=label}}
+{{/with}}
+
+{{#if specialResources}}
+    <ol class="elo-resources">
+        {{#each specialResources as |resource|}}
+            <li class="special-resource">
+                <span class="label">{{resource.label}}</span>
+                <span><input type="text" data-dtype="Number" data-allow-delta data-min="0" data-max="{{resource.max}}" data-resource="{{resource.slug}}" value="{{resource.value}}" aria-label="{{resource.label}}" /> / {{resource.max}}</span>
+            </li>
+        {{/each}}
+    </ol>
+{{/if}}
+
+{{!-- WHAT IS ON HER RIGHT NOW --}}
+{{#if elo.upon.length}}
+    <header><h2>On her now</h2></header>
+    <ul class="elo-upon">
+        {{#each elo.upon as |e|}}
+            <li><a data-elo="upon" data-item="{{e.id}}" data-tooltip="{{e.tip}}"><img src="{{e.img}}" alt="" /><span>{{e.name}}</span>{{#if e.badge}}<b>{{e.badge}}</b>{{/if}}</a></li>
+        {{/each}}
+    </ul>
+{{/if}}
+
+{{!-- IMMUNITIES, WEAKNESSES, RESISTANCES --}}
+<section class="elo-iwr">
+    <div class="row">
+        <h2>{{localize "PF2E.ImmunitiesLabel"}}</h2>
+        {{#if editable}}<button type="button" data-action="edit-immunities" aria-label="{{localize "PF2E.Edit"}}"><i class="fa-solid fa-pen-to-square"></i></button>{{/if}}
+        <ol class="immunities tags">{{#each data.attributes.immunities as |immunity|}}<li class="tag tag_secondary" data-immunity="{{immunity.type}}">{{immunity.label}}</li>{{/each}}</ol>
+    </div>
+    <div class="row">
+        <h2>{{localize "PF2E.WeaknessesLabel"}}</h2>
+        {{#if editable}}<button type="button" data-action="edit-weaknesses" aria-label="{{localize "PF2E.Edit"}}"><i class="fa-solid fa-pen-to-square"></i></button>{{/if}}
+        <ol class="weaknesses tags">{{#each data.attributes.weaknesses as |weakness|}}<li class="tag tag_secondary" data-weakness="{{weakness.type}}">{{weakness.label}}</li>{{/each}}</ol>
+    </div>
+    <div class="row">
+        <h2>{{localize "PF2E.ResistancesLabel"}}</h2>
+        {{#if editable}}<button type="button" data-action="edit-resistances" aria-label="{{localize "PF2E.Edit"}}"><i class="fa-solid fa-pen-to-square"></i></button>{{/if}}
+        <ol class="resistances tags">{{#each data.attributes.resistances as |resistance|}}<li class="tag tag_secondary" data-resistance="{{resistance.type}}">{{resistance.label}}</li>{{/each}}</ol>
+    </div>
+</section>

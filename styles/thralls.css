@@ -1,0 +1,662 @@
+.thrall-deck-wrapper {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 8px;
+    font-family: var(--font-primary);
+}
+
+.thrall-deck-wrapper header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 2px solid var(--color-border-dark);
+    padding-bottom: 8px;
+    margin-bottom: 8px;
+}
+
+.thrall-deck-wrapper header h2 {
+    margin: 0;
+    border: none;
+}
+
+:where(.necro-thrall) .map-tracker {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: bold;
+}
+
+:where(.necro-thrall) .map-tracker .map-pip {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    text-align: center;
+    background: rgba(0, 0, 0, 0.1);
+    border: 1px solid var(--color-border-dark);
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+:where(.necro-thrall) .map-tracker .map-pip.active {
+    background: var(--color-border-highlight);
+    color: white;
+    box-shadow: 0 0 5px var(--color-shadow-primary);
+}
+
+/* New Layout Styles */
+:where(.necro-thrall) .active-thralls-list {
+    flex-grow: 1;
+    overflow-y: auto;
+    padding: 8px 0;
+    min-height: 150px;
+    border-bottom: 2px solid var(--color-border-dark);
+    margin-bottom: 12px;
+}
+
+:where(.necro-thrall) .empty-state {
+    text-align: center;
+    color: var(--color-text-dark-inactive);
+    font-style: italic;
+    margin-top: 2rem;
+}
+
+.thrall-deck-wrapper footer {
+    display: flex;
+    gap: 10px;
+    justify-content: space-between;
+}
+
+.thrall-deck-wrapper footer button {
+    flex: 1;
+    font-weight: bold;
+    padding: 6px;
+}
+:where(.necro-thrall) .header-info { display: flex; flex-direction: column; }
+:where(.necro-thrall) .header-info .subtext { font-size: 0.8rem; color: var(--color-text-dark-inactive); }
+/* Thrall Roster Rows */
+:where(.necro-thrall) .thrall-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(0, 0, 0, 0.2);
+    border: 1px solid var(--color-border-dark);
+    border-radius: 5px;
+    padding: 6px;
+    margin-bottom: 8px;
+}
+/* Active Row Highlight Synchronization */
+:where(.necro-thrall) .thrall-row {
+    transition: all 0.2s ease;
+}
+
+:where(.necro-thrall) .thrall-row:hover,
+:where(.necro-thrall) .thrall-row.highlight {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: var(--color-border-highlight);
+    box-shadow: 0 0 5px var(--color-shadow-primary);
+}
+
+:where(.necro-thrall) .thrall-portrait {
+    width: 40px;
+    height: 40px;
+    border-radius: 4px;
+    border: 1px solid var(--color-border-dark);
+    object-fit: cover;
+    background: rgba(0,0,0,0.5);
+}
+
+:where(.necro-thrall) .thrall-details {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+:where(.necro-thrall) .thrall-name {
+    font-weight: bold;
+    font-size: 1rem;
+    color: var(--color-text-light-highlight);
+}
+
+:where(.necro-thrall) .thrall-stance {
+    width: 100%;
+}
+
+:where(.necro-thrall) .stance-dropdown {
+    width: 100%;
+    background: rgba(0, 0, 0, 0.4);
+    color: var(--color-text-light-highlight);
+    border: 1px solid var(--color-border-dark);
+    border-radius: 3px;
+    padding: 2px 4px;
+    font-family: var(--font-primary);
+    font-size: 0.8rem;
+}
+
+:where(.necro-thrall) .stance-dropdown option {
+    background: #1a1c23; /* Dark Foundry background */
+    color: #f0f0e0;
+}
+
+:where(.necro-thrall) .thrall-actions {
+    display: flex;
+    gap: 4px;
+}
+
+:where(.necro-thrall) .thrall-actions .action-btn {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+:where(.necro-thrall) .thrall-actions .kill-btn {
+    color: #ff6b6b;
+}
+/* Footer & Preset Dropdown */
+.thrall-deck-wrapper footer {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+:where(.necro-thrall) .preset-selector select {
+    width: 100%;
+    background: rgba(0, 0, 0, 0.4);
+    color: var(--color-text-light-highlight);
+    border: 1px solid var(--color-border-dark);
+    border-radius: 3px;
+    padding: 6px;
+    font-family: var(--font-primary);
+}
+
+:where(.necro-thrall) .spawn-buttons {
+    display: flex;
+    gap: 10px;
+    justify-content: space-between;
+}
+
+:where(.necro-thrall) .spawn-buttons button {
+    flex: 1;
+    font-weight: bold;
+    padding: 6px;
+}
+/* Roster Administrative Controls */
+:where(.necro-thrall) .roster-controls {
+    margin-bottom: 10px;
+}
+
+:where(.necro-thrall) .edit-family-btn {
+    width: 100%;
+    padding: 8px;
+    background: rgba(0, 0, 0, 0.4);
+    border: 1px solid var(--color-border-dark);
+    color: var(--color-text-light-highlight);
+    border-radius: 4px;
+    font-family: var(--font-primary);
+    font-size: 0.9rem;
+    font-weight: bold;
+    cursor: pointer;
+    transition: all 0.2s ease-in-out;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+}
+
+:where(.necro-thrall) .edit-family-btn:hover {
+    background: rgba(0, 0, 0, 0.8);
+    color: #f0f0e0;
+    box-shadow: 0 0 5px var(--color-shadow-primary);
+}
+/* Portfolio Editor Styles */
+.portfolio-wrapper {
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+:where(.necro-thrall) .portfolio-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(0, 0, 0, 0.2);
+    border: 1px solid var(--color-border-dark);
+    border-radius: 5px;
+    padding: 6px;
+    margin-bottom: 8px;
+}
+
+:where(.necro-thrall) .portfolio-portrait {
+    width: 40px;
+    height: 40px;
+    border-radius: 4px;
+    border: 1px solid var(--color-border-dark);
+    object-fit: contain; /* Prevents taller images from clipping */
+    background-color: rgba(0, 0, 0, 0.5); /* Frames transparent/irregular images */
+}
+
+:where(.necro-thrall) .portfolio-details {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+:where(.necro-thrall) .portfolio-name {
+    font-weight: bold;
+    color: var(--color-text-light-highlight);
+}
+
+:where(.necro-thrall) .portfolio-type {
+    font-size: 0.8rem;
+    color: #a0a0a0;
+}
+
+:where(.necro-thrall) .portfolio-builder h3 {
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--color-border-dark);
+    padding-bottom: 5px;
+}
+
+:where(.necro-thrall) .portfolio-builder input[type="text"] {
+    width: 100%;
+    background: rgba(0, 0, 0, 0.4);
+    color: var(--color-text-light-highlight);
+    border: 1px solid var(--color-border-dark);
+    padding: 6px;
+}
+
+:where(.necro-thrall) .flexrow {
+    gap: 10px;
+}
+:where(.necro-thrall) .file-picker-btn,
+:where(.necro-thrall) .wildcard-btn {
+    flex: 0 0 40px;
+}
+
+:where(.necro-thrall) .portfolio-default-star {
+    color: #eab308;
+    font-size: 0.8em;
+}
+
+:where(.necro-thrall) .portfolio-wildcard-tag {
+    display: block;
+    font-size: 0.75rem;
+    color: #9ca3af;
+}
+
+:where(.necro-thrall) .field-label small {
+    color: #9ca3af;
+    font-weight: normal;
+}
+
+:where(.necro-thrall) #wildcard-info,
+:where(.necro-thrall) #portrait-info,
+:where(.necro-thrall) #subject-info {
+    display: block;
+    min-height: 1em;
+    color: #9ca3af;
+}
+
+:where(.necro-thrall) .file-picker-btn {
+    flex: 0 0 40px;
+}
+
+:where(.necro-thrall) .checkbox-group label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--color-text-light-highlight);
+}
+
+:where(.necro-thrall) .add-thrall-btn {
+    width: 100%;
+    margin-top: 10px;
+    background: rgba(0, 0, 0, 0.4);
+    color: var(--color-text-light-highlight);
+    border: 1px solid var(--color-border-dark);
+    font-weight: bold;
+    padding: 8px;
+}
+
+:where(.necro-thrall) .add-thrall-btn:hover {
+    background: rgba(0, 0, 0, 0.8);
+    box-shadow: 0 0 5px var(--color-shadow-primary);
+}
+/* Portfolio Adjective Grid Styles */
+:where(.necro-thrall) .adjective-section {
+    background: rgba(0, 0, 0, 0.2);
+    border: 1px solid var(--color-border-dark);
+    border-radius: 4px;
+    padding: 8px;
+}
+
+:where(.necro-thrall) .adjective-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+:where(.necro-thrall) .adjective-header label {
+    font-weight: bold;
+    color: var(--color-text-light-highlight);
+    font-size: 0.9rem;
+}
+
+:where(.necro-thrall) .sub-btn {
+    background: rgba(0, 0, 0, 0.4);
+    border: 1px solid var(--color-border-dark);
+    color: var(--color-text-light-highlight);
+    font-size: 0.75rem;
+    padding: 2px 6px;
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+:where(.necro-thrall) .sub-btn:hover {
+    background: rgba(0, 0, 0, 0.8);
+    color: white;
+}
+
+:where(.necro-thrall) .adjective-checkbox-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    max-height: 120px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+:where(.necro-thrall) .adjective-checkbox-grid label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+    color: #d0d0d0;
+    cursor: pointer;
+}
+
+:where(.necro-thrall) .adjective-checkbox-grid input[type="checkbox"] {
+    cursor: pointer;
+}
+/* Layout & Scroll Locking */
+/* The Command Deck sizes itself to its content and the screen (scripts/thralls/ui/deck-fit.js, styles/deck.css):
+   no height cap here, or its last rows would be cut off. */
+
+.thrall-deck-wrapper {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+}
+
+.thrall-deck-wrapper header,
+.thrall-deck-wrapper .roster-controls,
+.thrall-deck-wrapper footer {
+    flex: 0 0 auto; 
+}
+
+:where(.necro-thrall) .active-thralls-list {
+    flex: 1 1 auto; 
+    min-height: 0; 
+    overflow-x: hidden; 
+    overflow-y: auto; 
+    margin-bottom: 10px; 
+    padding-right: 5px; 
+}
+/* Tactical Proximity Tracker */
+:where(.necro-thrall) .thrall-info {
+    display: flex;
+    flex-direction: column;
+    flex-grow: 1;
+    gap: 5px;
+}
+
+/* Tactical Proximity Tracker */
+:where(.necro-thrall) .proximity-tracker {
+    display: flex;
+    gap: 10px;
+    font-size: 0.95rem; /* Bumped up for readability */
+    margin-bottom: 4px;
+}
+:where(.necro-thrall) .thrall-actions-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 6px;
+}
+:where(.necro-thrall) .wide-btn {
+    flex: 1;
+    padding: 4px 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 0.85em;
+}
+
+:where(.necro-thrall) .prox-badge {
+    background: rgba(0, 0, 0, 0.4);
+    padding: 4px 8px; /* Thicker padding */
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    gap: 6px; /* More space between icon and number */
+    font-weight: bold;
+    border: 1px solid;
+}
+
+:where(.necro-thrall) .prox-badge.enemy {
+    color: #ff6b6b;
+    border-color: #552222;
+    background: rgba(85, 34, 34, 0.3);
+}
+
+:where(.necro-thrall) .prox-badge.friendly {
+    color: #4dabf7;
+    border-color: #223355;
+    background: rgba(34, 51, 85, 0.3);
+}
+
+/* Necromancer Settings dialog */
+.necro-settings .window-content { background: #1a1b20; color: #d4d4d8; }
+.necro-settings .necro-settings-form h3 { margin: 12px 0 6px; padding-bottom: 3px; border-bottom: 1px solid #3f3f46; color: #e4e4e7; font-size: 0.95rem; }
+.necro-settings .necro-settings-form h3:first-child { margin-top: 0; }
+.necro-settings .necro-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.necro-settings .necro-row label { flex: 1; }
+.necro-settings .necro-zone-controls { display: flex; align-items: center; gap: 6px; }
+.necro-settings .necro-swatch { appearance: none; -webkit-appearance: none; width: 24px; height: 24px; padding: 0; border: 2px solid #52525b; border-radius: 50%; background: none; cursor: pointer; overflow: hidden; }
+.necro-settings .necro-swatch::-webkit-color-swatch-wrapper { padding: 0; }
+.necro-settings .necro-swatch::-webkit-color-swatch { border: none; border-radius: 50%; }
+.necro-settings .necro-swatch::-moz-color-swatch { border: none; border-radius: 50%; }
+.necro-settings .necro-swatch:disabled { opacity: 0.45; cursor: default; }
+.necro-settings .necro-link-btn { width: 22px; height: 22px; padding: 0; line-height: 1; border-radius: 50%; border: 1px solid #52525b; background: #27272a; color: #a1a1aa; font-size: 11px; cursor: pointer; }
+.necro-settings .necro-link-btn.linked { background: #7e22ce; border-color: #a855f7; color: #fff; }
+.necro-settings select { background: #27272a; color: #e4e4e7; border: 1px solid #52525b; }
+.necro-settings .dialog-buttons { display: flex; gap: 6px; }
+.necro-settings .dialog-button.reset { flex: 0 0 40px; }
+.necro-settings .dialog-button.save { flex: 1; }
+
+/* Necromancer Settings: dark controls, centered icon and checkbox */
+.necro-settings select { color-scheme: dark; background: #27272a; color: #e4e4e7; }
+.necro-settings select option { background: #27272a; color: #e4e4e7; }
+.necro-settings select option:checked { background: #4c1d95; color: #fff; }
+.necro-settings .dialog-buttons button { color: #e4e4e7; background: rgba(0,0,0,.5); border: 1px solid #555; }
+.necro-settings .dialog-buttons button.save { background: #4c1d95; border-color: #7c3aed; }
+.necro-settings .dialog-buttons button:hover { filter: brightness(1.2); }
+.necro-settings .necro-link-btn { display: flex; align-items: center; justify-content: center; padding: 0; line-height: 1; }
+.necro-settings .necro-link-btn i { margin: 0; width: auto; }
+.necro-settings #fx-use-player { margin: 0 2px; flex: 0 0 20px; }
+.necro-settings .necro-chip { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid #888; vertical-align: middle; }
+
+/* Shared dark theme for the module's dialogs */
+.necro-dark .window-content { background:#1b1b22; background-image:none; color:#ddd; }
+
+/* One scrollbar look for every module window: thin, module purple on a dark track. */
+.necro-thrall, .necro-thrall * { scrollbar-width: thin; scrollbar-color: #5b21b6 rgba(0,0,0,.25); }
+.necro-thrall *:hover { scrollbar-color: #7c3aed rgba(0,0,0,.25); }
+.necro-thrall ::-webkit-scrollbar { width: 8px; height: 8px; }
+.necro-thrall ::-webkit-scrollbar-track { background: rgba(0,0,0,.25); border-radius: 4px; }
+.necro-thrall ::-webkit-scrollbar-thumb { background: #5b21b6; border-radius: 4px; border: 1px solid #2e1065; }
+.necro-thrall ::-webkit-scrollbar-thumb:hover { background: #7c3aed; }
+.necro-dark .window-header { background:#121218; border-bottom:1px solid #2e2e38; color:#e4e4e7; }
+.necro-dark .dialog-content p, .necro-dark .form-group label, .necro-dark label { color:#e4e4e7; }
+.necro-dark .dialog-content b, .necro-dark strong { color:#c4b5fd; }
+.necro-dark select option { background:#27272a; color:#e4e4e7; }
+.necro-dark .dialog-content .form-fields > select { width:100%; }
+.necro-dark .dialog-buttons, .necro-dark .form-footer { display:flex; gap:6px; margin-top:8px; }
+.necro-dark .dialog-content > :last-child { margin-bottom:0; }
+.necro-dark .dialog-buttons button, .necro-dark .form-footer button {
+  background:#27272a; color:#e4e4e7; border:1px solid #444; border-radius:4px; font-weight:600;
+  transition: background .15s, border-color .15s; }
+.necro-dark .dialog-buttons button:hover, .necro-dark .form-footer button:hover {
+  background:#3f3f46; border-color:#7c3aed; box-shadow:0 0 6px rgba(124,58,237,.45); }
+.necro-dark .dialog-buttons button.default, .necro-dark .form-footer button[autofocus], .necro-dark .form-footer button.default {
+  background:#5b21b6; border-color:#7c3aed; color:#fff; }
+.necro-dark .dialog-buttons button.default:hover { background:#6d28d9; }
+/* v14 core forces buttons to 20px high; buttons that hold an icon or tile need to size to their content. */
+.necro-dark button.tile-btn { height:auto; min-height:0; }
+.necro-dark input[type=checkbox] { accent-color: #7c3aed; }
+.necro-dark hr { border: 0; border-top: 1px solid #333; margin: 10px 0; }
+
+/* Default Thrall Look */
+.necro-look .window-content { padding: 10px 12px; }
+.necro-look form > p { margin: 0 0 8px; opacity: .75; font-size: .95em; }
+.necro-look .form-group { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; padding: 3px 4px; border-radius: 4px; }
+.necro-look .form-group:hover { background: rgba(255,255,255,.04); }
+.necro-look .form-group > label { flex: 0 0 120px; font-size: .92em; line-height: 1.15; }
+.necro-look .form-group > label:has(+ input[type=checkbox]) { flex: 1; }
+.necro-look input[type=text],
+.necro-look input[type=number],
+.necro-look select { background: #27272a; color: #e4e4e7; border: 1px solid #444; border-radius: 4px; color-scheme: dark; height: 26px; }
+.necro-look input[type=text] { flex: 1; min-width: 0; font-size: .85em; }
+.necro-look select { flex: 1; }
+.necro-look select option { background: #27272a; color: #e4e4e7; }
+.necro-look .img-picker-btn { flex: 0 0 28px; width: 28px; height: 26px; padding: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.5); color: #ddd; border: 1px solid #555; }
+.necro-look .img-picker-btn i { margin: 0; }
+.necro-look .scale-wrap { flex: 1; display: flex; align-items: center; gap: 6px; }
+.necro-look .scale-slider { flex: 1; min-width: 0; }
+.necro-look .scale-num { flex: 0 0 52px; width: 52px; text-align: center; }
+.necro-look input[type=checkbox] { margin: 0 0 0 auto; }
+.necro-look small { display: block; opacity: .6; font-size: .8em; margin: -2px 4px 8px; }
+.necro-look .summon-cfg-group > button { width: 100%; background: rgba(0,0,0,.5); color: #ddd; border: 1px solid #555; margin-top: 4px; }
+.necro-look .dialog-buttons { display: flex; gap: 6px; margin-top: 10px; }
+.necro-look .dialog-buttons button { color: #e4e4e7; background: rgba(0,0,0,.5); border: 1px solid #555; height: 32px; }
+.necro-look .dialog-buttons button.save { flex: 1; background: #4c1d95; border-color: #7c3aed; }
+.necro-look .scale-slider::-webkit-slider-runnable-track { background: #333; height: 4px; border-radius: 2px; }
+.necro-look .scale-slider::-moz-range-track { background: #333; height: 4px; border-radius: 2px; }
+.necro-look .scale-slider::-webkit-slider-thumb { background: #7c3aed; border: 1px solid #a78bfa; }
+.necro-look .scale-slider::-moz-range-thumb { background: #7c3aed; border: 1px solid #a78bfa; }
+
+/* Spirit panel (ui/spirit-panel.js) */
+.necro-spirit .window-content { padding: 12px 14px; background: radial-gradient(120% 90% at 50% 0, #35235a 0%, #1c1430 48%, #120d1e 100%); }
+.necro-spirit .sp-row { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+.necro-spirit .sp-row > label, .necro-spirit .sp-name { flex: 1; color: #efe8ff; }
+.necro-spirit .sp-row > label:has(~ input[type=range]) { flex: 0 0 96px; }
+.necro-spirit .sp-row input[type=range] { flex: 1; min-width: 0; margin: 0; accent-color: #e9c987; }
+.necro-spirit .sp-row input[type=checkbox] { flex: 0 0 20px; margin: 0; }
+.necro-spirit .sp-num { flex: 0 0 40px; text-align: right; color: #f0d79a; font-variant-numeric: tabular-nums; }
+.necro-spirit .sp-mists { display: flex; gap: 8px; }
+.necro-spirit .sp-mist { width: 84px; height: 30px; min-height: 30px; margin: 0; border-radius: 15px; border: 1px solid #6b55a0; color: #1b1230; font-weight: 600; opacity: .6; cursor: pointer; transition: opacity .2s, box-shadow .2s, border-color .2s; }
+.necro-spirit .sp-mist.lilac { background: linear-gradient(120deg, #8e6fdc, #c6b0ff 60%, #e4cf9c); }
+.necro-spirit .sp-mist.pearl { background: linear-gradient(120deg, #d6c9f0, #fdf8ff 60%, #f2dfb4); }
+.necro-spirit .sp-mist:hover { opacity: .85; }
+.necro-spirit .sp-mist[aria-pressed=true] { opacity: 1; border-color: #e9c987; box-shadow: 0 0 0 1px #e9c987, 0 0 12px rgba(190,160,255,.55); }
+.necro-spirit .sp-mist:focus-visible { outline: 2px solid #fff4dc; outline-offset: 2px; }
+.necro-spirit .sp-hint { display: block; min-height: 2.6em; color: #c5b8e0; line-height: 1.3; }
+.necro-spirit hr { border-top-color: rgba(233,201,135,.28); }
+.necro-spirit .dialog-buttons:empty { display: none; }
+
+/* ---- Shared look: Necromancer Settings, Default Thrall Look, Thrall Portfolio ---- */
+.necro-dark {
+    --checkbox-checked-color: #7c3aed; --checkbox-checkmark-color: #fff;
+    --checkbox-background-color: #27272a; --checkbox-border-color: #555;
+}
+.necro-dark input[type=checkbox]:checked::before { color: #7c3aed; }
+.necro-dark input[type=checkbox]:checked::after { color: #fff; }
+.necro-dark input[type=range] { accent-color: #7c3aed; }
+.necro-dark input[type=range]::-webkit-slider-thumb { background: #7c3aed; border-color: #a78bfa; }
+.necro-dark input[type=range]::-moz-range-thumb { background: #7c3aed; border-color: #a78bfa; }
+.necro-dark input[type=range]:disabled { opacity: .4; }
+.necro-dark ::placeholder { color: #71717a; }
+.necro-dark input[type=text],
+.necro-dark input[type=number],
+.necro-dark select { background: #27272a; color: #e4e4e7; border: 1px solid #444; border-radius: 4px; color-scheme: dark; height: 26px; }
+.necro-dark .necro-section,
+.necro-settings .necro-settings-form h3 {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    margin: 0 0 8px; padding: 0 0 4px; border: 0; border-bottom: 1px solid #333;
+    font: 600 .8em var(--font-primary, Signika, sans-serif); text-transform: uppercase; letter-spacing: .08em; color: #a78bfa;
+}
+.necro-dark .necro-section i { margin-right: 4px; }
+.necro-dark .necro-section-actions { display: flex; gap: 6px; }
+
+/* Thrall Portfolio */
+.necro-portfolio .window-content { padding: 10px 12px; }
+.necro-portfolio .portfolio-wrapper { padding: 0; gap: 8px; max-height: 78vh; overflow-y: auto; padding-right: 6px; }
+.necro-portfolio .portfolio-list { max-height: 185px; overflow-y: auto; padding-right: 4px; flex-shrink: 0; }
+.necro-portfolio .portfolio-row { border-radius: 4px; padding: 4px; }
+.necro-portfolio .portfolio-row:hover { background: rgba(255,255,255,.04); }
+.necro-portfolio .portfolio-builder .form-group { margin: 0 0 8px; }
+.necro-portfolio .portfolio-builder input[type="text"] { height: 26px; padding: 0 6px; border: 1px solid #444; background: #27272a; color: #e4e4e7; }
+.necro-portfolio .field-label { display: block; margin: 6px 0 2px; font-size: .9em; color: #ccc; }
+.necro-portfolio .help-icon { margin-left: 4px; font-size: .85em; opacity: .45; cursor: help; }
+.necro-portfolio .flexrow { gap: 6px; }
+.necro-portfolio .file-picker-btn,
+.necro-portfolio .wildcard-btn,
+.necro-portfolio .action-btn {
+    flex: 0 0 28px; width: 28px; height: 26px; padding: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.5); border: 1px solid #555; color: #ddd;
+}
+.necro-portfolio .file-picker-btn i,
+.necro-portfolio .wildcard-btn i,
+.necro-portfolio .action-btn i { margin: 0; }
+.necro-portfolio .sub-btn { background: rgba(0,0,0,.5); border: 1px solid #555; color: #ddd; border-radius: 4px; height: 26px; padding: 0 8px; }
+.necro-portfolio .sub-btn i { margin-right: 4px; }
+.necro-portfolio .sub-btn:hover,
+.necro-portfolio .action-btn:hover,
+.necro-portfolio .file-picker-btn:hover,
+.necro-portfolio .wildcard-btn:hover { background: rgba(255,255,255,.1); color: #fff; }
+.necro-portfolio .add-thrall-btn { width: 100%; height: 32px; margin-top: 4px; background: #4c1d95; border: 1px solid #7c3aed; color: #fff; }
+.necro-portfolio .add-thrall-btn:hover { background: #4c1d95; filter: brightness(1.2); box-shadow: none; }
+.necro-portfolio .adjective-section { background: rgba(0,0,0,.2); border: 1px solid #333; }
+.necro-portfolio .adjective-header { margin-bottom: 6px; }
+.necro-portfolio .default-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.necro-portfolio .scale-row { display: flex; align-items: center; gap: 8px; }
+.necro-portfolio .scale-row > label { flex: 0 0 130px; font-size: .92em; }
+.necro-portfolio .scale-wrap { flex: 1; display: flex; align-items: center; gap: 6px; }
+.necro-portfolio .scale-wrap input[type=range] { flex: 1; min-width: 0; }
+.necro-portfolio .scale-num { flex: 0 0 52px; width: 52px; text-align: center; }
+
+/* Pf2e Dorako UI draws a token-ring avatar (an <svg> with no size) for tokens with a dynamic ring, as thralls have.
+   Only its own chat theme sizes it; under another chat layout the ring fills the whole card. Hold it to portrait size. */
+.chat-message .message-header .portrait.dorako:has(> svg) { display: block; position: relative; width: 2.5rem; height: 2.5rem; flex: 0 0 2.5rem; overflow: visible; }
+.chat-message .message-header .portrait.dorako > svg { position: absolute; inset: 0; width: 100%; height: 100%; max-width: 2.5rem; max-height: 2.5rem; }
+.chat-message .message-header .portrait.dorako:has(> svg) > img { position: relative; width: 100%; height: 100%; }
+
+/* Self-test window */
+.elouise-selftest .window-content { display: flex; flex-direction: column; }
+.elouise-selftest-body { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; }
+.elouise-selftest .st-notes { margin: 0; padding-left: 18px; font-size: .92em; }
+.elouise-selftest .st-check { display: flex; gap: 6px; align-items: center; }
+.elouise-selftest .st-summary { margin: 0; font-weight: bold; }
+.elouise-selftest .st-list { flex: 1; min-height: 120px; overflow-y: auto; margin: 0; padding: 0; list-style: none; font-size: .9em; }
+.elouise-selftest .st-list li { padding: 2px 4px; border-bottom: 1px solid rgba(127,127,127,.15); }
+.elouise-selftest .st-list li small { display: block; margin-left: 20px; opacity: .8; }
+.elouise-selftest .st-pass i { color: #3fa45b; } .elouise-selftest .st-warn i { color: #d39b1c; }
+.elouise-selftest .st-fail i { color: #d04040; } .elouise-selftest .st-skip i, .elouise-selftest .st-run i { color: #888; }
+.elouise-selftest .st-report { flex: 1; min-height: 140px; font: 11px/1.35 monospace; resize: none; }
+.elouise-selftest .st-footer { display: flex; gap: 6px; }
+.elouise-selftest .st-footer button { flex: 1; }
+
+/* Necrotic Bomb confirm: who the blast will catch. */
+.necro-bomb-list { margin: 0.2rem 0 0.5rem 1.1rem; padding: 0; max-height: 9rem; overflow-y: auto; }
+.necro-bomb-list li { margin: 0.1rem 0; }
+.necro-bomb-ally { color: #e0a84a; font-style: normal; font-weight: 600; }

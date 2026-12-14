@@ -1,0 +1,39 @@
+{{!-- Elouise's character sheet (scripts/thralls/ui/her-sheet.js): PF2e's own layout as a page of her grimoire. The sidebar, header and
+      Overview tab are ours; the other tabs are PF2e's own templates, coloured in styles/sheet.css, so every PF2e control keeps
+      working. The class names and data-action values PF2e's sheet code (and other modules) look for are kept on purpose. --}}
+<form class="{{cssClass}} crb-style elo{{#if isProficiencyLocked}} proficiency-lock{{/if}}{{#if elo.quiet}} elo-quiet{{/if}}" data-tooltip-class="pf2e" autocomplete="off">
+    <aside>
+        <a class="elo-portrait" data-action="show-image" data-tooltip="SIDEBAR.CharArt" aria-label="{{actor.name}}"></a>
+        <div class="sidebar" data-tab="sidebar">
+            {{> "modules/elouise-toolbox/templates/sheet/rail.hbs"}}
+        </div>
+    </aside>
+
+    {{> "modules/elouise-toolbox/templates/sheet/hero.hbs"}}
+
+    <nav class="sheet-navigation" data-group="primary" data-tooltip-direction="UP" role="tablist">
+        <span class="panel-title"></span>
+        {{#each elo.tabs as |tab|}}
+            <a class="item{{#if tab.hidden}} hidden{{/if}}" data-tab="{{tab.id}}" data-tooltip="{{tab.label}}" role="tab" aria-label="{{localize tab.label}}">
+                <span class="sym" style="--sym: url('{{@root.elo.url}}icon-{{tab.icon}}.webp')"></span>
+            </a>
+        {{/each}}
+        <a class="manage-tabs" data-action="manage-tabs" data-tooltip="PF2E.TabManageTabsLabel" aria-label="{{localize "PF2E.TabManageTabsLabel"}}"><i class="fa-solid fa-fw fa-ellipsis-v"></i></a>
+    </nav>
+
+    <section class="sheet-body">
+        <section class="sheet-content">
+            {{> "modules/elouise-toolbox/templates/sheet/home.hbs"}}
+            {{> (resolvePath "templates/actors/character/tabs/character.hbs")}}
+            {{> (resolvePath "templates/actors/character/tabs/actions.hbs")}}
+            {{> (resolvePath "templates/actors/character/tabs/inventory.hbs")}}
+            {{> (resolvePath "templates/actors/character/tabs/spellcasting.hbs")}}
+            {{> (resolvePath "templates/actors/character/tabs/crafting.hbs")}}
+            {{> (resolvePath "templates/actors/character/tabs/proficiencies.hbs")}}
+            {{> (resolvePath "templates/actors/character/tabs/feats.hbs")}}
+            {{> (resolvePath "templates/actors/character/tabs/effects.hbs")}}
+            {{> (resolvePath "templates/actors/character/tabs/biography.hbs")}}
+            {{> (resolvePath "templates/actors/character/tabs/pfs.hbs")}}
+        </section>
+    </section>
+</form>
