@@ -17,6 +17,7 @@ import { bindSummonThrallButtons } from "../spells/summon-thrall.js";
 import { tokenPortrait } from "../system/thrall-manager.js";
 import { raiseLabel } from "../system/puppeteer.js";
 import { bindCasting, ownSpell } from "./sheet-casting.js";
+import { bindFeatLinks } from "./sheet-feat-links.js";
 import { placingNow } from "../system/socket.js";
 import { reducedMotion } from "../system/canvas-fx.js";
 
@@ -653,6 +654,7 @@ function onRender(app) {
     root.classList.toggle("elouise-sheet", on);
     relabel(root, on);
     if (!on && hers(app)) bindCasting(app, form, () => foldWhilePlacing(app));       // PF2e's look of her sheet casts the same way
+    if (hers(app)) try { bindFeatLinks(app, form); } catch (err) { console.error(`${MODULE} | Her sheet, feat links:`, err); }
     if (!on) { root.classList.remove("elo-night"); root.querySelector(":scope > .elo-pages")?.remove(); return; }
     layPaper(app, root);
     // Our own boxes have nothing to save: their changes must not reach PF2e's form.
