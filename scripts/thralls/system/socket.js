@@ -359,6 +359,7 @@ export const setupSocket = () => {
             socketlibSocket.register("requestSpawnBatch", requestSpawnBatch);
             socketlibSocket.register("deleteTokenAsGM", deleteTokenAsGM);
             socketlibSocket.register("deleteTokensAsGM", deleteTokensAsGM);
+            socketlibSocket.register("summonFellAsGM", (tokenId, sceneId) => globalThis.NecroThrallHelper?.summonFell?.(tokenId, sceneId));
             socketlibSocket.register("createHazardAsGM", createHazardAsGM);
             socketlibSocket.register("importBaseThrallAsGM", async () => (await importBaseThrall())?.id ?? null);
         }
@@ -430,6 +431,16 @@ export async function executeDelete(tokenId, sceneId = canvas.scene?.id, { dismi
         }
         await socketlibSocket.executeAsGM("deleteTokenAsGM", tokenId, sceneId, !dismiss);
     }
+}
+
+/** One of her summons dropped to 0 HP: the GM runs its death triggers and takes it off the board (necro-hooks.js). */
+export async function executeSummonFell(tokenId, sceneId) {
+    if (game.user.isGM) return globalThis.NecroThrallHelper?.summonFell?.(tokenId, sceneId);
+    if (!socketlibSocket) {
+        notifyForce("error", "Socketlib connection not established.");
+        return;
+    }
+    return socketlibSocket.executeAsGM("summonFellAsGM", tokenId, sceneId);
 }
 
 export async function executeDeleteBatch(tokenIds, sceneId = canvas.scene?.id) {

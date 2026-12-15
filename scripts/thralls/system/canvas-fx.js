@@ -384,6 +384,7 @@ function seen(point, doc = null) {
     if (doc?.level && canvas.level?.id && doc.level !== canvas.level.id) return false; // another floor
     if (game.user.isGM) return true;
     if (doc?.hidden) return false;
+    try { if (doc?.isOwner) return true; } catch { /* a stand-in */ } // her own thrall: she knows where it fell (its own sight is already gone)
     try {
         if (!canvas.visibility?.tokenVision) return true;
         return canvas.visibility.testVisibility(point, { tolerance: canvas.grid.size / 4 });

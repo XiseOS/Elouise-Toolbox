@@ -16,7 +16,7 @@ import { getActorThrallTokens } from "../spells/spell-helpers.js";
 import { bindSummonThrallButtons } from "../spells/summon-thrall.js";
 import { tokenPortrait } from "../system/thrall-manager.js";
 import { raiseLabel } from "../system/puppeteer.js";
-import { bindCasting } from "./sheet-casting.js";
+import { bindCasting, ownSpell } from "./sheet-casting.js";
 import { placingNow } from "../system/socket.js";
 import { reducedMotion } from "../system/canvas-fx.js";
 
@@ -90,7 +90,7 @@ function spellTiles(data) {
             const cantrip = group.id === "cantrips";
             for (const [slot, it] of (group.active ?? []).entries()) {
                 const spell = it?.spell;
-                if (!spell) continue;
+                if (!spell || !(entry.isFocusPool || painted(spell) || ownSpell(spell))) continue; // grave spells only: the Spells tab has the rest
                 const rank = it.castRank ?? spell.rank;
                 tiles.push({
                     id: spell.id, entry: entry.id, rank, group: group.id, slot, slotted: !!entry.isPrepared,

@@ -1348,12 +1348,30 @@ function remember(token) {
         rot: m.rotation ?? 0, tint: m.tint ?? 0xffffff, w: Math.abs(m.width), h: Math.abs(m.height) });
 }
 
+/**
+ * The token's art placed as Foundry draws it (fitted in its squares, centred), from the texture cache: for when its
+ * last drawn picture is missing (never drawn here since a change, or another module swapped or freed it).
+ */
+function fromArt(doc) {
+    try {
+        const src = doc?.texture?.src, get = globalThis.foundry?.canvas?.getTexture ?? globalThis.getTexture;
+        const tex = src && get ? get(src) : null;
+        if (!tex || tex.destroyed || !(tex.width > 1) || !canvas?.grid?.size) return null;
+        const g = canvas.grid.size, bw = (doc.width || 1) * g, bh = (doc.height || 1) * g;
+        const fit = Math.min(bw / tex.width, bh / tex.height), sx = fit * (doc.texture.scaleX ?? 1), sy = fit * (doc.texture.scaleY ?? 1);
+        const tint = Number(doc.texture.tint ?? 0xffffff);
+        return { tex, ax: doc.texture.anchorX ?? .5, ay: doc.texture.anchorY ?? .5, sx, sy, x: doc.x + bw / 2, y: doc.y + bh / 2,
+            rot: Math.toRadians?.(doc.rotation || 0) ?? 0, tint: Number.isFinite(tint) ? tint : 0xffffff, w: Math.abs(tex.width * sx), h: Math.abs(tex.height * sy) };
+    } catch { return null; }
+}
+
 /** A copy of the token's picture as it was last drawn (or as it is now, on the preview page). */
 function lastPuppet(doc) {
     const m = doc?.object?.mesh;
-    const snap = m && !m.destroyed && m.texture ? { tex: m.texture, ax: m.anchor.x, ay: m.anchor.y, sx: m.scale.x, sy: m.scale.y, x: m.position.x, y: m.position.y,
+    let snap = m && !m.destroyed && m.texture ? { tex: m.texture, ax: m.anchor.x, ay: m.anchor.y, sx: m.scale.x, sy: m.scale.y, x: m.position.x, y: m.position.y,
         rot: m.rotation ?? 0, tint: m.tint ?? 0xffffff, w: Math.abs(m.width), h: Math.abs(m.height) } : lastDrawn.get(doc?.id);
     lastDrawn.delete(doc?.id);
+    if (!snap?.tex || snap.tex.destroyed || !(snap.tex.width > 1)) snap = fromArt(doc);    // its last picture is gone: its art, as drawn
     if (!snap?.tex || snap.tex.destroyed || !(snap.tex.width > 1)) return null;
     const s = new PIXI.Sprite(snap.tex);
     s.anchor.set(snap.ax, snap.ay);

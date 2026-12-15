@@ -17,7 +17,7 @@ import {
     payloadPresetId
 } from "./thrall-manager.js";
 import { getNecroEffect, findNecroEffect, findNecroEffects, isNecroEffect, necroEffectSource } from "./effect-catalog.js";
-import { executeSpawn, createSpawnBatch, executeDelete, executeHazard } from "./socket.js";
+import { executeSpawn, createSpawnBatch, executeDelete, executeHazard, executeSummonFell } from "./socket.js";
 import { lookRestoreUpdate } from "./summon-art.js";
 import { notify, notifyForce, placementHint } from "./notify.js";
 import { createPlacementGhost, createRangeIndicator, attachGhostHUD } from "../spells/placement-look.js";
@@ -1040,6 +1040,35 @@ Hooks.on("updateActor", async (actor, changes) => {
     try { if (deadToken) await deathAftermath(actor, deadToken); } // not drawn (the GM is on another map): it only leaves the board
     finally { if (crumble) crumbleSummon(fell); }
 });
+
+// A summon about to drop to 0 HP leaves the board at once instead, so its HP never reaches 0: PF2e's dead/defeated
+// marking and other modules' dying, unconscious and death automation never start on it (they caused lag), and nothing
+// changes its picture before it turns to dust. The ones with their own 0 HP rules (Desperate Revival, a reanimated
+// foe, the Horde's marker) still fall the old way, through updateActor below.
+Hooks.on("preUpdateActor", (actor, changes, options, userId) => {
+    if (userId !== game.user.id || options?.elouiseLetFall) return;
+    const hp = foundry.utils.getProperty(changes, "system.attributes.hp.value");
+    if (hp === undefined || hp === null || Number(hp) > 0 || !summonsCrumble()) return;
+    if ((actor.system?.attributes?.hp?.value ?? 0) <= 0) return; // already down
+    const doc = actor.token ?? (actor.getActiveTokens(false, true).length === 1 ? actor.getActiveTokens(false, true)[0] : null);
+    if (!doc?.getFlag?.("elouise-toolbox", "masterId") || doc.getFlag("elouise-toolbox", "isHordeAnchor") || !doc.parent) return;
+    if (actor.items.some(i => i.getFlag("elouise-toolbox", "isReanimatedFoe") || i.getFlag("elouise-toolbox", "isPuppetedCorpse"))) return;
+    if (actor.items.some(i => i.name === "Desperate Revival" || i.slug === "desperate-revival") && !actor.getFlag("elouise-toolbox", "desperateRevivalUsed")) return;
+    executeSummonFell(doc.id, doc.parent.id).catch(err => console.warn("Elouise Toolbox | Could not remove a fallen summon:", err));
+    return false;
+});
+
+/** The GM's side of the above: the death triggers (their cards keep the corpse's place), then off the board. */
+globalThis.NecroThrallHelper.summonFell = async (tokenId, sceneId) => {
+    const doc = game.scenes.get(sceneId)?.tokens.get(tokenId);
+    if (!doc || crumbling.has(doc.id)) return;
+    crumbling.add(doc.id);
+    try {
+        const obj = doc.object && !doc.object.destroyed ? doc.object : null;
+        if (obj && doc.actor) await deathAftermath(doc.actor, obj).catch(err => console.warn("Elouise Toolbox | Death triggers failed:", err));
+        if (doc.parent?.tokens.has(doc.id)) await doc.delete();
+    } finally { crumbling.delete(doc.id); }
+};
 
 /** A summon at 0 HP leaves the board, once (the GM's client; a reaction that already removed it is left alone). */
 const crumbling = new Set();
