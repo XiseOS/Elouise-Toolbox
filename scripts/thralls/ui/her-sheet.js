@@ -1,7 +1,7 @@
 // Elouise's own character sheet: PF2e's sheet and layout, redrawn, with an Overview tab on top.
 //
-// Only the pinned character (ui/wheel-pin.js) has it, and only on that character's player's screen; every other sheet,
-// and hers on anyone else's screen, stays PF2e's. It is not a sheet of its own: PF2e's CharacterSheetPF2e gets another
+// Only the pinned character (ui/wheel-pin.js) has it, and only on her player's and the GM's screens; every other sheet,
+// and hers on any other player's screen, stays PF2e's. It is not a sheet of its own: PF2e's CharacterSheetPF2e gets another
 // template (templates/sheet/) for her, so its rolls, editing, drag and drop, and what other modules add to it, keep
 // working as they are. A button in the title bar goes back to PF2e's look until the sheet is closed; the client setting
 // "herSheet" turns ours off for good.
@@ -45,11 +45,11 @@ const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 const rootOf = (app) => app?.element?.[0] ?? null;
 const share = (n, of) => of > 0 ? Math.max(0, Math.min(1, n / of)) : 0;
 
-/** Is this sheet hers, and is this her player's screen? */
+/** Is this sheet hers, and is this her player's screen (or the GM's)? */
 function hers(app) {
     if (!Sheet || app?.constructor !== Sheet || app.actor?.type !== "character") return false;
     const pin = pinnedActor();
-    return !!pin && app.actor.id === pin.id && isPinnedPlayer(game.user, pin);
+    return !!pin && app.actor.id === pin.id && (game.user.isGM || isPinnedPlayer(game.user, pin));
 }
 
 /** Does it wear our look right now? */
