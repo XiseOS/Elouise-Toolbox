@@ -301,25 +301,96 @@ void main() {
 }`;
 
 
-// Spirit Walk, where she passes through a wall: her mist ripples out along the wall from where she crossed it, both
-// ways, hugging it, and fades in about a second. Drawn in the wall's own frame: p.x along it, p.y across it.
-// Light only (alpha 0), so it adds and never darkens.
+// Spirit Walk, where she passes through a wall: the wall ripples like a disturbed veil. Where her body meets it a
+// thin seam of light opens along the wall and closes again; from there three soft waves run out along the wall
+// both ways, each fainter than the last, no further than her own length, and thin wisps of her cold mist lift off
+// its faces where the waves pass (the side she came from first, the far side a moment later). About a second in
+// all. Drawn in the wall's own frame (p.x along it, p.y across it), over her, and only on the wall itself (it stops
+// where the wall ends). Light only (alpha 0), so it adds and never darkens.
 const RIPPLE = MIST + `
-uniform float uAge, uSeed;
+uniform float uAge, uSeed, uSide;   // uSide: which face of the wall (sign of p.y) she came from
+uniform vec2 uEnds;                 // where the wall ends along it, in p.x: nothing beyond
 void main() {
-    float a = uAge, u = abs(p.x), v = p.y;
-    float front = .12 + .70 * (1. - (1. - a) * (1. - a));          // how far along the wall it has spread
-    float n = .5 + .5 * noise(vec3(p.x * 2.0 + uSeed, p.y * 2.4, uT * .45));
-    float n2 = .5 + .5 * noise(vec3(p.x * 4.0 + uSeed + 17., 0., uT * .6));
-    float across = exp(-v * v / ((.04 + .16 * a) * (.45 + 1.1 * n2))) * smoothstep(1., .75, abs(v));   // hugs the wall, breathes out unevenly, like mist
-    float along = smoothstep(front + .02, front - .40, u);         // filled up to its front
-    float crest = exp(-(u - front) * (u - front) / .012);          // its leading edge a little brighter
-    float k = across * (along * .70 + crest * .90) * (.55 + .65 * n) * smoothstep(0., .10, a) * pow(1. - a, 1.3) * uA;
-    vec3 col = mix(vec3(.66, .54, 1.), vec3(.90, .86, 1.), uPearl);
+    float u = p.x, v = p.y, au = abs(u), av = abs(v);
+    float a = uAge, near = v * uSide >= 0. ? 1. : 0.;
+    float n = .5 + .5 * noise(vec3(u * 3.0 + uSeed, av * 2.2 - uT * .55, uT * .35));
+    float n2 = .5 + .5 * noise(vec3(u * 6.0 + uSeed + 31., av * 4.0 - uT * .90, uT * .60));
+    // the waves: three crests running out along the wall, slowing as they go
+    float go = 1. - (1. - a) * (1. - a) * (1. - a);
+    float waves = 0., lift = 0.;
+    for (int i = 0; i < 3; i++) {
+        float r = go * 1.05 - float(i) * .20;
+        if (r <= 0.) continue;
+        float d = au - r;
+        waves += exp(-d * d / .008) * (1. - smoothstep(.55, 1., r)) * (1. - float(i) * .30);
+        lift = max(lift, exp(-d * d / .060) * (1. - smoothstep(.55, 1., r)) * (1. - float(i) * .30));   // broader: where the mist lifts
+    }
+    // the seam where she meets it: opens along the wall, then closes
+    float open = smoothstep(0., .08, a) * (1. - smoothstep(.10, .55, a));
+    float seam = exp(-u * u / (.02 + .10 * open)) * open;
+    // across the wall: a thin line on the wall itself, and wisps that lift off its faces where the waves pass
+    float line = exp(-v * v / .0025);
+    float delay = near > .5 ? 0. : .12;
+    float side = smoothstep(delay, delay + .10, a);
+    // wisps curl as they lift: the noise they come from slides along the wall the further off it they are
+    float cn = .5 + .5 * noise(vec3((u + sign(u) * av * .8) * 3.2 + uSeed + 77., av * 2.4 - uT * .5, uT * .4));
+    float reach = (.12 + .40 * lift + .20 * a) * (.40 + .90 * cn);
+    float wisps = smoothstep(reach, 0., av) * smoothstep(.35, .85, cn) * side * (lift * .8 + .15);
+    float glow = exp(-v * v / .02) * .35;                           // a breath of light just off the wall
+    float ends = smoothstep(uEnds.x - .02, uEnds.x + .08, u) * smoothstep(uEnds.y + .02, uEnds.y - .08, u);
+    float k = (waves * .60 * (line * .8 + glow) + seam * .38 * exp(-v * v / .012) * (.5 + .8 * n2) + wisps * .85) * (.75 + .5 * n) * pow(1. - a, .9) * ends * uA * smoothstep(1., .8, av);
+    vec3 col = mix(vec3(.56, .62, 1.), vec3(.86, .90, 1.), uPearl);  // her cold Spirit Walk mist
     gl_FragColor = vec4(col * k, 0.);
 }`;
 
-let program = null, skinProgram = null, rippleProgram = null;
+// Spirit Walk's wall ripple, the bending kind: the wall itself (the map's own picture there) ripples like water
+// where she passes through, a packet of small waves running out along it both ways and settling, with only a thin
+// cold sheen on their crests. Drawn in the wall's frame (p.x along it, p.y across it) from a copy of the scene's
+// background, shown only where the waves move it, so nothing else is covered for more than a moment.
+const BEND = MIST + `
+uniform sampler2D uBg;
+uniform vec4 uScene;               // the background's rectangle in the world: x, y, width, height
+uniform vec2 uAt, uSize, uSpin;    // the ripple's place, its half size (along, across) and turn (cos, sin) in the world
+uniform float uAge, uSeed;
+uniform vec2 uEnds;
+vec2 world(vec2 q) { vec2 l = q * uSize; return uAt + vec2(uSpin.x * l.x - uSpin.y * l.y, uSpin.y * l.x + uSpin.x * l.y); }
+void main() {
+    float u = p.x, v = p.y, au = abs(u), a = uAge;
+    float go = (1. - (1. - a) * (1. - a)) * .95;
+    float x = au - go;
+    float jitter = (noise(vec3(u * 3. + uSeed, v * 3., uT * .5)) - .5) * .25;
+    float packet = exp(-pow((x + .14) / .26, 2.));                  // the waves ride just behind the front
+    float centre = exp(-u * u / .03) * exp(-a * 9.);                 // and a first push right where she went in
+    float phase = (x + jitter * .15) * 19.;
+    float wave = sin(phase) * packet * (1. - smoothstep(.55, .95, go)) + sin(au * 22. - a * 24.) * centre;
+    float across = exp(-v * v / .09);
+    float ends = smoothstep(uEnds.x - .02, uEnds.x + .08, u) * smoothstep(uEnds.y + .02, uEnds.y - .08, u);
+    float amp = wave * across * pow(1. - a, 1.2) * ends * uA;
+    vec2 q = p + vec2(sign(u) * amp * .10, amp * .035);             // pushed along the wall, a little across
+    vec2 uv = (world(q) - uScene.xy) / uScene.zw;
+    vec4 bg = texture2D(uBg, uv);
+    float show = clamp(abs(amp) * 8., 0., 1.) * step(0., uv.x) * step(uv.x, 1.) * step(0., uv.y) * step(uv.y, 1.);
+    float sheen = max(0., cos(phase)) * packet * across * exp(-v * v / .01) * pow(1. - a, 1.2) * ends * uA;
+    vec3 col = mix(vec3(.56, .62, 1.), vec3(.86, .90, 1.), uPearl);
+    gl_FragColor = vec4(bg.rgb * show + col * sheen * .55, bg.a * show);
+}`;
+
+/** Which wall effects Spirit Walk uses (veil: RIPPLE's waves of light; bend: the wall itself ripples; pour: her mist
+ *  spills out of the far side). Her owner picks in the module settings ("Spirit Walk: wall effect"); the choice is
+ *  kept on her actor (flag spiritWalkWall), so everyone sees the same. */
+export const WALL_FLAG = "spiritWalkWall";
+const WALL_CHOICES = {
+    both: "The wall ripples and her mist pours through",
+    bend: "The wall ripples like water",
+    pour: "Her mist pours through",
+    veil: "Light runs along the wall",
+    none: "Nothing"
+};
+function wallFx(actor) {
+    const pick = actor?.getFlag?.(MODULE, WALL_FLAG) ?? "both";
+    return { veil: pick === "veil", bend: pick === "both" || pick === "bend", pour: pick === "both" || pick === "pour" };
+}
+let program = null, skinProgram = null, rippleProgram = null, bendProgram = null;
 function skinQuad() {
     skinProgram ??= PIXI.Program.from(VERT, SKIN);
     const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", [-1.5, -1.5, 1.5, -1.5, 1.5, 1.5, -1.5, 1.5], 2).addIndex([0, 1, 2, 0, 2, 3]);
@@ -346,31 +417,64 @@ function mistQuad() {
     return mesh;
 }
 
-/** Spirit Walk: where her step from a to b went through a wall that stops movement (not an open door), her mist
- *  ripples along it. One ripple per wall per crossing. */
+/** Spirit Walk: where her step from a to b takes her through a wall that stops movement (not an open door), her
+ *  mist seeps along it. Tested at her leading edge, so it starts as she touches the wall; one ripple per spot
+ *  (walls are often chains of short pieces); only the walls near her are looked at. */
 function wallRipples(g, a, b, half) {
-    const walls = canvas.walls?.placeables;
-    if (!walls?.length) return;
-    const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y), now = clock;
-    for (const w of walls) {
+    const step = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!step || !canvas.walls) return;
+    const lead = half * .5 / step, A = { x: a.x + (b.x - a.x) * lead, y: a.y + (b.y - a.y) * lead }, B = { x: b.x + (b.x - a.x) * lead, y: b.y + (b.y - a.y) * lead };
+    const x0 = Math.min(A.x, B.x), x1 = Math.max(A.x, B.x), y0 = Math.min(A.y, B.y), y1 = Math.max(A.y, B.y), now = clock;
+    const near = canvas.walls.quadtree?.getObjects?.(new PIXI.Rectangle(x0 - 1, y0 - 1, x1 - x0 + 2, y1 - y0 + 2)) ?? canvas.walls.placeables;
+    g.ripples = (g.ripples ?? []).filter(r => now - r.t < 1);
+    const WALL_FX = wallFx(canvas.tokens?.get(g.id)?.actor);
+    if (!WALL_FX.veil && !WALL_FX.bend && !WALL_FX.pour) return;
+    for (const w of near) {
         const d = w.document, c = d?.c;
         if (!c || !d.move || (d.door && d.ds === CONST.WALL_DOOR_STATES.OPEN)) continue;
         if (Math.max(c[0], c[2]) < x0 || Math.min(c[0], c[2]) > x1 || Math.max(c[1], c[3]) < y0 || Math.min(c[1], c[3]) > y1) continue;
-        const hit = foundry.utils.lineSegmentIntersection(a, b, { x: c[0], y: c[1] }, { x: c[2], y: c[3] });
-        if (!hit || (g.rippled?.[d.id] ?? -9) > now - .6) continue;
-        (g.rippled ??= {})[d.id] = now;
-        rippleProgram ??= PIXI.Program.from(VERT, RIPPLE);
-        const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", [-1, -1, 1, -1, 1, 1, -1, 1], 2).addIndex([0, 1, 2, 0, 2, 3]);
-        const s = new PIXI.Mesh(geometry, new PIXI.Shader(rippleProgram, {
-            uMask: PIXI.Texture.EMPTY, uT: g.phase + g.time, uK: 1, uA: 0, uPearl: g.skin.shader.uniforms.uPearl, uThick: 0, uWalk: 0,
-            uTurn: new Float32Array([1, 0, 1, 1]), uAge: 0, uSeed: Math.random() * 100
-        }));
-        s.eventMode = "none";
-        s.position.set(hit.x, hit.y);
-        s.rotation = Math.atan2(c[3] - c[1], c[2] - c[0]);
-        s.scale.set(half * 2.6, half * 1.3);                       // along the wall, across it
-        g.trail.addChild(s);
-        g.bits.push({ s, x: hit.x, y: hit.y, vx: 0, vy: 0, turn: 0, age: 0, life: 1.1, peak: 1.2 * g.walk, ripple: true });
+        const hit = foundry.utils.lineSegmentIntersection(A, B, { x: c[0], y: c[1] }, { x: c[2], y: c[3] });
+        if (!hit || g.ripples.some(r => Math.hypot(r.x - hit.x, r.y - hit.y) < half * .9)) continue;
+        g.ripples.push({ x: hit.x, y: hit.y, t: now });
+        const turn = Math.atan2(c[3] - c[1], c[2] - c[0]), cos = Math.cos(turn), sin = Math.sin(turn), sx = half * 1.1, sy = half * 1.0;   // her own length along the wall
+        const ends = [(c[0] - hit.x) * cos + (c[1] - hit.y) * sin, (c[2] - hit.x) * cos + (c[3] - hit.y) * sin].map(e => e / sx).sort((p, q) => p - q);
+        const side = Math.sign((a.x - hit.x) * -sin + (a.y - hit.y) * cos) || 1;   // her face of the wall, in the ripple's own frame
+        const quad = () => new PIXI.Geometry().addAttribute("aVertexPosition", [-1, -1, 1, -1, 1, 1, -1, 1], 2).addIndex([0, 1, 2, 0, 2, 3]);
+        const common = { uMask: PIXI.Texture.EMPTY, uT: g.phase + g.time, uK: 1, uA: 0, uPearl: g.skin.shader.uniforms.uPearl, uThick: 0, uWalk: 0,
+            uTurn: new Float32Array([1, 0, 1, 1]), uAge: 0, uSeed: Math.random() * 100, uEnds: new Float32Array(ends) };
+        const place = (s, into, life, peak) => {
+            s.eventMode = "none";
+            s.position.set(hit.x, hit.y);
+            s.rotation = turn;
+            s.scale.set(sx, sy);                                     // along the wall, across it
+            into.addChild(s);
+            g.bits.push({ s, x: hit.x, y: hit.y, vx: 0, vy: 0, turn: 0, age: 0, life, peak, ripple: true });
+        };
+        if (WALL_FX.veil) {
+            rippleProgram ??= PIXI.Program.from(VERT, RIPPLE);
+            place(new PIXI.Mesh(quad(), new PIXI.Shader(rippleProgram, { ...common, uSide: side })), g.front, 1.2, 1.2 * g.walk);
+        }
+        const bg = WALL_FX.bend && canvas.primary?.background, tex = bg?.texture;
+        if (tex?.baseTexture?.valid && bg.width && bg.height) {
+            bendProgram ??= PIXI.Program.from(VERT, BEND);
+            const ax = bg.anchor?.x ?? 0, ay = bg.anchor?.y ?? 0;
+            place(new PIXI.Mesh(quad(), new PIXI.Shader(bendProgram, { ...common, uBg: tex,
+                uScene: new Float32Array([bg.x - ax * bg.width, bg.y - ay * bg.height, bg.width, bg.height]),
+                uAt: new Float32Array([hit.x, hit.y]), uSize: new Float32Array([sx, sy]), uSpin: new Float32Array([cos, sin]) })), g.trail, 1.3, g.walk);
+        }
+        if (WALL_FX.pour && artReady()) {                            // her mist spills out of the far side as she comes through
+            const fx = (b.x - a.x) / step, fy = (b.y - a.y) / step, { rand } = fxKit;
+            for (let k = 0; k < 7; k++) {
+                const along = rand(-.55, .55) * half, out = rand(.05, .35) * half, sp = rand(.35, .85) * half;
+                const p = bit(g, g.trail, art.puffs[(g.which = (g.which + 1) % 4)], half * rand(.7, 1.1), {
+                    x: hit.x + cos * along + fx * out, y: hit.y + sin * along + fy * out,
+                    vx: fx * sp + cos * along * .6, vy: fy * sp + sin * along * .6 - .05 * half,
+                    turn: rand(-.3, .3), grow: .9, life: rand(.9, 1.4), peak: rand(.28, .42) * g.walk
+                });
+                p.rotation = rand(0, Math.PI * 2);
+                p.tint = g.pearl > .5 ? 0xd6dcf6 : 0xa8b4f2;
+            }
+        }
     }
 }
 
@@ -660,6 +764,16 @@ export function suspendSpirits(on) {
 }
 
 export function registerSpiritForm() {
+    game.settings.register(MODULE, "spiritWalkWall", {
+        name: "Spirit Walk: wall effect",
+        hint: "What shows when the pinned character passes through a wall in Spirit Walk. Only her owner can change it; everyone in the game sees her choice.",
+        scope: "client", config: true, type: String, choices: WALL_CHOICES, default: "both",
+        onChange: (value) => {
+            const actor = pinnedActor();
+            if (actor?.isOwner) actor.setFlag(MODULE, WALL_FLAG, value);
+            else ui.notifications?.warn("Only her owner can change Spirit Walk's wall effect.");
+        }
+    });
     game.keybindings.register(MODULE, "toggleSpiritForm", {
         name: "Toggle spirit form",
         hint: "Turns the pinned character's spirit form (the mist round her token) on or off. Also in the Command Deck's header and the command wheel's Settings.",
@@ -671,6 +785,10 @@ export function registerSpiritForm() {
 }
 
 export function setupSpiritForms() {
+    try {   // the settings list shows what her actor really uses (the choice may have been made on another computer)
+        const her = pinnedActor(), kept = her?.isOwner && her.getFlag?.(MODULE, WALL_FLAG);
+        if (kept && kept in WALL_CHOICES && kept !== game.settings.get(MODULE, "spiritWalkWall")) game.settings.set(MODULE, "spiritWalkWall", kept);
+    } catch { /* not pinned yet */ }
     Hooks.on("updateActor", (actor, changes) => {
         if (!changes?.flags?.[MODULE]) return;
         for (const doc of canvas?.scene?.tokens?.values?.() ?? []) if (doc.actorId === actor.id) syncSpiritToken(doc);
