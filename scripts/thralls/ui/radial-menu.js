@@ -17,6 +17,7 @@ import { bindHeaderSpellButtons } from "../spells/index.js";
 import { bindLivingGraveyardButtons } from "../spells/living-graveyard.js";
 import { showFullBody } from "../system/thrall-manager.js";
 import { fadeOf, isSpiritActor, mistOf, setFade, switchMist, toggleSpiritForm } from "../system/spirit-form.js";
+import { isSpiritWalking, toggleSpiritWalk } from "../system/spirit-walk.js";
 import { notifyForce } from "../system/notify.js";
 import { registerWheelPin, pinnedActor, isPinnedPlayer, describePin } from "./wheel-pin.js";
 
@@ -26,7 +27,7 @@ const DECK_ID = "thrall-command-deck";
 // Painted emblems (assets/ui/radial/em-<name>.webp) for the deck's ability buttons, by their class.
 const ABILITY_EMBLEMS = {
     "hallowed-btn": "hallowed", "corrupted-btn": "corrupted", "collateral-btn": "reinforce",
-    "reclaim-btn": "reclaim", "body-shield-btn": "body-shield", "amalgamate-btn": "amalgamate"
+    "reclaim-btn": "reclaim", "body-shield-btn": "body-shield", "amalgamate-btn": "amalgamate", "spirit-walk-btn": "spirit"
 };
 
 let wheel = null;         // the open RadialWheel
@@ -183,7 +184,12 @@ function necroItems(ctx, deck, necro) {
     const abilities = ctx.abilities.map(a => tile(a.cls, a.label, ABILITY_EMBLEMS[a.cls] ?? "abilities", {
         tone: "lav", pressed: a.active || undefined, disabled: !!a.disabled,
         why: a.disabled ? a.tip.replace(`${a.label}: `, "") : "",
-        tip: a.active ? "active: choose it again to end it" : a.disabled ? "" : a.tip.replace(`${a.label}: `, "").replace(a.label, "")
+        tip: a.active ? "active: choose it again to end it" : a.disabled ? "" : a.tip.replace(`${a.label}: `, "").replace(a.label, ""),
+        // Spirit Walk is hers, not a spell's: it switches here, and the wheel stays open.
+        ...(a.cls === "spirit-walk-btn" ? { kind: "toggle", pressed: !!a.active, run: async () => {
+            const on = (await toggleSpiritWalk(necro)) ?? isSpiritWalking(necro);
+            return { seeds: { [a.cls]: { pressed: on, tip: on ? "active: choose it again to end it" : "pass through walls like a spirit" } } };
+        } } : {})
     }));
 
     const thralls = ctx.activeThralls.map(t => ({

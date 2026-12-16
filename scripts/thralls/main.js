@@ -21,6 +21,7 @@ import { setupSpellFx } from "./system/spell-fx.js";
 import { registerGhostFormSetting, setupGhostForms, syncGhostForms } from "./system/ghost-form.js";
 import { registerSpiritSounds } from "./system/spirit-sound.js";
 import { registerSpiritForm, setupSpiritForms, syncSpiritForms } from "./system/spirit-form.js";
+import { registerSpiritWalk, setupSpiritWalk } from "./system/spirit-walk.js";
 import { setupSummonGlows, syncSummonGlows } from "./system/summon-aura.js";
 import { setupNightmareField } from "./system/nightmare-field.js";
 
@@ -113,6 +114,7 @@ Hooks.once("init", () => {
     registerHerSheet(); // her own character sheet, for the pinned character's player only (ui/her-sheet.js)
     registerSmoothWalk(); // sight 30 times a second while a token walks (system/smooth-walk.js)
     registerSpiritForm(); // the keybinding for her lasting spirit form (system/spirit-form.js)
+    registerSpiritWalk(); // walking through walls: a movement action walls don't stop, and its keybinding (system/spirit-walk.js)
     registerSpiritSounds(); // on or off, and the volume (system/spirit-sound.js)
     registerGhostFormSetting(); // which effects make a token ghostly (system/ghost-form.js)
     // A summon reduced to 0 HP is destroyed and leaves the board (turning to dust; system/necro-hooks.js updateActor).
@@ -237,6 +239,7 @@ Hooks.once("ready", () => {
     setupSpellFx();
     if (game.user.isGM || game.user.character) warmPlacement(); // so the first Raise opens without a hitch
     setupSpiritForms(); // before the ghost forms: they leave a token in spirit form alone
+    setupSpiritWalk(() => syncSpiritForms());
     setupGhostForms();
     setupSummonGlows(); // the Perfected Thrall's lasting gold glow (system/summon-aura.js)
     setupHerSheet().catch(err => console.error("Elouise Toolbox | Her character sheet could not start:", err));

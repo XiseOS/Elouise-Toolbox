@@ -6,6 +6,7 @@ import { isPuppeteer, raiseLabel } from "../system/puppeteer.js";
 import { notify, notifyForce, guardAction } from "../system/notify.js";
 import { userOwns } from "../system/necro-resolve.js";
 import { isSpiritActor, toggleSpiritForm } from "../system/spirit-form.js";
+import { isSpiritWalking, toggleSpiritWalk } from "../system/spirit-walk.js";
 import { openSpiritPanel } from "./spirit-panel.js";
 import { findNecroEffect } from "../system/effect-catalog.js";
 import { openDefaultLookDialog, openNecroSettingsDialog, openSpellcastingCheckDialog } from "./deck-dialogs.js";
@@ -380,6 +381,7 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
         const canSustainNightmare = hasRecurringNightmare && nightmareDestroyed && !activeNightmare;
 
         const abilities = [
+            actor && { cls: "spirit-walk-btn", em: "spirit", label: "Spirit Walk", active: isSpiritWalking(actor), tip: isSpiritWalking(actor) ? "Spirit Walk: walls don't stop her. Click again to end it" : "Spirit Walk: pass through walls like a spirit" },
             hasItemSubstring("hallowed earth") && { cls: "hallowed-btn", em: "hallowed", label: "Hallowed Earth", active: !!findNecroEffect(actor, "hallowedEarth"), tip: "Hallowed Earth: click again to end it" },
             hasItemSubstring("corrupted ground") && { cls: "corrupted-btn", em: "corrupted", label: "Corrupted Ground", active: !!findNecroEffect(actor, "corruptedGround"), tip: "Corrupted Ground: click again to end it" },
             hasItemSubstring("collateral reinforcement") && { cls: "collateral-btn", em: "reinforce", label: "Reinforce", active: false, tip: "Collateral Reinforcement" },
@@ -582,6 +584,15 @@ export class ThrallCommandDeck extends HandlebarsApplicationMixin(ApplicationV2)
             e.stopPropagation();
             notify("info", pill.dataset.tooltip || "Not available right now.");
         }, true);
+
+        // Spirit Walk is hers, not a spell's.
+        html.querySelector(".spirit-walk-btn")?.addEventListener("click", async (e) => {
+            e.preventDefault();
+            const btn = e.currentTarget, on = await toggleSpiritWalk(game.actors.get(this.necroId) || game.user.character);
+            if (on === null) return;
+            btn.setAttribute("aria-pressed", String(on));
+            btn.dataset.tooltip = on ? "Spirit Walk: walls don't stop her. Click again to end it" : "Spirit Walk: pass through walls like a spirit";
+        });
 
         // Abilities, summons and zones are bound by the spell modules.
         bindHeaderSpellButtons(this, html);

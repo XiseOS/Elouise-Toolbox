@@ -25,6 +25,7 @@ import { layer, primaryGroup, tokenObject, still, syncGhostActor, releaseGhost }
 import { pinnedActor } from "../ui/wheel-pin.js";
 import { notify } from "./notify.js";
 import { playSpiritSound } from "./spirit-sound.js";
+import { isSpiritWalking } from "./spirit-walk.js";
 
 const MODULE = "elouise-toolbox";
 export const SPIRIT_FLAG = "spiritForm", MIST_FLAG = "spiritMist", FADE_FLAG = "spiritFade", AUTO_FLAG = "spiritFadeAuto";
@@ -34,6 +35,7 @@ const HURT_FADE = 75;                  // percent see-through at 0 HP, when it f
 const IN = 1.8, OUT = 1.4;             // seconds to gather and to thin away
 const MIST_LEFT = .12;                 // the share of the mist that her transparency never takes
 const ALPHA = .26;                     // the token's own opacity beneath its ghostly skin
+const WALK_THIN = .12, WALK_PALE = .15;  // Spirit Walk (spirit-walk.js): how much more see-through her body, how much paler the mist
 const LIFT = 1.5, BOB = 3, PERIOD = 4.6; // px at a 100 px grid
 const TAU = Math.PI * 2;
 // The quad, in halves of the token's width: the mist fades out well inside it.
@@ -109,7 +111,7 @@ function allowed() {
 /** The same, asked on every frame. */
 const allowedNow = () => { try { return switchNow("canvasAnimations") !== false; } catch { return false; } };
 let suspended = false;
-const wanted = (doc) => !suspended && allowed() && isSpiritActor(doc?.actor);
+const wanted = (doc) => !suspended && allowed() && (isSpiritActor(doc?.actor) || isSpiritWalking(doc?.actor)); // Spirit Walk shows it even when switched off
 
 /** Does this token show the spirit form on this screen? (ghost-form.js then stays off it.) */
 export const isSpiritToken = (doc) => wanted(doc) || spirits.has(doc?.id);
@@ -147,6 +149,7 @@ precision highp float;
 varying vec2 p;
 uniform sampler2D uMask;
 uniform float uT, uK, uA, uPearl, uThick;   // uPearl: 0 lilac mist, 1 almost white; uThick: thicker (+) or thinner (-) than usual
+uniform float uWalk;                         // Spirit Walk (spirit-walk.js), 0..1: she turns to light
 uniform vec4 uTurn;   // the art's turn (cos, sin) and mirror (x, y)
 
 float sil(vec2 q) {                      // her silhouette, softly blurred
@@ -210,7 +213,8 @@ void main() {
     near *= .5 + .5 * uK;
     float thick = smoothstep(.24, .80, m.x + (near - .42) * .50) * smoothstep(0., .62, near);
     float al = (thick * .74 + smoothstep(0., .8, near) * .20) * smoothstep(1.88, 1.5, length(p)) * uA;
-    gl_FragColor = vec4(mistColour(m.y * (.55 + .45 * thick) + .14, p) * al, al);
+    al *= 1. - uWalk * .78 * smoothstep(.55, .95, sil(p));   // Spirit Walk: nothing behind her body, so the floor shows through her
+    gl_FragColor = vec4(mistColour(m.y * (.55 + .45 * thick) + .14 + .06 * uWalk, p) * al, al);
 }`;
 
 // The skin: her art, made of spirit, with the same mist passing through it.
@@ -232,7 +236,7 @@ void main() {
     // Where she thins: her lower part most, her whole edge a little. The mist decides which parts hold.
     float low = smoothstep(.28, 1.10, p.y + (v - .5) * .30);
     float edge = 1. - smoothstep(.45, .95, here);
-    float loose = clamp(low * 1.05 + edge * .55, 0., 1.15);
+    float loose = clamp(low * 1.05 + edge * (.55 + .35 * uWalk), 0., 1.15);
     float hold = smoothstep(loose - .34, loose + .20, v + .18);
     hold = mix(hold, 1., .80 * smoothstep(.72, .98, here));   // inside she stays whole: no holes onto the floor
 
@@ -250,12 +254,32 @@ void main() {
     glow += mix(vec3(.80, .70, 1.), vec3(.96, .90, .86), uPearl) * rim * (.12 + .26 * v);
     c = 1. - (1. - c) * (1. - glow);     // light laid on softly: her detail never burns out
 
+    // Spirit Walk: she turns to violet glass lit from inside. Her shadows go clear (the floor shows through her),
+    // soft bands of light rise slowly through her and her edge shines: that light is added on top, so it shows even
+    // where she is clear. What is vivid in her (eyes, gold) stays, so she is still herself.
+    float band = 0.;
+    vec3 emit = vec3(0.);
+    float keep = vivid;
+    if (uWalk > .001) {
+        keep = max(vivid, .85 * smoothstep(.03, .16, art.r - art.b) * smoothstep(.30, .70, top));   // her gold, too
+        vec3 glass = mix(mix(vec3(.30, .20, .62), vec3(.40, .34, .62), uPearl), mix(vec3(.88, .82, 1.), vec3(.96, .94, 1.), uPearl), smoothstep(.10, .90, lum));
+        c = mix(c, glass, uWalk * .24 * (1. - .85 * keep));
+        float y = p.y + uT * .22 + (noise(vec3(p * 1.4 + 310., uT * .06)) - .5) * .55;
+        band = pow(.5 + .5 * sin(y * 5.2), 6.);
+        vec3 shine = mix(vec3(.72, .60, 1.), vec3(.92, .88, 1.), uPearl);
+        float ring = smoothstep(.22, .55, here) * (1. - smoothstep(.55, .95, here));
+        emit = shine * (band * (.22 + .30 * lum) + ring * .46 + (.08 + .12 * lum) * (.6 + .4 * v)) + mix(vec3(.36, .24, .78), vec3(.50, .44, .80), uPearl) * v * m.y * .22;
+        emit *= uWalk * t.a * uA * mix(1., hold, uK);
+    }
+
     // A veil of it crosses in front of her lower part; her face stays clear.
     float veil = smoothstep(.40, .80, m.x + low * .10) * smoothstep(-.15, .95, p.y) * .62 * uK;
     c = mix(c, mistColour(m.y + .14, p), veil * (1. - .5 * vivid));
 
-    float al = t.a * mix(1., hold, uK) * uA;
-    gl_FragColor = vec4(min(mix(art, c, uK), 1.) * al, al);
+    // Her shadows go clear (the floor shows through her), her light holds; between the bands she is thinner still.
+    float clear = 1. - uWalk * (.60 * (1. - band) * (1. - smoothstep(.15, .70, lum)) * (1. - keep) + .10 * (1. - band));
+    float al = t.a * mix(1., hold, uK) * uA * clear;
+    gl_FragColor = vec4(min(mix(art, c, uK), 1.) * al + emit, al);
 }`;
 
 let program = null, skinProgram = null;
@@ -263,7 +287,7 @@ function skinQuad() {
     skinProgram ??= PIXI.Program.from(VERT, SKIN);
     const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", [-1.5, -1.5, 1.5, -1.5, 1.5, 1.5, -1.5, 1.5], 2).addIndex([0, 1, 2, 0, 2, 3]);
     const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(skinProgram, {
-        uMask: PIXI.Texture.EMPTY, uArt: PIXI.Texture.EMPTY, uT: 0, uK: 0, uA: 0, uPearl: 0, uThick: 0,
+        uMask: PIXI.Texture.EMPTY, uArt: PIXI.Texture.EMPTY, uT: 0, uK: 0, uA: 0, uPearl: 0, uThick: 0, uWalk: 0,
         uFit: new Float32Array(4), uFrame: new Float32Array([0, 0, 1, 1]), uTurn: new Float32Array([1, 0, 1, 1])
     }));
     mesh.eventMode = "none";
@@ -276,7 +300,7 @@ function mistQuad() {
         .addAttribute("aVertexPosition", [X0, Y0, X1, Y0, X1, Y1, X0, Y1], 2)
         .addIndex([0, 1, 2, 0, 2, 3]);
     const shader = new PIXI.Shader(program, {
-        uMask: PIXI.Texture.EMPTY, uT: 0, uK: 0, uA: 1, uPearl: 0, uThick: 0,
+        uMask: PIXI.Texture.EMPTY, uT: 0, uK: 0, uA: 1, uPearl: 0, uThick: 0, uWalk: 0,
         uTurn: new Float32Array([1, 0, 1, 1])
     });
     const mesh = new PIXI.Mesh(geometry, shader);
@@ -315,7 +339,7 @@ let ticker = null, clock = 0;
 /** For tests and debugging: the spirit form of a token on this scene (null when none). */
 export function spiritState(tokenId) {
     const g = spirits.get(tokenId);
-    return g ? { on: g.on, fade: g.k, drawn: g.backQuad.visible, bits: g.bits.length, pearl: g.pearl, see: g.see, stir: g.stir, gather: g.gather, hurt: g.hurt } : null;
+    return g ? { on: g.on, fade: g.k, drawn: g.backQuad.visible, bits: g.bits.length, pearl: g.pearl, see: g.see, stir: g.stir, gather: g.gather, hurt: g.hurt, walk: g.walk } : null;
 }
 
 /** Something of hers has come back to her: her mist gathers for a moment. False when she shows none here. */
@@ -342,15 +366,16 @@ function feel(g, actor, dt, calm) {
     const hurt = fxKit.smooth((.6 - hpShare(actor)) / .6);
     if ((g.look -= dt) <= 0) { g.look = .5; g.fights = fighting(g.id); }
     if (g.see === null || calm) {
-        Object.assign(g, { see, hurt, stir: calm || !g.fights ? 0 : 1, gather: 0, pull: 0 });
+        Object.assign(g, { see, hurt, stir: calm || !g.fights ? 0 : 1, gather: 0, pull: 0, walk: isSpiritWalking(actor) ? 1 : 0 });
         return;
     }
+    g.walk = ease(g.walk, isSpiritWalking(actor) ? 1 : 0, dt, .8);  // Spirit Walk: paler, thinner, mistier
     g.see = ease(g.see, see, dt, trying.has(actor?.id) ? .12 : .7);
     g.hurt = ease(g.hurt, hurt, dt, .9);
     g.stir = ease(g.stir, g.fights ? 1 : 0, dt, 1.6);
     g.gather = ease(g.gather, g.pull, dt, .25);
     g.pull *= Math.exp(-dt / 1.1);
-    g.time += dt * (1 + .35 * g.stir + .5 * g.gather);
+    g.time += dt * (1 + .35 * g.stir + .5 * g.gather + .25 * g.walk);
 }
 
 function make(id, shown) {
@@ -367,7 +392,7 @@ function make(id, shown) {
         id, on: true, pearl: null, k: shown ? 1 : 0, back, front, backQuad, trail, motes, bits: [], nextMote: 1.5, which: 0, gone: 0, seen: null,
         mask: null, maskOf: null, mesh: null, home: null, last: null, base: 1, lastAlpha: null,
         phase: Math.random() * 40, over, skin,
-        time: 0, see: null, hurt: 0, stir: 0, gather: 0, pull: 0, look: 0, fights: false
+        time: 0, see: null, hurt: 0, stir: 0, gather: 0, pull: 0, look: 0, fights: false, walk: 0
     });
     start();
 }
@@ -405,7 +430,9 @@ function pose(g, dt) {
     const x = g.home.x, y = g.home.y - e * u * (LIFT + (calm ? 0 : BOB * (1 + Math.sin(t * TAU / PERIOD)) / 2));
     m.position.set(x, y);
     g.last = { x: m.position.x, y: m.position.y };
-    m.alpha = g.base * (1 - e * (1 - (g.skin.visible ? ALPHA : .86) * g.see));
+    const ghost = 1 - WALK_THIN * g.walk;                                // Spirit Walk thins her body, not her mist
+    const under = g.skin.visible ? 1 - .85 * g.walk : ghost;             // ...and the token beneath her skin nearly goes
+    m.alpha = g.base * (1 - e * (1 - (g.skin.visible ? ALPHA : .86) * g.see * under));
     g.lastAlpha = m.alpha;
 
     const vis = m.visible !== false && m.renderable !== false && obj.visible !== false && g.base > 0;
@@ -438,19 +465,20 @@ function pose(g, dt) {
         const n = q.shader.uniforms;
         n.uMask = g.mask;
         n.uT = g.phase + g.time;
-        n.uThick = .07 * g.stir + .20 * g.gather - .13 * g.hurt;
+        n.uThick = .07 * g.stir + .20 * g.gather - .13 * g.hurt + .14 * g.walk;
         n.uK = e;
-        n.uPearl = smooth(g.pearl);
+        n.uPearl = smooth(g.pearl) + (1 - smooth(g.pearl)) * WALK_PALE * g.walk;
+        n.uWalk = smooth(g.walk);
         n.uA = g.base * Math.min(1, g.k * 3);
         const r = m.rotation ?? 0;
         n.uTurn[0] = Math.cos(r); n.uTurn[1] = Math.sin(r);
         n.uTurn[2] = Math.sign(m.scale.x) || 1; n.uTurn[3] = Math.sign(m.scale.y) || 1;
     }
-    g.skin.shader.uniforms.uA = g.base * e * g.see;
+    g.skin.shader.uniforms.uA = g.base * e * g.see * ghost;
     const mistSee = MIST_LEFT + (1 - MIST_LEFT) * g.see; // the mist goes see-through with her
     g.backQuad.shader.uniforms.uA *= mistSee;
     g.trail.alpha = g.motes.alpha = mistSee;
-    if (dt > 0) drift(g, dt, { x, y, half, e, calm, vis });
+    if (dt > 0) drift(g, dt, { x, y, half, e, calm, vis, m });
 }
 
 /** A soft sprite that lives for a while: a puff of mist she left behind (it stays where it is) or a gold mote (it goes with her). */
@@ -464,7 +492,7 @@ function bit(g, into, texture, size, more) {
 }
 
 /** The breath of mist she leaves on her way, and the rare gold mote beside her. */
-function drift(g, dt, { x, y, half, e, calm, vis }) {
+function drift(g, dt, { x, y, half, e, calm, vis, m }) {
     const { textures, rand, swell, ADD } = fxKit;
     const at = g.home, dx = g.seen ? at.x - g.seen.x : 0, dy = g.seen ? at.y - g.seen.y : 0, step = Math.hypot(dx, dy);
     if (g.on && !calm && vis && g.k > .6) {
@@ -478,6 +506,20 @@ function drift(g, dt, { x, y, half, e, calm, vis }) {
                 });
                 s.rotation = rand(0, TAU);
                 s.tint = g.pearl > .5 ? (Math.random() < .5 ? 0xd2c6ee : 0xfbf4ea) : Math.random() < .5 ? 0xa48ae6 : 0xcdbbf6;
+            }
+        }
+        // Spirit Walk: faint after-images of her, pale violet, where she just was. Her art exactly as drawn (never
+        // resized or bent), fading in about half a second.
+        if (g.walk > .3 && step > 0 && step < half * 3 && m?.texture) {
+            const every = half * .55;
+            for (g.echoGone = (g.echoGone ?? 0) + step; g.echoGone >= every; g.echoGone -= every) {
+                const back = Math.min(1, (g.echoGone - every) / step + .35);
+                const s = bit(g, g.trail, m.texture, 1, { x: at.x - dx * back, y: at.y - dy * back, vx: 0, vy: 0, turn: 0, life: .65, peak: .42 * g.walk * g.see,
+                    echo: { x: m.scale.x, y: m.scale.y } });
+                s.anchor.set(m.anchor?.x ?? .5, m.anchor?.y ?? .5);
+                s.rotation = m.rotation ?? 0;
+                s.tint = g.pearl > .5 ? 0xd8d0f4 : 0xa890f0;
+                s.blendMode = fxKit.ADD();                                           // light, not paint: they glow
             }
         }
         if ((g.nextMote -= dt) <= 0) {
@@ -505,6 +547,7 @@ function drift(g, dt, { x, y, half, e, calm, vis }) {
             b.s.position.set(b.x, b.y);
             b.s.rotation += b.turn * dt;
         }
+        if (b.echo) { b.s.scale.set(b.echo.x, b.echo.y); b.s.alpha = b.peak * (1 - t) ** 1.6 * (g.base || 0); continue; }
         b.s.scale.set(b.size * (1 + (b.grow ?? 0) * t));
         b.s.alpha = b.peak * swell(t, .18, .75) * Math.min(1, e * 1.5) * (g.base || 0);
     }
