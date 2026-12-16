@@ -12,6 +12,7 @@ import "./thralls/main.js";
 import { migrateOldModuleData, migrateClientSettings } from "./migrate.js";
 import { registerSelfTest } from "./selftest/app.js";
 import { registerFpsTest } from "./selftest/fps.js";
+import { registerToolboxSettings } from "./thralls/ui/toolbox-settings.js";
 
 const MODULE_ID = "elouise-toolbox";
 const OLD_MODULES = { "aoe-easy-resolve": "AoE Easy Resolve", "necromancer-thrall-helper": "Necromancer Thrall Helper" };
@@ -20,6 +21,7 @@ Hooks.once("init", () => {
     migrateClientSettings();
     registerSelfTest();
     registerFpsTest();
+    registerToolboxSettings(); // all of the module's settings in one window; Configure Settings keeps one button
     game.settings.register(MODULE_ID, "migratedFromOldModules", {
         scope: "world", config: false, type: Number, default: 0
     });

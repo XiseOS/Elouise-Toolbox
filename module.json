@@ -2,7 +2,7 @@
   "id": "elouise-toolbox",
   "title": "Elouise Toolbox",
   "description": "Elouise's Puppeteer necromancer tools for Pathfinder 2e. Manage thralls and grave spells, and resolve saves and damage for area effects.",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "socket": true,
   "authors": [
     {
@@ -61,7 +61,8 @@
     "styles/deck.css",
     "styles/radial.css",
     "styles/picker.css",
-    "styles/sheet.css"
+    "styles/sheet.css",
+    "styles/toolbox-settings.css"
   ],
   "languages": [
     {

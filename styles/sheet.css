@@ -6,7 +6,7 @@
 
 @property --level { syntax: "<number>"; inherits: true; initial-value: 1; }
 
-.elouise-sheet {
+.elouise-sheet, .elo-book {   /* .elo-book: the module's settings window shares her ink and paper (styles/toolbox-settings.css) */
   --ink: #2b1a3a; --ink-2: #5a4768; --ink-3: #76657f; --wash: #5a3d86; --link: #5b3a86; --on-ink: #f6efe4;
   --drop: 74, 44, 122; --drop-gold: 169, 124, 34; --line: rgba(60, 36, 82, .2); --rule: #3c2452; --tint: rgba(92, 62, 130, .1); --tint-2: rgba(92, 62, 130, .16); --field: rgba(92, 62, 130, .085);
   --leaf: #a97c22; --sheet: #f3ebdf; --lift: #fbf6ec; --shade: rgba(43, 26, 58, .28); --bad: #96304f;
@@ -16,7 +16,7 @@
   --ease: cubic-bezier(.25, .7, .3, 1);
   color-scheme: light;
 }
-.elouise-sheet.elo-night {
+.elouise-sheet.elo-night, .elo-book.elo-night {
   --ink: #e8deef; --ink-2: #c2b2cf; --ink-3: #9d8cab; --wash: #b79ada; --link: #cfb4ee; --on-ink: #1b1424;
   --drop: 196, 168, 232; --drop-gold: 226, 190, 106; --line: rgba(214, 194, 232, .19); --rule: #d9c8e8; --tint: rgba(190, 160, 224, .11); --tint-2: rgba(190, 160, 224, .19); --field: rgba(190, 160, 224, .1);
   --leaf: #dcb765; --sheet: #191321; --lift: #261c32; --shade: rgba(0, 0, 0, .55); --bad: #ef9db2;

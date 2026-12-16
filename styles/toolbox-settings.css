@@ -1,0 +1,89 @@
+/* Elouise Toolbox's settings window (scripts/thralls/ui/toolbox-settings.js), dressed as a page of her grimoire like
+   her character sheet: her ink and paper (the colours come from styles/sheet.css, .elo-book), night or day as her
+   sheet is, the slow mist, the hand-drawn rules and her own icons. Everything hangs under .elo-book. */
+
+.elo-book.application { min-width: 560px; background: none; border: 0; border-radius: 3px; color: var(--ink); overflow: hidden;
+  box-shadow: 0 1px 2px rgba(10, 4, 16, .6), 0 16px 46px rgba(10, 4, 16, .55); font: 400 15px/1.4 var(--book); }
+.elo-book.application::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: var(--sheet);
+  border: 44px solid transparent; border-image: url("../assets/sheet/paper-light.webp") 62 fill / 44px stretch; }
+.elo-book.elo-night.application::before { border-image-source: url("../assets/sheet/paper-dark.webp"); }
+.elo-book.application::after { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: .08;
+  background: url("../assets/sheet/mist.webp") 0 100% / 1350px 100% repeat-x; animation: elo-book-drift 110s linear infinite; }
+.elo-book.elo-night.application::after { opacity: .15; }
+@keyframes elo-book-drift { to { background-position-x: -1350px; } }
+@media (prefers-reduced-motion: reduce) { .elo-book.application::after { animation: none; } }
+
+.elo-book > .window-header { position: relative; z-index: 2; background: none; border: 0; box-shadow: none; color: var(--ink-2); padding: 4px 14px 0; }
+.elo-book > .window-header .window-title { font: italic 400 18px var(--book); font-variant: small-caps; letter-spacing: .02em; color: var(--ink); text-shadow: none; }
+.elo-book > .window-header .window-icon, .elo-book > .window-header button, .elo-book > .window-header a { color: var(--ink-2); text-shadow: none; background: none; box-shadow: none; }
+.elo-book > .window-header button:hover { color: var(--ink); }
+.elo-book > .window-content { position: relative; z-index: 1; padding: 0; overflow: hidden; background: none; color: var(--ink); }
+.elo-book .window-resizable-handle { background: none; border: 0; box-shadow: none; color: var(--ink-3); z-index: 3; }
+
+.elo-book .elo-set-body { display: grid; grid-template-columns: 186px minmax(0, 1fr); height: 100%; min-height: 0; padding: 6px 18px 18px; box-sizing: border-box; }
+
+/* the tabs: her icons, like the sheet's */
+.elo-book nav.elo-set-tabs { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 8px 14px 8px 0; }
+.elo-book nav.elo-set-tabs::after { content: ""; position: absolute; right: 2px; top: 8px; bottom: 8px; width: 9px; background: var(--rule); opacity: .5;
+  mask: url("../assets/sheet/rule-up.webp") center / 100% 100%; }
+.elo-book nav.elo-set-tabs button { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; min-height: 0; margin: 0; padding: 0 10px; border: 0;
+  border-radius: 4px; background: none; box-shadow: none; color: var(--ink-2); font: 400 15.5px var(--book); text-align: left; transition: background-color .2s, color .2s; }
+.elo-book nav.elo-set-tabs button:hover { background: var(--tint); color: var(--ink); }
+.elo-book nav.elo-set-tabs button.active { background: var(--tint-2); color: var(--ink); }
+.elo-book nav.elo-set-tabs .icon { flex: none; width: 20px; height: 20px; background: var(--ink-3); mask: var(--icon) center / contain no-repeat; transition: background-color .2s; }
+.elo-book .icon[data-icon="wisp"] { --icon: url("../assets/sheet/icon-wisp.webp"); }
+.elo-book .icon[data-icon="book"] { --icon: url("../assets/sheet/icon-book.webp"); }
+.elo-book .icon[data-icon="quill"] { --icon: url("../assets/sheet/icon-quill.webp"); }
+.elo-book .icon[data-icon="compass"] { --icon: url("../assets/sheet/icon-compass.webp"); }
+.elo-book .icon[data-icon="moon"] { --icon: url("../assets/sheet/icon-moon.webp"); }
+.elo-book .icon[data-icon="lily"] { --icon: url("../assets/sheet/icon-lily.webp"); }
+.elo-book .icon[data-icon="satchel"] { --icon: url("../assets/sheet/icon-satchel.webp"); }
+.elo-book nav.elo-set-tabs button.active .icon, .elo-book nav.elo-set-tabs button:hover .icon { background: var(--wash); }
+
+/* a page */
+.elo-book .elo-set-pages { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding-left: 16px; }
+.elo-book .elo-set-page { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 0 0; scrollbar-width: thin; scrollbar-color: var(--ink-3) transparent; }
+.elo-book .elo-set-page:not(.active) { display: none; }
+.elo-book .elo-set-page.active { animation: elo-book-turn .45s var(--ease) both; }
+@keyframes elo-book-turn { from { opacity: 0; transform: translateX(8px); filter: blur(2px); } }
+.elo-book .elo-set-page h2 { position: relative; margin: 6px 0 4px; padding: 0 0 8px; border: 0; font: italic 400 23px/1.2 var(--book); font-variant: small-caps;
+  letter-spacing: .02em; color: var(--ink); text-shadow: none; }
+.elo-book .elo-set-page h2::after { content: ""; position: absolute; left: -4px; right: -4px; bottom: -2px; height: 8px; background: var(--rule); opacity: .8;
+  mask: url("../assets/sheet/rule.webp") 0 50% / max(100%, 700px) 100% no-repeat; }
+
+.elo-book .form-group { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; margin: 0; padding: 10px 2px;
+  border-bottom: 1px solid var(--line); }
+.elo-book .form-group:last-child { border-bottom: 0; }
+.elo-book .form-group > label { margin: 0; font: 400 15.5px/1.25 var(--book); color: var(--ink); }
+.elo-book .form-group > .form-fields { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.elo-book .form-group > .hint { grid-column: 1 / -1; margin: 1px 0 0; font: italic 400 13px/1.4 var(--book); color: var(--ink-3); }
+.elo-book .elo-set-gm { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid currentColor; border-radius: 3px; color: var(--leaf);
+  font: 400 10.5px/1.45 var(--book); font-variant: small-caps; letter-spacing: .06em; vertical-align: 2px; opacity: .9; }
+
+/* ink fields */
+.elo-book input[type=checkbox] { appearance: none; position: relative; flex: none; width: 19px; height: 19px; margin: 0; border: 1.5px solid var(--ink-3);
+  border-radius: 4px; background: var(--field); box-shadow: none; cursor: pointer; transition: background-color .2s, border-color .2s; }
+.elo-book input[type=checkbox]::after { content: ""; position: absolute; inset: 2px; background: var(--on-ink); opacity: 0; transform: scale(.4);
+  mask: url("../assets/sheet/icon-lily.webp") center / contain no-repeat; transition: opacity .25s, transform .35s var(--ease); }
+.elo-book input[type=checkbox]:checked { background: var(--wash); border-color: var(--wash); }
+.elo-book input[type=checkbox]:checked::after { opacity: 1; transform: none; }
+.elo-book input[type=checkbox]:focus-visible, .elo-book select:focus-visible, .elo-book input[type=text]:focus-visible, .elo-book button:focus-visible { outline: 1px solid var(--wash); outline-offset: 2px; }
+.elo-book select, .elo-book input[type=text], .elo-book input[type=number] { width: auto; max-width: 280px; height: 28px; margin: 0; padding: 0 6px; border: 0;
+  border-bottom: 1px solid var(--line); border-radius: 3px 3px 0 0; background: var(--field); box-shadow: none; color: var(--ink); font: 400 14.5px var(--book); }
+.elo-book input[type=text] { width: 280px; }
+.elo-book select option { background: var(--lift); color: var(--ink); }
+.elo-book input[type=range] { width: 170px; accent-color: var(--wash); background: none; }
+.elo-book .elo-set-num { min-width: 3em; text-align: right; font: 400 15px var(--book); font-variant-numeric: lining-nums; color: var(--ink-2); }
+.elo-book input:disabled, .elo-book select:disabled { opacity: .5; cursor: not-allowed; }
+
+.elo-book button { font-family: var(--book); }
+.elo-book .elo-set-page .form-fields button { height: 30px; min-height: 0; margin: 0; padding: 0 12px; border: 0; border-radius: 4px; background: var(--tint-2);
+  box-shadow: none; color: var(--ink); font: 400 14.5px var(--book); transition: background-color .2s; }
+.elo-book .elo-set-page .form-fields button:hover { background: color-mix(in srgb, var(--wash) 26%, transparent); }
+
+.elo-book footer.form-footer { position: relative; display: flex; justify-content: flex-end; margin: 10px 0 0; padding: 12px 0 0; border: 0; }
+.elo-book footer.form-footer::before { content: ""; position: absolute; left: -4px; right: -4px; top: -2px; height: 8px; background: var(--rule); opacity: .6;
+  mask: url("../assets/sheet/rule.webp") 0 50% / max(100%, 700px) 100% no-repeat; }
+.elo-book footer.form-footer button { flex: none; width: auto; height: 34px; min-height: 0; margin: 0; padding: 0 20px; border: 0; border-radius: 4px; background: var(--wash);
+  box-shadow: none; color: var(--on-ink); font: italic 400 16px var(--book); letter-spacing: .02em; transition: filter .2s; }
+.elo-book footer.form-footer button:hover { filter: brightness(1.12); }
