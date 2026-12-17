@@ -81,6 +81,15 @@ export function primaryGroup() {
     const p = canvas.primary;
     return p && P && p instanceof P ? p : null;
 }
+/** Is an emote (Gambit's Emote Bar, through Sequencer) hiding this token to play a moving copy of it? Those emotes set
+ *  the token's own opacity to 0 for their length; we keep our rest values and step aside, instead of fading out. */
+export function emoteHides(obj) {
+    if (obj?.document?.alpha !== 0) return false;
+    try {
+        return !!globalThis.Sequencer?.EffectManager?.getEffects?.({ source: obj })?.some?.(e => String(e?.data?.name ?? "").startsWith("emoteBar"));
+    } catch { return false; }
+}
+
 /** A container at the token's elevation, just under (`offset` -1) or over (+1) the token sort layer. */
 export function layer(offset) {
     const c = new PIXI.Container();
@@ -176,8 +185,12 @@ function pose(g, dt) {
 
     // Foundry moved or re-faded the art since our last frame (a refresh, a move, a redraw): take its values as the new rest.
     if (g.mesh !== m || !g.last || m.position.x !== g.last.x || m.position.y !== g.last.y) g.home = { x: m.position.x, y: m.position.y };
-    if (g.mesh !== m || g.lastAlpha === null || m.alpha !== g.lastAlpha) g.base = m.alpha;
+    if (g.mesh !== m || g.lastAlpha === null || m.alpha !== g.lastAlpha) {
+        g.emote = emoteHides(obj);
+        if (!g.emote) g.base = m.alpha;
+    }
     g.mesh = m;
+    if (g.emote) { g.back.visible = g.front.visible = false; g.lastAlpha = m.alpha; return null; }   // the emote's copy of the token plays; Foundry's opacity stays
 
     const t = clock + g.phase;
     const lift = e * u * (LIFT + (calm ? 0 : BOB * (1 + Math.sin(t * TAU / PERIOD)) / 2)); // never below its rest

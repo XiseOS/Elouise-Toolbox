@@ -21,7 +21,7 @@
 // (canvas-fx.js): the owner asked for this one by name. While it shows, ghost-form.js leaves that token alone.
 
 import { fxKit, switchNow } from "./canvas-fx.js";
-import { layer, primaryGroup, tokenObject, still, syncGhostActor, releaseGhost } from "./ghost-form.js";
+import { layer, primaryGroup, tokenObject, still, syncGhostActor, releaseGhost, emoteHides } from "./ghost-form.js";
 import { pinnedActor } from "../ui/wheel-pin.js";
 import { notify } from "./notify.js";
 import { playSpiritSound } from "./spirit-sound.js";
@@ -591,21 +591,25 @@ function pose(g, dt) {
 
     // Foundry moved or re-faded the art since our last frame: take its values as the new rest.
     if (g.mesh !== m || !g.last || m.position.x !== g.last.x || m.position.y !== g.last.y) g.home = { x: m.position.x, y: m.position.y };
-    if (g.mesh !== m || g.lastAlpha === null || m.alpha !== g.lastAlpha) g.base = m.alpha;
+    if (g.mesh !== m || g.lastAlpha === null || m.alpha !== g.lastAlpha) {
+        g.emote = emoteHides(obj);                       // an emote plays a copy of her: keep her rest values, leave its opacity alone
+        if (!g.emote) g.base = m.alpha;
+    }
     g.mesh = m;
 
     feel(g, obj.document?.actor, dt, calm);
     const t = clock + g.phase;
     const x = g.home.x, y = g.home.y - e * u * (LIFT + (calm ? 0 : BOB * (1 + Math.sin(t * TAU / PERIOD)) / 2));
-    m.position.set(x, y);
+    if (!g.emote) m.position.set(x, y);
     g.last = { x: m.position.x, y: m.position.y };
     const ghost = 1 - WALK_THIN * g.walk;                                // Spirit Walk thins her body, not her mist
     const under = g.skin.visible ? 1 - .85 * g.walk : ghost;             // ...and the token beneath her skin nearly goes
-    m.alpha = g.base * (1 - e * (1 - (g.skin.visible ? ALPHA : .86) * g.see * under));
+    if (!g.emote) m.alpha = g.base * (1 - e * (1 - (g.skin.visible ? ALPHA : .86) * g.see * under));
     g.lastAlpha = m.alpha;
 
     const vis = m.visible !== false && m.renderable !== false && obj.visible !== false && g.base > 0;
-    g.back.visible = g.over.visible = g.front.visible = vis;
+    g.back.visible = g.front.visible = vis;
+    g.over.visible = vis && !g.emote;                    // her drawn skin steps aside; the emote's copy of her shows, her mist stays
     const elev = obj.document?.elevation ?? 0;
     if (primaryGroup() && (g.over.sort !== m.sort || g.over.zIndex !== (m.zIndex ?? 0) + .5)) {
         g.over.sort = m.sort ?? 0; g.over.zIndex = (m.zIndex ?? 0) + .5; g.over.parent.sortDirty = true;
@@ -677,7 +681,10 @@ function drift(g, dt, { x, y, half, e, calm, vis }) {
                 s.tint = g.pearl > .5 ? (Math.random() < .5 ? 0xd2c6ee : 0xfbf4ea) : Math.random() < .5 ? 0xa48ae6 : 0xcdbbf6;
             }
         }
-        if (g.walk > .3 && step > 0 && step < half * 3 && g.seen) wallRipples(g, g.seen, at, half);
+        if (g.walk > .3 && step > 0 && step < half * 3 && g.seen && !wallsBroken) {
+            try { wallRipples(g, g.seen, at, half); }
+            catch (err) { wallsBroken = true; console.warn(`${MODULE} | Spirit Walk's wall effect failed; it is off until reload, her mist goes on:`, err); }
+        }
         if ((g.nextMote -= dt) <= 0) {
             g.nextMote = rand(1.6, 3.4);
             const s = bit(g, g.motes, textures().mote, half * rand(.06, .10), { a: rand(0, TAU), r: rand(.95, 1.12), va: rand(-.05, .05), vr: rand(.03, .06), life: rand(2.8, 4.2), peak: .6 });
@@ -717,7 +724,14 @@ function tick() {
     for (const g of [...spirits.values()]) {
         const want = g.on && on;
         g.k = Math.max(0, Math.min(1, g.k + (want ? dt / IN : -dt / OUT)));
-        try { pose(g, dt); } catch (err) { console.warn(`${MODULE} | Spirit form failed:`, err); finish(g); broken.add(g.id); continue; }
+        try { pose(g, dt); } catch (err) {
+            console.warn(`${MODULE} | Spirit form failed:`, err);
+            finish(g);
+            const b = broken.get(g.id) ?? { n: 0, at: 0 }, id = g.id;
+            broken.set(id, { n: b.n + 1, at: performance.now() / 1000 });
+            if (b.n + 1 < 3) setTimeout(() => { const doc = canvas?.scene?.tokens?.get(id); if (doc) syncSpiritToken(doc, { shown: true }); }, (RETRY * (b.n + 1) + .1) * 1000);
+            continue;
+        }
         if (!want && g.k <= 0) {
             const actor = canvas.scene?.tokens?.get(g.id)?.actor;
             finish(g);
@@ -725,7 +739,10 @@ function tick() {
         }
     }
 }
-const broken = new Set(); // a token whose drawing failed isn't tried again until the next scene load
+// A token whose drawing failed is tried again after a pause (once more each time, three tries), until the next scene load.
+const broken = new Map(), RETRY = 8;
+let wallsBroken = false;
+const mayTry = (id) => { const b = broken.get(id); return !b || (b.n < 3 && performance.now() / 1000 - b.at >= RETRY * b.n); };
 function start() {
     if (ticker || !canvas?.app?.ticker) return;
     ticker = canvas.app.ticker;
@@ -745,7 +762,7 @@ export function syncSpiritToken(doc, { shown = false } = {}) {
     const want = wanted(doc), g = spirits.get(doc.id);
     const before = !!g?.on;
     if (g) g.on = want;
-    else if (want && !broken.has(doc.id)) make(doc.id, shown);
+    else if (want && mayTry(doc.id)) make(doc.id, shown);
     if (!shown && before !== !!spirits.get(doc.id)?.on && doc.object?.visible) playSpiritSound(want ? "form" : "fade");
 }
 
