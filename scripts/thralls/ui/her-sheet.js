@@ -32,7 +32,7 @@ const HOME = "elouise";                      // our tab
 const SIZE = { width: 1000, height: 880 }, PLAIN = { width: 750, height: 750 };
 const TABS = [["elouise", "Overview", "house"], ["character", "PF2E.TabCharacterLabel", "her"], ["actions", "PF2E.TabActionsLabel", "scythe"],
     ["inventory", "PF2E.TabInventoryLabel", "satchel"], ["spellcasting", "PF2E.TabSpellbookLabel", "book"], ["crafting", "PF2E.TabCraftingLabel", "flask"],
-    ["proficiencies", "PF2E.TabSkillsLabel", "palm"], ["feats", "PF2E.Item.Feat.Plural", "lily"], ["effects", "PF2E.Item.Effect.Plural", "wisp"],
+    ["proficiencies", "PF2E.TabSkillsLabel", "palm"], ["feats", "PF2E.Item.Feat.Plural", "lotus"], ["effects", "PF2E.Item.Effect.Plural", "wisp"],
     ["biography", "PF2E.Biography", "quill"], ["pfs", "PF2E.TabPathfinderSociety", "compass"]];
 // The ink study at the foot of each of PF2e's pages.
 const STUDIES = { character: "petals", actions: "scythe", inventory: "satchel", spellcasting: "book", crafting: "needle", proficiencies: "quill", feats: "raven", effects: "veil", biography: "willow", pfs: "compass" };
@@ -381,7 +381,7 @@ function bindUpon(app, form) {
 
 const night = () => !!game.settings.get(MODULE, "herSheetNight");
 
-/** One page: its paper, and the drawing of her moving on it. */
+/** One page: its paper, her emblem in it like a watermark, and the drawing of her moving on it. */
 function makePage(dark, still) {
     const page = document.createElement("div"), name = `${artUrl()}her-${dark ? "dark" : "light"}`;
     page.className = `page ${dark ? "night" : "day"}`;
@@ -396,6 +396,9 @@ function makePage(dark, still) {
     const place = document.createElement("div");
     place.className = "her";
     place.append(her);
+    const emblem = document.createElement("i");
+    emblem.className = "emblem";
+    page.append(emblem);                                                       // under the mist and under her
     if (!still) for (const way of ["near", "away"]) {                          // two sheets of mist drift past each other
         const mist = document.createElement("i");
         mist.className = `mist ${way}`;
@@ -536,12 +539,12 @@ function paintSpells(app, form) {
     }
 }
 
-/** A lily comes loose from the row and sinks: a Focus or Hero Point was spent. */
-function petalFalls(root, lily) {
+/** A lotus comes loose from the row and sinks: a Focus or Hero Point was spent. */
+function petalFalls(root, lotus) {
     const pages = root.querySelector(":scope > .elo-pages");
-    if (!pages || !lily || quiet()) return;
-    const box = root.getBoundingClientRect(), from = lily.getBoundingClientRect(), one = document.createElement("i");
-    one.className = "fallen-lily";
+    if (!pages || !lotus || quiet()) return;
+    const box = root.getBoundingClientRect(), from = lotus.getBoundingClientRect(), one = document.createElement("i");
+    one.className = "fallen-lotus";
     one.style.cssText = `left: ${from.left - box.left}px; top: ${from.top - box.top}px`;
     pages.append(one);
     setTimeout(() => one.remove(), 2300);
@@ -594,9 +597,9 @@ function flowFrom(app, form) {
         setTimeout(() => vessel.classList.remove("flow", "hurt", "heal"), 2900);
     }
     for (const name of ["focus", "hero-points"]) if (now[name] < was[name])
-        for (const box of [...form.querySelectorAll(`.elo-lilies[data-resource="${name}"]`)].filter(b => b.offsetParent)) petalFalls(rootOf(app), box.children[was[name] - 1]);
+        for (const box of [...form.querySelectorAll(`.elo-lotuses[data-resource="${name}"]`)].filter(b => b.offsetParent)) petalFalls(rootOf(app), box.children[was[name] - 1]);
     for (const name of ["focus", "hero-points"]) if (now[name] > was[name])
-        for (const box of form.querySelectorAll(`.elo-lilies[data-resource="${name}"]`)) [...box.children].slice(was[name], now[name]).forEach(l => l.classList.add("opening"));
+        for (const box of form.querySelectorAll(`.elo-lotuses[data-resource="${name}"]`)) [...box.children].slice(was[name], now[name]).forEach(l => l.classList.add("opening"));
 }
 
 const DROPS = ".elo-roll, .elo-skill, .elo-tile, .elo-cast, .cast-spell, .use-action, .variant-strike, [data-action=strike-damage], [data-action=strike-critical]";
@@ -733,7 +736,7 @@ async function withOurs(app, proceed) {
 export function registerHerSheet() {
     game.settings.register(MODULE, "herSheet", {
         name: "Elouise's character sheet",
-        hint: "Turns the pinned character's sheet into a page of her grimoire, light or dark, with her grave spells, her thralls and things kept at hand. Only on that character's player's screen. A button in the sheet's title bar shows PF2e's own sheet for a moment.",
+        hint: "Turns the pinned character's sheet into a page of her grimoire, light or dark, with her grave spells, her thralls and things kept at hand. Shown to that character's player and the GM. A button in the sheet's title bar shows PF2e's own sheet for a moment.",
         scope: "client",
         config: true,
         type: Boolean,

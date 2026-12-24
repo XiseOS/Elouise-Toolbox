@@ -7,9 +7,9 @@
         {{#with headerResource as |resource|}}
             <div class="dots">
                 <span class="label">{{localize resource.label}}</span>
-                <span class="pips elo-lilies" data-action="adjust-resource" data-resource="{{resource.slug}}"
+                <span class="pips elo-lotuses" data-action="adjust-resource" data-resource="{{resource.slug}}"
                     data-tooltip="{{localize "PF2E.Actor.ResourceRatio" value=resource.value max=resource.max resource=(localize resource.label)}}">
-                    {{#times resource.max as |idx|}}<i class="lily{{#if (gt resource.value idx)}} open{{/if}}" style="--i: {{idx}}"></i>{{/times}}
+                    {{#times resource.max as |idx|}}<i class="lotus{{#if (gt resource.value idx)}} open{{/if}}" style="--i: {{idx}}"></i>{{/times}}
                 </span>
             </div>
         {{/with}}

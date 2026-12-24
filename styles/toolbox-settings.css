@@ -2,7 +2,7 @@
    her character sheet: her ink and paper (the colours come from styles/sheet.css, .elo-book), night or day as her
    sheet is, the slow mist, the hand-drawn rules and her own icons. Everything hangs under .elo-book. */
 
-.elo-book.application { min-width: 560px; background: none; border: 0; border-radius: 3px; color: var(--ink); overflow: hidden;
+.elo-book.application { min-width: 560px; gap: 4px; background: none; border: 0; border-radius: 3px; color: var(--ink); overflow: hidden;
   box-shadow: 0 1px 2px rgba(10, 4, 16, .6), 0 16px 46px rgba(10, 4, 16, .55); font: 400 15px/1.4 var(--book); }
 .elo-book.application::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: var(--sheet);
   border: 44px solid transparent; border-image: url("../assets/sheet/paper-light.webp") 62 fill / 44px stretch; }
@@ -17,28 +17,36 @@
 .elo-book > .window-header .window-title { font: italic 400 18px var(--book); font-variant: small-caps; letter-spacing: .02em; color: var(--ink); text-shadow: none; }
 .elo-book > .window-header .window-icon, .elo-book > .window-header button, .elo-book > .window-header a { color: var(--ink-2); text-shadow: none; background: none; box-shadow: none; }
 .elo-book > .window-header button:hover { color: var(--ink); }
+.elo-book > .window-header .window-icon { flex: none; width: 22px; height: 22px; background: var(--leaf); mask: url("../assets/sheet/icon-lotus.webp") center / contain no-repeat; }
+.elo-book > .window-header .window-icon::before { content: none; }
 .elo-book > .window-content { position: relative; z-index: 1; padding: 0; overflow: hidden; background: none; color: var(--ink); }
 .elo-book .window-resizable-handle { background: none; border: 0; box-shadow: none; color: var(--ink-3); z-index: 3; }
 
-.elo-book .elo-set-body { display: grid; grid-template-columns: 186px minmax(0, 1fr); height: 100%; min-height: 0; padding: 6px 18px 18px; box-sizing: border-box; }
+.elo-book .elo-set-body { display: grid; grid-template: minmax(0, 1fr) / 200px minmax(0, 1fr); width: 100%; height: 100%; min-height: 0; padding: 6px 18px 18px; box-sizing: border-box; }
 
 /* the tabs: her icons, like the sheet's */
-.elo-book nav.elo-set-tabs { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 8px 14px 8px 0; }
+.elo-book nav.elo-set-tabs { position: relative; display: flex; flex-direction: column; gap: 3px; min-height: 0; box-sizing: border-box; padding: 8px 14px 8px 0; }
 .elo-book nav.elo-set-tabs::after { content: ""; position: absolute; right: 2px; top: 8px; bottom: 8px; width: 9px; background: var(--rule); opacity: .5;
   mask: url("../assets/sheet/rule-up.webp") center / 100% 100%; }
-.elo-book nav.elo-set-tabs button { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; min-height: 0; margin: 0; padding: 0 10px; border: 0;
+.elo-book nav.elo-set-tabs button { flex: none; display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; height: 34px; min-height: 0; margin: 0; padding: 0 10px; border: 0;
   border-radius: 4px; background: none; box-shadow: none; color: var(--ink-2); font: 400 15.5px var(--book); text-align: left; transition: background-color .2s, color .2s; }
 .elo-book nav.elo-set-tabs button:hover { background: var(--tint); color: var(--ink); }
-.elo-book nav.elo-set-tabs button.active { background: var(--tint-2); color: var(--ink); }
+.elo-book nav.elo-set-tabs button.active { background: var(--tint-2); color: var(--ink); outline: none; }
+.elo-book nav.elo-set-tabs button:focus-visible { outline: 1px solid var(--wash); outline-offset: 0; }
 .elo-book nav.elo-set-tabs .icon { flex: none; width: 20px; height: 20px; background: var(--ink-3); mask: var(--icon) center / contain no-repeat; transition: background-color .2s; }
 .elo-book .icon[data-icon="wisp"] { --icon: url("../assets/sheet/icon-wisp.webp"); }
 .elo-book .icon[data-icon="book"] { --icon: url("../assets/sheet/icon-book.webp"); }
 .elo-book .icon[data-icon="quill"] { --icon: url("../assets/sheet/icon-quill.webp"); }
 .elo-book .icon[data-icon="compass"] { --icon: url("../assets/sheet/icon-compass.webp"); }
 .elo-book .icon[data-icon="moon"] { --icon: url("../assets/sheet/icon-moon.webp"); }
-.elo-book .icon[data-icon="lily"] { --icon: url("../assets/sheet/icon-lily.webp"); }
+.elo-book .icon[data-icon="lotus"] { --icon: url("../assets/sheet/icon-lotus.webp"); }
 .elo-book .icon[data-icon="satchel"] { --icon: url("../assets/sheet/icon-satchel.webp"); }
 .elo-book nav.elo-set-tabs button.active .icon, .elo-book nav.elo-set-tabs button:hover .icon { background: var(--wash); }
+
+/* her emblem (cut by design/emblem-art.py) at the foot of the tabs, as it is on her sheet's paper */
+.elo-book .elo-set-emblem { display: block; flex: 0 1 146px; min-height: 0; width: 100%; margin: auto 0 4px; pointer-events: none; opacity: .92;
+  background: url("../assets/sheet/emblem-light.webp") center bottom / contain no-repeat; }
+.elo-book.elo-night .elo-set-emblem { background-image: url("../assets/sheet/emblem-dark.webp"); opacity: .86; }
 
 /* a page */
 .elo-book .elo-set-pages { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding-left: 16px; }
@@ -63,20 +71,21 @@
 /* ink fields */
 .elo-book input[type=checkbox] { appearance: none; position: relative; flex: none; width: 19px; height: 19px; margin: 0; border: 1.5px solid var(--ink-3);
   border-radius: 4px; background: var(--field); box-shadow: none; cursor: pointer; transition: background-color .2s, border-color .2s; }
-.elo-book input[type=checkbox]::after { content: ""; position: absolute; inset: 2px; background: var(--on-ink); opacity: 0; transform: scale(.4);
-  mask: url("../assets/sheet/icon-lily.webp") center / contain no-repeat; transition: opacity .25s, transform .35s var(--ease); }
+.elo-book input[type=checkbox]::before { content: none; }              /* Foundry draws its own box here */
+.elo-book input[type=checkbox]::after { content: ""; position: absolute; inset: 1px; width: auto; height: auto; background: var(--on-ink); opacity: 0; transform: scale(.4);
+  mask: url("../assets/sheet/icon-lotus.webp") center / contain no-repeat; transition: opacity .25s, transform .35s var(--ease); }
 .elo-book input[type=checkbox]:checked { background: var(--wash); border-color: var(--wash); }
 .elo-book input[type=checkbox]:checked::after { opacity: 1; transform: none; }
 .elo-book input[type=checkbox]:focus-visible, .elo-book select:focus-visible, .elo-book input[type=text]:focus-visible, .elo-book button:focus-visible { outline: 1px solid var(--wash); outline-offset: 2px; }
-.elo-book select, .elo-book input[type=text], .elo-book input[type=number] { width: auto; max-width: 280px; height: 28px; margin: 0; padding: 0 6px; border: 0;
+.elo-book select, .elo-book input[type=text], .elo-book input[type=number] { flex: none; width: auto; max-width: 250px; height: 28px; margin: 0; padding: 0 6px; border: 0;
   border-bottom: 1px solid var(--line); border-radius: 3px 3px 0 0; background: var(--field); box-shadow: none; color: var(--ink); font: 400 14.5px var(--book); }
-.elo-book input[type=text] { width: 280px; }
+.elo-book input[type=text] { width: 250px; }
 .elo-book select option { background: var(--lift); color: var(--ink); }
 .elo-book input[type=range] { width: 170px; accent-color: var(--wash); background: none; }
 .elo-book .elo-set-num { min-width: 3em; text-align: right; font: 400 15px var(--book); font-variant-numeric: lining-nums; color: var(--ink-2); }
 .elo-book input:disabled, .elo-book select:disabled { opacity: .5; cursor: not-allowed; }
 
-.elo-book button { font-family: var(--book); }
+.elo-book .window-content button { font-family: var(--book); }      /* not the title bar: its buttons are drawn with the icon font */
 .elo-book .elo-set-page .form-fields button { height: 30px; min-height: 0; margin: 0; padding: 0 12px; border: 0; border-radius: 4px; background: var(--tint-2);
   box-shadow: none; color: var(--ink); font: 400 14.5px var(--book); transition: background-color .2s; }
 .elo-book .elo-set-page .form-fields button:hover { background: color-mix(in srgb, var(--wash) 26%, transparent); }

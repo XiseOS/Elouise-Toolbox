@@ -1,12 +1,12 @@
 <section class="tab elo-home" data-group="primary" data-tab="elouise">
     <section class="elo-panel elo-grave">
-        <span class="elo-ink" data-ink="lily" data-art="{{elo.url}}" style="--day: url('{{elo.url}}lily-light.webp'); --night: url('{{elo.url}}lily-dark.webp')" inert></span>
+        <span class="elo-ink" data-ink="lotus" data-art="{{elo.url}}" style="--day: url('{{elo.url}}lotus-light.webp'); --night: url('{{elo.url}}lotus-dark.webp')" inert></span>
         <div>
         <header class="elo-h">
             <h2>Grave Spells</h2>
             {{#if data.resources.focus.max}}
-                <span class="elo-focus"><span>{{localize "PF2E.Focus.Pool"}}</span><span class="elo-lilies" data-action="adjust-resource" data-resource="focus" data-tooltip="{{localize "PF2E.Focus.Pool"}}: {{data.resources.focus.value}} / {{data.resources.focus.max}}. Click to regain one, right-click to spend one.">
-                    {{#times data.resources.focus.max as |idx|}}<i class="lily{{#if (gt @root.data.resources.focus.value idx)}} open{{/if}}"></i>{{/times}}
+                <span class="elo-focus"><span>{{localize "PF2E.Focus.Pool"}}</span><span class="elo-lotuses" data-action="adjust-resource" data-resource="focus" data-tooltip="{{localize "PF2E.Focus.Pool"}}: {{data.resources.focus.value}} / {{data.resources.focus.max}}. Click to regain one, right-click to spend one.">
+                    {{#times data.resources.focus.max as |idx|}}<i class="lotus{{#if (gt @root.data.resources.focus.value idx)}} open{{/if}}"></i>{{/times}}
                 </span></span>
             {{/if}}
         </header>

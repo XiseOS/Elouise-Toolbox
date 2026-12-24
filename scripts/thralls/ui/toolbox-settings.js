@@ -64,7 +64,7 @@ export class ToolboxSettings extends ApplicationV2 {
         id: "elouise-toolbox-settings",
         tag: "form",
         classes: ["standard-form", "elo-book"],   // dressed like her sheet: styles/toolbox-settings.css
-        window: { title: "Elouise Toolbox settings", icon: "fas fa-ghost", resizable: true, contentClasses: ["standard-form"] },
+        window: { title: "Elouise Toolbox settings", icon: "fas fa-spa", resizable: true, contentClasses: ["standard-form"] },
         position: { width: 640, height: 680 },
         form: { handler: ToolboxSettings.save, closeOnSubmit: true }
     };
@@ -76,7 +76,7 @@ export class ToolboxSettings extends ApplicationV2 {
         const named = new Set(GROUPS.flatMap(g => g.keys));
         const list = GROUPS.map(g => ({ ...g, keys: g.keys.filter(k => moved.has(k)) })).filter(g => g.keys.length);
         const other = [...moved.keys()].filter(k => !named.has(k));
-        if (other.length) list.push({ id: "other", label: "Other", icon: "lily", keys: other });
+        if (other.length) list.push({ id: "other", label: "Other", icon: "lotus", keys: other });
         if (tools.some(m => !m.restricted || game.user.isGM)) list.push({ id: "tools", label: "Tools", icon: "satchel", keys: [] });
         return list;
     }
@@ -117,7 +117,7 @@ export class ToolboxSettings extends ApplicationV2 {
         div.innerHTML = `
             <div class="elo-set-body">
                 <nav class="elo-set-tabs">${groups.map(g =>
-                    `<button type="button" data-tab="${g.id}" class="${g.id === this.tab ? "active" : ""}"><i class="icon" data-icon="${g.icon}"></i> ${esc(g.label)}</button>`).join("")}</nav>
+                    `<button type="button" data-tab="${g.id}" class="${g.id === this.tab ? "active" : ""}"><i class="icon" data-icon="${g.icon}"></i> ${esc(g.label)}</button>`).join("")}<i class="elo-set-emblem" inert></i></nav>
                 <div class="elo-set-pages">
                     ${groups.map(g => `<section class="elo-set-page ${g.id === this.tab ? "active" : ""}" data-page="${g.id}"><h2>${esc(g.label)}</h2>${page(g)}</section>`).join("")}
                     <footer class="form-footer"><button type="submit">Save changes</button></footer>
@@ -172,7 +172,7 @@ function gather() {
         name: "Elouise Toolbox",
         label: "Open settings",
         hint: "All of the module's settings, grouped: animation and sound, deck and sheet, chat, table rules, area spells, and its tools.",
-        icon: "fas fa-ghost",
+        icon: "fas fa-spa",
         type: ToolboxSettings,
         restricted: false
     });

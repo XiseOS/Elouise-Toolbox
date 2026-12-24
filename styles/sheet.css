@@ -51,6 +51,10 @@
 .elo-pages .page.night::before { border-image-source: url("../assets/sheet/paper-dark.webp"); }
 .elo-pages .her { position: absolute; left: -2px; top: 0; width: 1010px; mix-blend-mode: multiply; transition: opacity 1.8s ease, filter 1.8s ease;
   mask: linear-gradient(90deg, #000 300px, transparent 390px), linear-gradient(#000 44px, rgb(0 0 0 / .16) 92px); }                /* the stream goes pale behind her name and the finder */
+/* Her emblem, the owner's own picture (cut by design/emblem-art.py), in the paper like a watermark behind the writing */
+.elo-pages .emblem { position: absolute; left: calc(50% + 135px); top: calc(50% + 74px); width: min(620px, 100% - 330px); aspect-ratio: 760 / 657; translate: -50% -50%;
+  background: url("../assets/sheet/emblem-light.webp") center / contain no-repeat; opacity: .17; }
+.elo-pages .night .emblem { background-image: url("../assets/sheet/emblem-dark.webp"); opacity: .11; }
 .elo-pages .mist { position: absolute; top: 0; left: 0; width: 5400px; height: 100%; background: url("../assets/sheet/mist.webp") 0 100% / 1350px 100% repeat-x; opacity: .17; animation: elo-drift 110s linear infinite; }
 .elo-pages .mist.away { background-position: 500px 0; scale: 1 -1; opacity: .13; animation: elo-drift 170s linear infinite reverse; }
 .elo-pages .day .mist { opacity: .1; }
@@ -62,7 +66,7 @@
 .elo-pages[data-state="low"] .her { opacity: .62; filter: saturate(.6); }                       /* hurt, she is drawn fainter */
 .elo-pages[data-state="fallen"] .her { opacity: .24; filter: saturate(.15); }
 .elo-pages .drop { position: absolute; translate: -50% -50%; }
-.elo-pages .fallen-lily { position: absolute; width: 18px; height: 18px; background: var(--leaf); mask: url("../assets/sheet/icon-lily.webp") center / contain no-repeat; animation: elo-fall 2.2s ease-in both; }
+.elo-pages .fallen-lotus { position: absolute; width: 23px; height: 18px; background: var(--leaf); mask: url("../assets/sheet/icon-lotus.webp") center / 23px no-repeat; animation: elo-fall 2.2s ease-in both; }
 @keyframes elo-fall { 0% { opacity: 0; } 8% { opacity: 1; } 40% { transform: translate(-9px, 18px) rotate(-28deg); } 72% { opacity: .8; transform: translate(5px, 48px) rotate(22deg); } to { opacity: 0; transform: translate(-4px, 78px) rotate(-8deg); } }
 .elouise-sheet .elo-trio .now.wrote input { animation: elo-wrote .9s var(--ease) both; }
 @keyframes elo-wrote { from { opacity: .1; filter: blur(4px); letter-spacing: .12em; } }
@@ -190,11 +194,11 @@
 .elouise-sheet .char-header .elo-line { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: italic 400 15px var(--book); color: var(--ink-2); text-transform: none; }
 .elouise-sheet .char-header .dots { display: flex; align-items: center; gap: 8px; padding: 0; }
 .elouise-sheet .char-header .dots .label { margin: 0; padding: 0; font: 400 13.8px var(--label); letter-spacing: 0; text-transform: none; color: var(--ink-2); }
-.elouise-sheet .elo-lilies { display: inline-flex; gap: 3px; cursor: pointer; }
-/* Hero and Focus Points: little lilies, empty ones only in outline strength */
-.elouise-sheet .lily { width: 18px; height: 18px; background: var(--ink-3); opacity: .38; mask: url("../assets/sheet/icon-lily.webp") center / contain no-repeat; transition: background-color .3s, opacity .3s; }
-.elouise-sheet .lily.open { background: var(--leaf); opacity: 1; }
-.elouise-sheet .lily.opening { animation: elo-bloom .9s var(--ease) both; }
+.elouise-sheet .elo-lotuses { display: inline-flex; gap: 3px; cursor: pointer; }
+/* Hero and Focus Points: little lotuses from her emblem, empty ones only in outline strength */
+.elouise-sheet .lotus { width: 23px; height: 18px; background: var(--ink-3); opacity: .38; mask: url("../assets/sheet/icon-lotus.webp") center / 23px no-repeat; transition: background-color .3s, opacity .3s; }
+.elouise-sheet .lotus.open { background: var(--leaf); opacity: 1; }
+.elouise-sheet .lotus.opening { animation: elo-bloom .9s var(--ease) both; }
 @keyframes elo-bloom { from { opacity: .3; transform: scale(.4) rotate(-40deg); } }
 .elouise-sheet .elo-hero-side { display: flex; align-items: center; gap: 16px; flex: none; }
 .elouise-sheet .elo-find { position: relative; order: 1; width: 172px; }
@@ -223,6 +227,8 @@
 .elouise-sheet .char-header .exp-data .exp-input .max + input[type] { text-align: left; }
 .elouise-sheet .elo-xp { display: block; width: 100%; height: 5px; overflow: hidden; background: color-mix(in srgb, var(--wash) 22%, transparent); mask: url("../assets/sheet/stroke.webp") center / 100% 100%; }
 .elouise-sheet .elo-xp::before { content: ""; display: block; height: 100%; background: var(--wash); transform: scaleX(var(--part)); transform-origin: 0 50%; transition: transform .9s var(--ease); }
+.elouise-sheet .char-header .dots .label { white-space: nowrap; }
+.elouise-sheet .elo-narrow .char-header .lotus { width: 19px; mask-size: 19px; }
 .elouise-sheet .elo-narrow .elo-find { width: 116px; }
 .elouise-sheet .elo-narrow .elo-hero-side { gap: 10px; }
 .elouise-sheet .elo-narrow .char-name input[type] { font-size: 38px; }
@@ -304,8 +310,8 @@
 .elouise-sheet .sheet-content .elo-home .elo-h { margin: 0 0 2px; }
 .elouise-sheet .elo-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 26px; align-items: start; }
 .elouise-sheet .elo-focus { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font: 400 13.8px var(--label); font-variant: normal; letter-spacing: 0; color: var(--ink-2); }
-.elouise-sheet .sheet-content .lily { border-color: var(--leaf); }
-.elouise-sheet .sheet-content .lily.open { background: var(--leaf); }
+.elouise-sheet .sheet-content .lotus { border-color: var(--leaf); }
+.elouise-sheet .sheet-content .lotus.open { background: var(--leaf); }
 .elouise-sheet .elo-h .count { font: 400 16px var(--book); font-variant-numeric: lining-nums; color: var(--ink-2); }
 .elouise-sheet .sheet-content .elo-link { width: auto; height: 22px; min-height: 0; margin-left: auto; padding: 0; border: 0; background: none; box-shadow: none; color: var(--link); font: 400 13.8px var(--label); font-variant: normal; letter-spacing: 0; text-transform: none; }
 .elouise-sheet .sheet-content .elo-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
