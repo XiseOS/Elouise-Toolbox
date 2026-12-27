@@ -195,37 +195,53 @@ function programsFor(quality){
 }
 const colours=()=>({cEdge:PALETTE.edge,cArm:PALETTE.arm,cHeart:PALETTE.heart,cCore:PALETTE.core,cVoid:PALETTE.void_});
 
-/** What is already on screen under a mesh, copied on the GPU just before the mesh draws, so the hole can bend it. If the graphics
- *  driver refuses, `ok` turns false and the shader darkens the map instead. */
+/** The map as the player sees it round one hole, so that the hole can bend it. Foundry may draw its interface on a separate, see-through
+ *  layer, so the map cannot be read while the hole itself is being drawn: that gives an empty picture, a black disc. It is read from the
+ *  finished screen instead (see photograph). When there is nothing to read, `view` stays empty and the shader darkens the map instead. */
 class Backdrop{
   constructor(){
-    const self=this;this.ok=true;this.rect=null;this.checked=false;this.size="";
+    const self=this;this.ok=true;this.rect=null;this.size="";this.view=NO_MAP;this.at=-Infinity;
     const Copy=class extends PIXI.Resource{upload(renderer){return self.copy(renderer);}};
     this.base=new PIXI.BaseTexture(new Copy(4,4),{mipmap:PIXI.MIPMAP_MODES.OFF,scaleMode:PIXI.SCALE_MODES.LINEAR,wrapMode:PIXI.WRAP_MODES.CLAMP});
     this.texture=new PIXI.Texture(this.base);
   }
-  /** centre and radius in the mesh's own space. Returns the uniforms that turn token radii into texture coordinates. */
-  aim(renderer,world,centre,radius){
-    const off={uHasMap:0,uMapO:[0,0],uMapS:[0,0]};if(!this.ok)return off;
-    const target=renderer.renderTexture.current,gl=renderer.gl;
-    if(target&&gl.getParameter(gl.SAMPLES)>0)return off;                                             // cannot be copied from
-    const res=target?target.baseTexture.resolution:renderer.resolution,src=renderer.renderTexture.sourceFrame,W=gl.drawingBufferWidth,H=gl.drawingBufferHeight;
-    const TW=target?target.baseTexture.realWidth:W,TH=target?target.baseTexture.realHeight:H;
-    const c=world.apply(centre),k=Math.hypot(world.a,world.b)*res,cx=(c.x-(src?.x??0))*res,cy=(c.y-(src?.y??0))*res,cyGL=target?cy:TH-cy,h=radius*REACH*k+2;
-    const x0=Math.max(0,Math.floor(cx-h)),y0=Math.max(0,Math.floor(cyGL-h)),x1=Math.min(TW,Math.ceil(cx+h)),y1=Math.min(TH,Math.ceil(cyGL+h));
-    if(x1-x0<4||y1-y0<4)return off;
-    this.rect=[x0,y0,x1-x0,y1-y0];this.base.update();
-    return {uHasMap:1,uMapO:[(cx-x0)/(x1-x0),(cyGL-y0)/(y1-y0)],uMapS:[radius*k/(x1-x0),(target?1:-1)*radius*k/(y1-y0)]};
+  /** Take the picture from the screen. centre and radius are in the space that `world` maps to the screen. */
+  take(renderer,world,centre,radius){
+    this.view=NO_MAP;if(!this.ok)return;
+    const gl=renderer.gl,res=renderer.resolution,TW=gl.drawingBufferWidth,TH=gl.drawingBufferHeight;
+    const c=world.apply(centre),k=Math.hypot(world.a,world.b)*res,cx=c.x*res,cy=TH-c.y*res,h=radius*REACH*k+2;
+    const x0=Math.max(0,Math.floor(cx-h)),y0=Math.max(0,Math.floor(cy-h)),x1=Math.min(TW,Math.ceil(cx+h)),y1=Math.min(TH,Math.ceil(cy+h));
+    if(x1-x0<4||y1-y0<4)return;
+    const w=x1-x0,t=y1-y0;while(gl.getError()!==gl.NO_ERROR);
+    if(!lit(gl,x0,y0+(t>>1),w,1)&&!lit(gl,x0+(w>>1),y0,1,t))return;                                  // nothing there, or all black: no use bending it
+    this.rect=[x0,y0,w,t];this.base.update();renderer.texture.bind(this.base);
+    if(gl.getError()!==gl.NO_ERROR){this.ok=false;console.warn("Star Passage | the map cannot be bent on this system; darkening it instead.");return;}
+    this.view={uHasMap:1,uMapO:[(cx-x0)/w,(cy-y0)/t],uMapS:[radius*k/w,-radius*k/t]};
   }
   copy(renderer){
     const gl=renderer.gl,r=this.rect;if(!r)return true;
-    if(!this.checked)while(gl.getError()!==gl.NO_ERROR);
     const size=`${r[2]}x${r[3]}`;
     if(size===this.size)gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,...r);else{gl.copyTexImage2D(gl.TEXTURE_2D,0,gl.RGB,...r,0);this.size=size;}
-    if(!this.checked){this.checked=true;if(gl.getError()!==gl.NO_ERROR){this.ok=false;console.warn("Star Passage | the map cannot be bent on this system; darkening it instead.");}}
     return true;
   }
   destroy(){this.texture.destroy(true);}
+}
+const NO_MAP={uHasMap:0,uMapO:[0,0],uMapS:[0,0]};
+/** Is anything but black in this strip of the screen? */
+function lit(gl,x,y,w,h){const p=new Uint8Array(w*h*4);gl.readPixels(x,y,w,h,gl.RGBA,gl.UNSIGNED_BYTE,p);for(let i=0;i<p.length;i+=4)if(p[i]+p[i+1]+p[i+2]>12)return true;return false;}
+
+/** Draw the scene once without the effects and let each open hole take its picture. The browser never shows this drawing: the normal one
+ *  follows in the same frame. Taken again REFRESH ms later while the hole is open, for light and sight that change meanwhile. */
+const REFRESH=250;
+function photograph(now){
+  const due=[...active.values()].filter(j=>j.hole?.()&&now-j.backdrop.at>=REFRESH);if(!due.length)return;
+  const layers=[...active.values()].map(j=>j.layer).filter(l=>l?.visible),renderer=canvas.app.renderer;
+  try{
+    for(const l of layers)l.visible=false;
+    renderer.render(canvas.app.stage);renderer.renderTexture.bind(null);
+    for(const j of due){j.backdrop.at=now;j.backdrop.take(renderer,j.layer.parent.worldTransform,j.hole(),j.radius);}
+  }catch(e){for(const j of due){j.backdrop.ok=false;j.backdrop.view=NO_MAP;}console.warn("Star Passage | the map cannot be bent here; darkening it instead.",e);}
+  finally{for(const l of layers)l.visible=true;}
 }
 
 /** The token's own picture, with its scale, flip, tint and rotation, in a square texture. */
@@ -263,7 +279,7 @@ class Jump{
     const hole=(at,roll,sd)=>{
       const m=mesh(p.hole,{...colours(),uTok:this.art?.texture??none,uTokScale:[this.art?.scale??1,this.art?.scale??1],uMap:this.backdrop.texture,uMapO:[0,0],uMapS:[0,0],uHasMap:0,uRoll:roll,uSeed:sd,uPx:1/DESIGN,
         uMass:0,uDisc:0,uLight:0,uPull:0,uSpin:0,uTime:0,uToken:0,uJet:0,uShoot:0,uFray:0,uBurst:0,uHeat:0},[at.x-h,at.y-h,at.x+h,at.y-h,at.x-h,at.y+h,at.x+h,at.y+h],[-e,-e,e,-e,-e,e,e,e],PIXI.DRAW_MODES.TRIANGLE_STRIP);
-      const draw=m._render;m._render=renderer=>{renderer.batch.flush();Object.assign(m.shader.uniforms,this.backdrop.aim(renderer,m.worldTransform,at,r));
+      const draw=m._render;m._render=renderer=>{renderer.batch.flush();Object.assign(m.shader.uniforms,this.backdrop.view);
         const z=Math.hypot(m.worldTransform.a,m.worldTransform.b)*r;m.shader.uniforms.uPx=clamp(1/z,1/130,1/42);draw.call(m,renderer);};
       return m;};
     this.out=hole(from,-.30,3.7+seed);this.in_=hole(to,.34,8.2+seed);
@@ -279,6 +295,8 @@ class Jump{
     if(game.user.isGM||t.isOwner||!canvas.scene?.tokenVision)return true;
     try{return canvas.visibility.testVisibility(point,{tolerance:this.radius,object:t});}catch{return t.visible;}
   }
+  /** Where a hole is open now, if one is. The two are never open together, so they share one picture. */
+  hole(){return this.out.visible?this.from:this.in_.visible?this.to:null;}
   tick(now){
     if(this.token.destroyed)return this.end();
     this.start=startOf(this,now);const t=(now-this.start)/1000,T=this.time;if(t>=T.end)return this.end();
@@ -286,6 +304,7 @@ class Jump{
     const hole=o=>({uMass:o.mass,uDisc:o.disc,uLight:o.light,uPull:o.pull,uSpin:o.spin,uTime:o.time,uToken:o.token&&this.art?1:0,uJet:o.jet,uShoot:o.shoot,uFray:o.fray,uBurst:o.burst,uHeat:o.heat});
     if(f.hole.on)this.sawOut=this.sawOut??this.seen(this.from);
     if(f.quasar.on)this.sawIn=this.sawIn??this.seen(this.to);
+    if(f.quasar.on&&!this.in_.visible)this.backdrop.at=-Infinity;                                   // the second hole needs its own picture at once
     set(this.out,hole(f.hole),f.hole.on&&!!this.sawOut);set(this.in_,hole(f.quasar),f.quasar.on&&!!this.sawIn);
     set(this.rift,{uHead:f.rift.head,uTail:f.rift.tail,uOpen:f.rift.open,uTime:f.rift.time},f.rift.on&&!!this.sawOut&&(this.sawIn??=this.seen(this.to)));
     this.hide();
@@ -301,6 +320,7 @@ class Jump{
 function tick(){
   const now=performance.now();
   for(const j of [...active.values()])try{j.tick(now);}catch(e){console.error("Star Passage |",e);j.end();}
+  photograph(now);
   if(!active.size&&ticking){canvas.app.ticker.remove(tick);ticking=false;}
 }
 

@@ -2,7 +2,7 @@
   "id": "elouise-toolbox",
   "title": "Elouise Toolbox",
   "description": "Elouise's Puppeteer necromancer tools for Pathfinder 2e. Manage thralls and grave spells, summon her companion Nova, and resolve saves and damage for area effects.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "socket": true,
   "authors": [
     {
@@ -29,13 +29,6 @@
         "id": "socketlib",
         "type": "module",
         "reason": "Players' thrall summons and deletions are carried out by the GM through socketlib."
-      }
-    ],
-    "recommends": [
-      {
-        "id": "dicer",
-        "type": "module",
-        "reason": "With Dicer 1.4 or later, the necromancer and her thralls get their own dice themes."
       }
     ],
     "conflicts": [
