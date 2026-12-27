@@ -179,7 +179,7 @@ async function handle(q,user){
   if(offers.length){
    const names=offers.map(o=>escapeHtml(o.name)).join(", ");
    const summary='<div class="nova-escape-summary"><b>Astral Chains · Escape DC '+escapeDC+
-    '</b><p>Immobilized · '+names+'.</p>Escape costs 1 action. Roll Athletics, Acrobatics or an unarmed check. Select the bound token and use <code>/nova-escape</code>.</div>';
+    '</b><p>Restrained · '+names+'.</p>Escape costs 1 action. Roll Athletics, Acrobatics or an unarmed check. Select the bound token and use <code>/nova-escape</code>.</div>';
    await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:d.actor,token:d}),
     content:summary+(lines.length?"<p>"+lines.join("<br>")+"</p>":""),
     flags:{[ID]:{novaEscapeOffers:{scene:d.parent.id,offers}}}});

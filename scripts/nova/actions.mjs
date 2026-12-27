@@ -3,7 +3,7 @@ import {chain as boundBy,bonds} from "./escape.mjs";
 import {escapeDC} from "./chain-check.mjs";
 export {bonds};
 const ID="elouise-toolbox";
-// A condition belongs to a particular summoned token. Other immobilizations
+// A condition belongs to a particular summoned token. Other restraints
 // (including a second Nova's) must survive a selective release.
 export function ownBonds(nova,t){
  if(!nova?.uuid||!t?.actor||t.parent!==nova.parent)return [];
@@ -55,14 +55,16 @@ async function check(actor,stat,dc){
  return {total,degree:roll.degreeOfSuccess??Math.max(0,Math.min(3,raw+(die===20?1:die===1?-1:0)))};
 }
 const grade=["critical failure","failure","success","critical success"];
-async function immobilize(nova,t){
+async function restrain(nova,t){
  const combat=game.combat,turn=combat?.started&&combat.combatants.find(c=>c.tokenId===t.id&&(c.sceneId??c.scene?.id??combat.scene?.id)===t.parent.id);
  const data={source:nova.uuid,cast:foundry.utils.randomID(),attempt:null,combat:turn?combat.id:null,combatant:turn?turn.id:null,round:turn?combat.round+(combat.turns.indexOf(turn)<=combat.turn?1:0):0,until:game.time.worldTime+6};
  const existing=bonds(t.actor).find(i=>boundBy(i).source===nova.uuid);
- if(existing){await existing.setFlag(ID,"novaChain",data);return;}
- const base=game.pf2e.ConditionManager.getCondition("immobilized").toObject();
+ if(existing?.slug==="restrained"){await existing.setFlag(ID,"novaChain",data);return;}
+ const base=game.pf2e.ConditionManager.getCondition("restrained").toObject();
  delete base._id;base.flags={...base.flags,[ID]:{novaChain:data}};
  await t.actor.createEmbeddedDocuments("Item",[base]);
+ // Chains thrown before 0.4.2 only immobilized. Thrown again, they become the full thing.
+ if(existing)await t.actor.deleteEmbeddedDocuments("Item",[existing.id]);
 }
 export async function rollBeam(){
  const Damage=CONFIG.Dice.rolls.find(r=>r.name==="DamageRoll");
@@ -72,8 +74,8 @@ export async function rollBeam(){
 export async function rollBubbles(){return new Roll(bubbleFormula).evaluate();}
 export async function resolve(nova,t,kind,roll,count=1){
  if(kind==="bind"){
-  await immobilize(nova,t);
-  return "Immobilized by Astral Chains. Escape DC "+escapeDC+".";
+  await restrain(nova,t);
+  return "Restrained by Astral Chains. Escape DC "+escapeDC+".";
  }
  const actor=t.actor,hp=actor.system.attributes.hp;
  if(kind==="heal"){

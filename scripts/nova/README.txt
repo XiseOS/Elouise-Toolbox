@@ -34,7 +34,7 @@ Choose Heal after one click, Heal both after splitting the bubbles, or Double he
 The GM rolls 6d8 + 15 once for the cast. Each bubble restores that amount on arrival. For example, a roll of 38 gives two creatures 38 HP each or one creature 76 HP. Healing never raises a creature above maximum HP. The chat report shows the actual HP restored.
 
 ASTRAL CHAINS  ·  2 actions  ·  60 ft placement, 20 ft radius
-Choose the center of the circle within 60 ft of Nova. Everyone caught is immobilized automatically, including allies and Nova if she overlaps it. There is no initial save. Each binding ends separately at the end of that creature’s next turn. Outside initiative, bonds expire after six seconds of Foundry world time. Dismissing Nova clears her bonds.
+Choose the center of the circle within 60 ft of Nova. Everyone caught is restrained automatically (off-guard, immobilized, and unable to use attack or manipulate actions except to Escape or Force Open), including allies and Nova if she overlaps it. There is no initial save. Each binding ends separately at the end of that creature’s next turn. Outside initiative, bonds expire after six seconds of Foundry world time. Dismissing Nova clears her bonds.
 
 ESCAPE  ·  1 action by the captive  ·  Attack  ·  DC 36
 When a cast catches creatures, the GM sees a Roll Escape button for each one in the Astral Chains chat message. Use it on the captive’s turn. The control lists Athletics, Acrobatics and any available unarmed attack bonus. It starts with the highest prepared bonus and shows the d20 result needed. For example, Athletics +24 needs a 12 or higher before situational adjustments. Select a different check if desired.
