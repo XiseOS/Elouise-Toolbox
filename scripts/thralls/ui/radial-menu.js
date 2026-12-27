@@ -1,9 +1,10 @@
 // Elouise's command wheel on the map. The player of the pinned character (ui/wheel-pin.js) presses the
-// wheel key (Shift+R unless rebound) and her flower opens around her token, selected or not; with one of
-// her thralls selected or under the pointer, it opens around that thrall instead. Six petals each, and
-// the heart of the flower opens the Command Hub window. Every feature of the hub has a place here.
+// wheel key (Shift+R unless rebound) and her ring opens around her token, selected or not; with one of
+// her thralls selected or under the pointer, it opens around that thrall instead. Tapped, the wheel stays;
+// held, letting the key go takes what is lit. The token in the middle opens the Command Hub window. Every
+// feature of the hub has a place here; what is only switched (Focus, damage, attack penalty) sits under the ring.
 //
-// Nothing here decides rules. The petals are built from the deck's own context (_prepareContext) and
+// Nothing here decides rules. The knots are built from the deck's own context (_prepareContext) and
 // every one runs the deck's code: thrall actions through ThrallCommandDeck#_runAction, her summons,
 // abilities and zones through the spell modules' own bindings (bindHeaderSpellButtons), the rest through
 // the deck's methods (clickFocus, openTool, dismissThrall, selectThrall, releaseAllThralls,
@@ -79,28 +80,65 @@ function openDeck(necroId) {
     new ThrallCommandDeck(necroId).render(true);
 }
 
-// ---- What the petals hold ------------------------------------------------------
+// ---- What the ring holds --------------------------------------------------------
 
-/** The multiple attack penalty, as the deck's beads. */
-function mapChoices(ctx, deck) {
-    return ctx.mapOptions.map(m => ({
-        id: `map${m.value}`, label: `Attack penalty ${m.label}`, text: m.label, group: "map", kind: "choice", pressed: m.pressed,
-        tip: m.value === 0 ? "first attack this turn" : m.value === -5 ? "second attack" : "third attack or later",
-        run: () => {
-            deck.currentMap = m.value;
-            deck._queueRender(0);
-        }
-    }));
+const MAP_TIPS = { 0: "first attack this turn", [-5]: "second attack", [-10]: "third attack or later" };
+
+/** The multiple attack penalty, as the deck's beads: a switch under the wheel. after() says what else now reads differently. */
+function mapControl(ctx, deck, after) {
+    return {
+        id: "map", label: "MAP",
+        options: ctx.mapOptions.map(m => ({
+            id: String(m.value), text: m.label, label: `Attack penalty ${m.label}`, tip: MAP_TIPS[m.value], pressed: m.pressed,
+            run: () => {
+                deck.currentMap = m.value;
+                deck._queueRender(0);
+                return after?.();
+            }
+        }))
+    };
+}
+
+/** What a thrall's knot says about where it stands: a thread runs to it, and from her own token it hangs in its direction. */
+function onTheMap(tokenId, from = null) {
+    const token = canvas.tokens?.get(tokenId);
+    if (!token) return {};
+    const place = { target: () => { const now = canvas.tokens?.get(tokenId); return now ? screenPlace(now) : null; } };
+    if (from) {
+        const dx = token.center.x - from.center.x, dy = token.center.y - from.center.y;
+        place.bearing = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+    }
+    return place;
 }
 
 function thrallItems(ctx, t, deck, necro) {
     const tokenId = t.id;
     const run = (e, btn) => ThrallCommandDeck.prototype._runAction.call(deck, e, tokenId, btn);
     const action = (key, label, emblem, extra = {}) => ({ id: key, label, emblem, data: { actionKey: key }, run, ...extra });
-    const dmgName = (key) => t.dmgOptions.find(d => d.key === key)?.name ?? key;
-    const chosen = t.dmgOptions.find(d => d.pressed)?.key ?? "bludgeoning";
-    const map = ctx.mapOptions.find(m => m.pressed);
-    const attackTip = `${ctx.thrallDamage} ${dmgName(chosen).split(" ")[0].toLowerCase()}${map?.value ? ` · attack ${map.label}` : ""}`;
+    // What a Strike does now, from the choices under the wheel.
+    let chosen = t.dmgOptions.find(d => d.pressed)?.key ?? "bludgeoning";
+    let penalty = ctx.mapOptions.find(m => m.pressed);
+    const chargeKey = t.isConglomerate ? "conglomerate-charge" : "charge";
+    const attackTip = () => {
+        const name = t.dmgOptions.find(d => d.key === chosen)?.name ?? chosen;
+        return `${ctx.thrallDamage} ${name.split(" ")[0].toLowerCase()}${penalty?.value ? ` · attack ${penalty.label}` : ""}`;
+    };
+    const chargeTip = () => `Stride, then Strike · ${attackTip()}`;
+    const attacks = () => ({ items: { strike: { tip: attackTip() }, ...(t.isTendril ? {} : { [chargeKey]: { tip: chargeTip() } }) } });
+    const controls = [
+        {
+            id: "damage", label: "Damage",
+            options: t.dmgOptions.map(d => ({
+                id: d.key, text: d.label, label: d.name.split(" (")[0], tip: d.name.includes("(") ? d.name.slice(d.name.indexOf("(") + 1, -1) : "", color: d.color, pressed: d.pressed,
+                run: () => {
+                    deck.spiritStates[tokenId] = chosen = d.key;
+                    deck._queueRender(0);
+                    return attacks();
+                }
+            }))
+        },
+        mapControl(ctx, deck, () => { penalty = ctx.mapOptions.find(m => m.value === deck.currentMap); return attacks(); })
+    ];
 
     // The deck's spell list comes in groups ("Recent", "Grave spells", "Sacrifice").
     let group = null;
@@ -124,26 +162,12 @@ function thrallItems(ctx, t, deck, necro) {
     const lately = (groups["Recent"] ?? []).filter(s => !sacrifice.some(x => x.data.actionKey === s.key));
     const grave = [...lately, ...(groups["Grave spells"] ?? []).filter(s => !lately.some(r => r.key === s.key))].map(s => seed(s, "lav"));
 
-    return [
-        action("strike", "Strike", "strike", { tip: attackTip }),
+    const herToken = necro.getActiveTokens().find(k => k.document?.parent?.isView) ?? null;
+    const items = [
+        action("strike", "Strike", "strike", { tip: attackTip() }),
         t.isTendril
             ? { id: "charge", label: "Charge", emblem: "charge", disabled: true, why: "Stationary: a tendril can't Charge" }
-            : action(t.isConglomerate ? "conglomerate-charge" : "charge", "Charge", "charge", { tip: `Stride, then Strike · ${attackTip}` }),
-        {
-            id: "attack", label: "Damage & MAP", emblem: "attack", tip: `${dmgName(chosen)} · attack ${map?.label ?? "0"}`,
-            describe: (c) => c.group === "map" ? `Multiple attack penalty: ${c.text}` : `Damage: ${c.label}`,
-            children: [
-                ...t.dmgOptions.map(d => ({
-                    id: `dmg-${d.key}`, label: d.name.split(" (")[0], tip: d.name.includes("(") ? d.name.slice(d.name.indexOf("(") + 1, -1) : "damage type",
-                    text: d.label, color: d.color, group: "damage", kind: "choice", pressed: d.pressed,
-                    run: () => {
-                        deck.spiritStates[tokenId] = d.key;
-                        deck._queueRender(0);
-                    }
-                })),
-                ...mapChoices(ctx, deck)
-            ]
-        },
+            : action(chargeKey, "Charge", "charge", { tip: chargeTip() }),
         grave.length
             ? { id: "grave", label: "Grave spells", emblem: "grave", tone: "lav", tip: `${grave.length} known · Focus ${ctx.currentFP}/${ctx.maxFocus}`, children: grave }
             : { id: "grave", label: "Grave spells", emblem: "grave", tone: "lav", disabled: true, why: "No grave spells known" },
@@ -153,22 +177,23 @@ function thrallItems(ctx, t, deck, necro) {
         {
             id: "thrall", label: "This thrall", emblem: "thrall", tip: "view, centre, dismiss",
             children: [
+                { id: "centre", label: "Select & centre", emblem: "centre", tip: "select it and pan the view to it", run: (e) => deck.selectThrall(tokenId, { add: e.shiftKey }) },
                 t.hasFullBody
                     ? { id: "view", label: "View full art", emblem: "view", run: () => showFullBody(canvas.tokens?.get(tokenId)?.document) }
                     : { id: "view", label: "View full art", emblem: "view", disabled: true, why: "This thrall has no full-body art" },
-                { id: "centre", label: "Select & centre", emblem: "centre", tip: "select it and pan the view to it", run: (e) => deck.selectThrall(tokenId, { add: e.shiftKey }) },
-                { id: "hers", label: `${ctx.actorName}'s wheel`, emblem: "focus", tip: "back to her", run: () => setTimeout(() => openWheelFor(necro, null), 0) },
                 { id: "dismiss", label: "Dismiss", emblem: "dismiss", tone: "rose", kind: "hold", group: "end", tip: `release ${t.name}`, run: () => deck.dismissThrall(tokenId) }
             ]
-        }
+        },
+        { id: "hers", label: ctx.actorName, emblem: "focus", tip: "her own wheel", ...(herToken ? onTheMap(herToken.id) : {}), run: () => setTimeout(() => openWheelFor(necro, null), 0) }
     ];
+    return { items, controls };
 }
 
-function necroItems(ctx, deck, necro) {
+function necroItems(ctx, deck, necro, token) {
     // These carry the deck's own button classes; bindHeaderSpellButtons gives them the deck's handlers.
     const tile = (cls, label, emblem, extra = {}) => ({ id: cls + (extra.data?.count ?? ""), label, emblem, cls, ...extra });
+    const raiseOne = tile("spawn-btn", "Raise one", "raise-one", { data: { count: 1 }, tip: `${ctx.raiseOne} · Alt+click: choose who` });
     const raise = [
-        tile("spawn-btn", "Raise one", "raise-one", { data: { count: 1 }, tip: `${ctx.raiseOne} · Alt+click: choose who` }),
         tile("spawn-btn", "Raise two", "raise-two", { data: { count: 2 }, tip: `${ctx.raiseTwo} · Alt+click: choose who` }),
         ctx.hasConglomerateOfLimbs && tile("conjure-conglom-btn", "Conglomerate of Limbs", "conglomerate"),
         // While the Graveyard walks, the deck turns this button into "dismiss it": that one is on the field.
@@ -188,13 +213,14 @@ function necroItems(ctx, deck, necro) {
         // Spirit Walk is hers, not a spell's: it switches here, and the wheel stays open.
         ...(a.cls === "spirit-walk-btn" ? { kind: "toggle", pressed: !!a.active, run: async () => {
             const on = (await toggleSpiritWalk(necro)) ?? isSpiritWalking(necro);
-            return { seeds: { [a.cls]: { pressed: on, tip: on ? "active: choose it again to end it" : "pass through walls like a spirit" } } };
+            return { items: { [a.cls]: { pressed: on, tip: on ? "active: choose it again to end it" : "pass through walls like a spirit" } } };
         } } : {})
     }));
 
     const thralls = ctx.activeThralls.map(t => ({
         id: `thrall-${t.id}`, label: t.name, img: t.img,
-        tip: [t.hpMax ? `${t.hp}/${t.hpMax} HP` : "", t.hasMasterDist ? `${t.distToMaster} ft away` : "", "open its wheel"].filter(Boolean).join(" · "),
+        tip: [t.hpMax ? `${t.hp}/${t.hpMax} HP` : "", t.hasMasterDist ? `${t.distToMaster} ft away` : "", "its wheel"].filter(Boolean).join(" · "),
+        ...onTheMap(t.id, token),
         run: (e) => {
             const token = deck.selectThrall(t.id, { add: e.shiftKey });
             if (token) setTimeout(() => openWheelFor(necro, token), 0);
@@ -225,17 +251,11 @@ function necroItems(ctx, deck, necro) {
     ].filter(Boolean);
 
     // Focus flowers, as on the deck: choose one to spend down to it, or the last open one to close it.
-    const focusState = () => {
-        const value = game.actors.get(ctx.necroId)?.system?.resources?.focus?.value || 0;
-        const seeds = {};
-        for (let i = 1; i <= ctx.maxFocus; i++) seeds[`focus${i}`] = { pressed: i <= value, tip: i <= value ? "Spend a Focus Point" : "Restore a Focus Point" };
-        return { seeds, pips: { value, max: ctx.maxFocus } };
-    };
-    const focus = ctx.focusPips.map(p => ({
-        id: `focus${p.index}`, label: `Focus Point ${p.index}`, emblem: "focus", group: "focus", kind: "toggle", pressed: p.filled,
-        tip: p.filled ? "Spend a Focus Point" : "Restore a Focus Point",
-        run: async () => { await deck.clickFocus(p.index); return focusState(); }
-    }));
+    const pips = () => ({ value: game.actors.get(ctx.necroId)?.system?.resources?.focus?.value || 0, max: ctx.maxFocus });
+    const controls = [
+        ctx.maxFocus && { id: "focus", label: "Focus", pips: pips(), run: async (i) => { await deck.clickFocus(i); return { controls: { focus: { pips: pips() } } }; } },
+        mapControl(ctx, deck)
+    ].filter(Boolean);
 
     const spiritTip = (on) => on ? "on: mist drifts round her" : "off";
     const spiritOn = isSpiritActor(necro);
@@ -243,7 +263,7 @@ function necroItems(ctx, deck, necro) {
         id: "spirit", label: "Spirit form", emblem: "spirit", tone: "lav", kind: "toggle", pressed: spiritOn, tip: spiritTip(spiritOn),
         run: async () => {
             const on = (await toggleSpiritForm(necro)) ?? isSpiritActor(necro);
-            return { seeds: { spirit: { pressed: on, tip: spiritTip(on) } } };
+            return { items: { spirit: { pressed: on, tip: spiritTip(on) } } };
         }
     };
     const mistTip = (mist) => mist === "pearl" ? "almost white; press for lilac" : "lilac; press for almost white";
@@ -251,7 +271,7 @@ function necroItems(ctx, deck, necro) {
         id: "mist", label: "Mist colour", emblem: "spirit", kind: "toggle", tip: mistTip(mistOf(necro)),
         run: async () => {
             const now = (await switchMist(necro)) ?? mistOf(necro);
-            return { seeds: { mist: { tip: mistTip(now) } } };
+            return { items: { mist: { tip: mistTip(now) } } };
         }
     };
     const fadeTip = () => { const f = fadeOf(necro); return f.auto ? `on: ${f.now}% now; more as she is hurt` : `off: set to ${f.now}%`; };
@@ -259,24 +279,24 @@ function necroItems(ctx, deck, necro) {
         id: "fade", label: "Fade with HP", emblem: "spirit", tone: "lav", kind: "toggle", pressed: fadeOf(necro).auto, tip: fadeTip(),
         run: async () => {
             await setFade({ auto: !fadeOf(necro).auto }, necro);
-            return { seeds: { fade: { pressed: fadeOf(necro).auto, tip: fadeTip() } } };
+            return { items: { fade: { pressed: fadeOf(necro).auto, tip: fadeTip() } } };
         }
     };
     const tool = (which, label, emblem) => ({ id: which, label, emblem, run: () => deck.openTool(which) });
-    return [
-        { id: "raise", label: "Raise", emblem: "raise", tip: `${raise.length} ways to call the dead`, children: raise },
+    const items = [
+        raiseOne,
+        { id: "raise", label: "Raise more", emblem: "raise", tip: `${raise.length} more ways to call the dead`, children: raise },
         abilities.length
             ? { id: "abilities", label: "Abilities", emblem: "abilities", tone: "lav", tip: abilities.filter(a => a.pressed).map(a => `${a.label} active`).join(" · ") || `${abilities.length} known`, children: abilities }
             : { id: "abilities", label: "Abilities", emblem: "abilities", tone: "lav", disabled: true, why: "No abilities known yet" },
         thralls.length
-            ? { id: "thralls", label: "Her thralls", emblem: "thralls", tip: `${thralls.length} on the scene: choose one for its wheel`, children: thralls }
+            ? { id: "thralls", label: "Her thralls", emblem: "thralls", count: thralls.length, tip: "choose one for its wheel", children: thralls }
             : { id: "thralls", label: "Her thralls", emblem: "thralls", disabled: true, why: "No one answers her strings yet" },
         { id: "field", label: "On the field", emblem: "field", tone: "rose", tip: ctx.hasField ? "zones, and releasing everything" : "nothing lingers · release all, clear all", children: field },
-        { id: "focus", label: "Focus & MAP", emblem: "focus", tip: `${ctx.maxFocus ? `Focus ${ctx.currentFP}/${ctx.maxFocus} · ` : ""}attack ${ctx.mapOptions.find(m => m.pressed)?.label ?? "0"}`,
-          describe: (c) => `Multiple attack penalty: ${c.text}`, children: [...focus, ...mapChoices(ctx, deck)] },
         { id: "tools", label: "Settings", emblem: "atelier", tip: "spirit form and its mist, settings, portfolio, default look",
           children: [spirit, mist, fade, tool("spirit", "Spirit look and sounds", "spirit"), tool("settings", "Necromancer settings", "settings"), tool("portfolio", "Thrall portfolio", "portfolio"), tool("look", "Default thrall look", "look")] }
     ];
+    return { items, controls };
 }
 
 // ---- Open, follow, close ------------------------------------------------------
@@ -333,20 +353,19 @@ export function closeRadialMenu() {
  * Open the wheel for a necromancer: around one of her thralls if `thrallToken` is given and is hers,
  * else around her own token on this scene (or mid-screen if she has none here).
  */
-async function openWheelFor(necro, thrallToken, { focus = true } = {}) {
+async function openWheelFor(necro, thrallToken, { focus = true, held = null } = {}) {
     if (opening || !necro || !canvas.ready) return;
     opening = true;
     try {
-        await closeRadialMenu();
         const deck = deckFor(necro.id);
         const ctx = await ThrallCommandDeck.prototype._prepareContext.call(deck, {});
         ctx.necroId = necro.id;
 
         const t = thrallToken ? ctx.activeThralls.find(a => a.id === thrallToken.id) : null;
         const token = t ? thrallToken : (necro.getActiveTokens().find(k => k.document?.parent?.isView) ?? null);
-        let items, title, subtitle, subject, pips = null;
+        let shown, title, subtitle, subject;
         if (t) {
-            items = thrallItems(ctx, t, deck, necro);
+            shown = thrallItems(ctx, t, deck, necro);
             title = t.name;
             subject = { img: t.img, hp: t.hp, hpMax: t.hpMax };
             subtitle = [
@@ -357,18 +376,18 @@ async function openWheelFor(necro, thrallToken, { focus = true } = {}) {
                 t.nearbyFriendlies ? `${t.nearbyFriendlies} ${t.nearbyFriendlies === 1 ? "ally" : "allies"} within 10 ft` : ""
             ].filter(Boolean).join(" · ");
         } else {
-            items = necroItems(ctx, deck, necro);
+            shown = necroItems(ctx, deck, necro, token);
             title = ctx.actorName;
             const hp = necro.system?.attributes?.hp;
             subject = { img: token?.document?.texture?.src || necro.img, hp: hp?.value, hpMax: hp?.max };
             subtitle = [`Level ${ctx.actorLevel}`, ctx.fatalMethod, `thralls ${ctx.thrallDamage}`, token ? "" : "not on this scene"].filter(Boolean).join(" · ");
-            if (ctx.maxFocus) pips = { value: ctx.currentFP, max: ctx.maxFocus };
         }
         if (!canvas.ready) return;
 
+        closeRadialMenu();       // from one wheel to another: the old one folds while the new one opens
         wheelTokenId = token?.id ?? null;
         const mine = wheel = new RadialWheel({
-            title, subtitle, subject, pips, items, quiet: quiet(),
+            title, subtitle, subject, ...shown, held: held && game.keyboard.downKeys.has(held.codes[0]) ? held : null, quiet: quiet(),
             hub: { label: "Command Hub", tip: "open the full window", run: () => openDeck(necro.id) },
             // Her summons, abilities and zones keep the deck's own handlers.
             onLevelRender: (levelEl) => { if (!t) bindHeaderSpellButtons(deck, levelEl); },
@@ -393,10 +412,11 @@ async function openWheelFor(necro, thrallToken, { focus = true } = {}) {
 
 /**
  * The wheel key. Only the pinned character's player gets a wheel; for other players the key does nothing,
- * quietly, and a GM is told who holds it. Pressed again, it closes the wheel. Returns whether the key
- * press was used.
+ * quietly, and a GM is told who holds it. Pressed again, it closes the wheel, or moves it to another of her
+ * tokens under the pointer. `context` is Foundry's key event: while that key stays down, letting it go takes
+ * what is lit. Returns whether the key press was used.
  */
-export function toggleRadialMenu() {
+export function toggleRadialMenu(context = null) {
     const necro = pinnedActor();
     if (!necro || !isPinnedPlayer(game.user, necro)) {
         if (game.user.isGM) notifyForce("warn", `The command wheel isn't yours to open. Pinned now: ${describePin()}`);
@@ -406,12 +426,13 @@ export function toggleRadialMenu() {
         notifyForce("warn", "The command wheel needs an open scene.");
         return false;
     }
-    if (wheel) { closeRadialMenu(); return true; }
     // One of her thralls under the pointer or selected: its wheel. Otherwise the key always means hers.
     const hers = (tok) => tok?.document?.getFlag(MODULE_ID, "masterId") === necro.id;
-    const hovered = canvas.tokens?.hover;
-    const thrall = hers(hovered) ? hovered : (canvas.tokens?.controlled ?? []).find(hers) ?? null;
-    openWheelFor(necro, thrall);
+    const hovered = canvas.tokens?.hover ?? null, herself = hovered?.actor?.id === necro.id;
+    if (wheel && (!(hers(hovered) || herself) || hovered.id === wheelTokenId)) { closeRadialMenu(); return true; }
+    const thrall = hers(hovered) ? hovered : herself ? null : (canvas.tokens?.controlled ?? []).find(hers) ?? null;
+    const held = context?.key ? { codes: [context.key], at: lastPointer, plain: !context.hasModifier } : null;
+    openWheelFor(necro, thrall, { held });
     return true;
 }
 
@@ -420,9 +441,9 @@ export function registerRadialMenu() {
     registerWheelPin();
     game.keybindings.register(MODULE_ID, "toggleRadialMenu", {
         name: "Command wheel",
-        hint: "Opens or closes the command wheel around the pinned character's token (or around one of her thralls, if it is selected or under the pointer). Only the pinned character's player can use it (the GM, while no player has the character); the GM pins the character in the module settings. (Plain R is Foundry's ruler.)",
+        hint: "Opens or closes the command wheel around the pinned character's token (or around one of her thralls, if it is selected or under the pointer). Hold it, move the pointer toward a knot and let go to take that knot at once. Only the pinned character's player can use it (the GM, while no player has the character); the GM pins the character in the module settings. (Plain R is Foundry's ruler.)",
         editable: [{ key: "KeyR", modifiers: ["Shift"] }],
-        onDown: () => toggleRadialMenu(),
+        onDown: (context) => toggleRadialMenu(context),
         restricted: false,
         precedence: CONST.KEYBINDING_PRECEDENCE.NORMAL
     });

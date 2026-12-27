@@ -1,81 +1,94 @@
-// Elouise's command wheel: the Braid (design/wheel-v3e.html, approved Dec 2026). Two strands, Vitality gold and
-// Void violet, braid round the token; where they cross hang her actions, each a knot on one of her strings, so
-// each is one flick in its direction: the pointer anywhere in that direction, even past the ring, picks it.
-// Under the token her inscription says whose wheel it is (name, HP); pointed at, the token itself is the hub
-// and opens the Command Hub window. A knot that holds a group lets a finer braid of seeds out on a second
-// ring, centred on it. Right-click or Escape backs out a step. This file is the wheel's behaviour, buttons and
-// layout and knows nothing about Foundry, so design/radial-menu.html can show it with pretend actions;
-// radial-braid.js paints it on one canvas; radial-menu.js builds the items from the Command Deck and keeps
-// the wheel on the token.
+// Elouise's command wheel: the Braid. Two strands, Vitality gold and Void violet, braid round the token; where they
+// cross hang her actions, each a knot on one of her strings, its name written level beside it.
 //
-// The buttons are invisible hit targets over the painting (keys, focus, screen readers and the deck's own
-// click handlers all use them); what has the focus is what is lit. "Quiet" (and the system's reduce-motion)
-// turns every motion off: the wheel is simply there.
+// How she moves through it (Dec 2026, "one ring"):
+//   * One flick picks: the pointer anywhere in a knot's direction, or on its name, lights it; a click takes it.
+//   * A group does not open a second ring. The same ring re-braids into the group's knots, in the same place and size,
+//     and the group's first one hangs where the pointer already is (so clicking twice in one spot takes it).
+//   * Back is the token itself, a right-click anywhere, Escape, Backspace or the mouse's back button.
+//   * The mouse wheel walks round the ring. Digits pick, letters find (in a long group).
+//   * Held: keep the wheel's key down, nudge the pointer from wherever it is, let go: that knot is taken. A pause on
+//     a group opens it, so one hold can reach anything.
+//   * What is only switched (Focus, damage type, attack penalty) is a row of small buttons under the wheel ("controls").
 //
-// An item: { id, label, emblem?, icon?, text?, img?, color?, tip?, tone?: "gold"|"lav"|"rose", cls?, data?,
-//            cost?, dim?, disabled?, why?, pressed?, group?, recent?,
-//            kind?: "action"|"group"|"choice"|"toggle"|"hold", children?, run?(event, button), describe?(choice) }
+// This file is the wheel's behaviour, buttons and layout and knows nothing about Foundry, so design/radial-menu.html
+// can show it with pretend actions; radial-braid.js paints the ring on one canvas; radial-menu.js builds the items from
+// the Command Deck and keeps the wheel on the token. Every knot is a real button (its name is its face), for keys,
+// focus, screen readers and the deck's own click handlers; the pointer is read by direction and handed to them.
+// "Quiet" (and the system's reduce-motion) turns every motion off: the wheel is simply there.
+//
+// An item: { id, label, emblem?, text?, img?, color?, tip?, tone?: "gold"|"lav"|"rose", cls?, data?, dim?, disabled?,
+//            why?, pressed?, group?, recent?, count?, bearing?, target?,
+//            kind?: "action"|"group"|"choice"|"toggle"|"hold", children?, run?(event, button) }
 //   emblem  name of a painted emblem in assets/ui/radial/ (em-<name>.webp), drawn in light
-//   why     the reason a disabled or dimmed item can't be used now (shown under its name)
-//   group   seeds of one fan with the same group sit together; choices are exclusive within their group
-//   choice  picks one of its group and folds the fan; toggle runs and stays (run may return
-//           { seeds: { id: { pressed, tip } }, pips } to refresh the fan); hold must be held to confirm
+//   why     the reason a disabled or dimmed item can't be used now (shown with its name)
+//   group   knots of one ring with the same group sit together, a gap between groups
+//   count   a number written after the name
+//   bearing where the thing is from her token (degrees clockwise from up): the knots then hang in those directions
+//   target  () => { x, y, r } on screen: while the knot is lit a thread runs to it
+//   toggle  runs and stays; choice too, exclusive within its group; hold must be held to confirm.
+//           run may return { items: { id: { pressed, tip, count } }, controls: { id: {...} } } to refresh what is shown.
+// A control: { id, label, pips: { value, max }, run(i) } (Focus flowers) or { id, label, options: [{ id, text, label, tip?, color?, pressed, run }] }
 
 import { holdToConfirm } from "./deck-motion.js";
-import { Braid, TOK, RING, FAN_GAP, CLOSE_MS, F_TIP, mainFont, seedFont, fanStep, textW, wrap } from "./radial-braid.js";
+import { Braid, TOK, RING, SERIF, textW } from "./radial-braid.js";
 
 const DECK_ART = new URL("../../../assets/deck/", import.meta.url).href;
 
-const CHOSEN_MS = 220;               // how long a chosen knot or seed shows it was chosen before the wheel folds
-const FAN_CLOSE_MS = 320;
-const REACH = 110;                   // past the names, a flick still picks the knot in its direction this far out
-const SEED = 40;                     // a seed's hit size
-const PAGE = 9;                      // a fan longer than PAGE + 2 turns its seeds a page at a time
+const CHOSEN_MS = 150;               // how long a chosen knot shows it was chosen before the wheel folds
+const LEAVE_MS = 150;                // names of the ring she left fade this long
+const LOCK_MS = 170;                 // a bounced click must not also take something on the ring that just came
+const REACH = 60;                    // past the names, the pointer still picks the knot in its direction this far out
+const MOST = 16;                     // knots on one ring; a longer group turns pages
+const SLOTS = 6;                     // a short group keeps this spacing instead of spreading round the ring
 const MARGIN = 10;                   // kept clear at the screen's edges
-const LABEL = 46;                    // from a knot out to its name
+const HELD_MS = 340;                 // the key held at least this long: letting go takes what is lit
+const FLICK = 30;                    // how far a held flick must go to mean a direction
+const DWELL_MS = 330;                // held, a pause on a group opens it
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rad = (deg) => deg * Math.PI / 180;
+const mod = (a, m) => ((a % m) + m) % m;
 const el = (tag, cls, attrs = {}) => Object.assign(document.createElement(tag), cls ? { className: cls } : {}, attrs);
 const kindOf = (item) => item.kind ?? (item.children ? "group" : "action");
-const polar = (r, a) => [Math.sin(rad(a)) * r, -Math.cos(rad(a)) * r];
-/** An annular wedge from angle a0 to a1 (degrees, clockwise from up), between radii r0 and r1, offset by (ox, oy). */
-function wedge(r0, r1, a0, a1, ox = 0, oy = 0) {
-    const f = (v) => v.toFixed(2);
-    const [x0, y0] = polar(r1, a0), [x1, y1] = polar(r1, a1), [x2, y2] = polar(r0, a1), [x3, y3] = polar(r0, a0);
-    const big = a1 - a0 > 180 ? 1 : 0;
-    return `M${f(x0 + ox)} ${f(y0 + oy)}A${r1} ${r1} 0 ${big} 1 ${f(x1 + ox)} ${f(y1 + oy)}L${f(x2 + ox)} ${f(y2 + oy)}A${r0} ${r0} 0 ${big} 0 ${f(x3 + ox)} ${f(y3 + oy)}Z`;
-}
+const isOff = (btn) => btn.getAttribute("aria-disabled") === "true";
 /** The smallest turn from a to b, in degrees (-180..180). */
 const turn = (a, b) => ((b - a) % 360 + 540) % 360 - 180;
+const angleOf = (dx, dy) => mod(Math.atan2(dx, -dy) * 180 / Math.PI, 360);
+const nameFont = (dense) => `600 ${dense ? 12.5 : 14}px ${SERIF}`;
+const TRACK = { false: 1.5, true: 1 };
 
 export class RadialWheel {
     /**
      * @param {object} o
      * @param {string} o.title        whose wheel it is (under the token)
-     * @param {string} [o.subtitle]
-     * @param {{value: number, max: number}} [o.pips]  Focus flowers shown in the caption
-     * @param {object[]} o.items      the knots (six reads best)
-     * @param {{label: string, tip?: string, run: Function}} [o.hub]  what clicking the token does
+     * @param {string} [o.subtitle]   a line under the wheel
+     * @param {object[]} o.items      the first ring's knots
+     * @param {object[]} [o.controls] switches under the wheel (see above)
+     * @param {{label: string, tip?: string, run: Function}} [o.hub]  what clicking the token does on the first ring
      * @param {{img?: string, hp?: number, hpMax?: number}} [o.subject]  HP round the token; img when the wheel has slid off it
+     * @param {{codes: string[], at?: {x: number, y: number}, plain?: boolean}} [o.held]  the key still held down since it opened the wheel; plain: bound without a modifier
      * @param {boolean} [o.quiet]     no motion at all
-     * @param {(levelEl: HTMLElement) => void} [o.onLevelRender]  called with the knots' element, and with each fan's
+     * @param {(levelEl: HTMLElement) => void} [o.onLevelRender]  called with each ring's element as it is made
      * @param {() => void} [o.onClose]  called once the wheel has gone
      */
-    constructor({ title = "", subtitle = "", pips = null, items = [], hub = null, subject = null, quiet = false, onLevelRender = null, onClose = null } = {}) {
+    constructor({ title = "", subtitle = "", items = [], controls = [], hub = null, subject = null, held = null, quiet = false, onLevelRender = null, onClose = null } = {}) {
         // Quiet, or the system asking for less motion: everything is simply there, and nothing waits on an animation.
         quiet = quiet || !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-        Object.assign(this, { title, subtitle, pips, items, hub, subject, quiet, onLevelRender, onClose });
+        Object.assign(this, { title, subtitle, items, controls: controls.filter(Boolean), hub, subject, quiet, onLevelRender, onClose });
         this.root = null;
-        this.petals = [];        // the knots' buttons
-        this.fan = null;         // the open fan, if any
+        this.level = null;       // the ring that is showing: { title, all, items, buttons, el, base, parent, lay, dir, ... }
+        this.lit = null;         // the lit button: a knot's, or the hub's
         this.closing = null;     // promise while folding away
         this.target = { x: 0, y: 0, tr: 40, detached: false };
+        this.held = held ? { codes: held.codes, at: held.at ?? null, t0: performance.now(), inside: false, flicked: false } : null;
+        this._pointer = held?.at ?? null;
+        this._own = held?.plain ? held.codes : [];   // that key closes the wheel, so it is not a letter to find by
         this._listeners = [];
         this._timers = new Set();
         this._prevFocus = null;
         this._find = "";
-        this._idle = true;       // nothing is lit until she moves or presses a key (the first knot only holds the focus)
+        this._lock = 0;
     }
 
     get isOpen() { return !!this.root && !this.closing; }
@@ -91,62 +104,33 @@ export class RadialWheel {
         root.append(shift);
 
         this.tether = el("div", "rw-tether");
-        shift.append(this.tether);
+        this.thread = el("div", "rw-thread");
+        this.catcher = el("div", "rw-catch");       // takes the pointer over the ring, so the map under it doesn't
+        this.host = el("div", "rw-levels");
+        shift.append(this.catcher, this.tether, this.thread, this.host);
 
-        const n = this.items.length;
-        this.angles = this.items.map((_, i) => i * 360 / n);
-        this.span = 360 / n;
-        const wheel = this.wheel = el("div", "rw-wheel");
-        wheel.style.setProperty("--n", n);
-        this.items.forEach((item, i) => {
-            const btn = this._buildPetal(item, i);
-            wheel.append(btn);
-            this.petals.push(btn);
-        });
-        shift.append(wheel);
-
-        this.fanHost = el("div", "rw-fans");
-        shift.append(this.fanHost);
-
-        // The hub: the token itself. Clicked, it opens the Command Hub; its words are for screen readers.
-        const hub = this.hubBtn = el(this.hub ? "button" : "div", "rw-hub", this.hub ? { type: "button" } : {});
-        if (this.hub) {
-            hub.setAttribute("aria-label", this.hub.tip ? `${this.hub.label}: ${this.hub.tip}` : this.hub.label);
-            hub.setAttribute("aria-keyshortcuts", "0");
-            hub._rwItem = { id: "hub", kind: "action", ...this.hub };
-        }
+        // The hub: the token itself. On the first ring it opens the Command Hub; in a group it is the way back.
+        const hub = this.hubBtn = el("button", "rw-hub", { type: "button" });
+        hub.setAttribute("aria-keyshortcuts", "0");
         const sub = this.subject ?? {};
-        // Her face shows only when the wheel had to slide off her token.
-        if (sub.img) hub.append(el("img", "rw-hub-face", { src: sub.img, alt: "", draggable: false }));
+        if (sub.img) hub.append(el("img", "rw-hub-face", { src: sub.img, alt: "", draggable: false }));   // seen only when the wheel slid off her token
         const words = this.words = el("span", "rw-words");
         words.setAttribute("aria-live", "polite");
-        words.append(el("span", "rw-cap on"), el("span", "rw-cap"));
         hub.append(words);
         shift.append(hub);
 
-        // Her Focus flowers (and the find line while typing) under the wheel.
-        const cap = this.caption = el("div", "rw-caption");
-        this.subEl = el("div", "rw-sub", { ariaHidden: "true" });
-        this.pipsEl = el("div", "rw-pips", { ariaHidden: "true" });
-        this.hintEl = el("div", "rw-hint", { ariaHidden: "true" });
-        cap.append(this.subEl, this.pipsEl, this.hintEl);
-        shift.append(cap);
-        this._drawPips();
-        this._hint();
-        this._say(this.title, this.subtitle);
-
+        this._buildCaption();
         parent.append(root);
         this.braid = new Braid(this);
+        this._enter({ title: this.title, all: this.items, base: 0, parent: null }, { focus: null });
         this.braid.open();
-        this.onLevelRender?.(wheel);
         this._bindEvents();
 
         this._later(() => {
             void root.offsetWidth;
             root.classList.add("is-open");
-            if (focus) this.petals[0]?.focus({ preventScroll: true });
+            if (focus) this.level.buttons[0]?.focus({ preventScroll: true, focusVisible: false });
         }, this.quiet ? 0 : 2);
-        this._later(() => this.root?.classList.add("is-settled"), this.quiet ? 0 : 760);
         return this;
     }
 
@@ -172,20 +156,6 @@ export class RadialWheel {
         return this.target.detached ? 1 : clamp(this.target.tr / TOK, .75, 1.3);
     }
 
-    _applyGeom() {
-        const g = this._geom();
-        const s = this.root.style;
-        s.setProperty("--hole", `${g.tok.toFixed(1)}px`);
-        s.setProperty("--tip", `${g.tip.toFixed(1)}px`);
-        // Each knot's button is its whole wedge, from the token out past its name.
-        const half = this.span / 2, S = g.tip + 2;
-        this.petals.forEach((btn, i) => {
-            const a = this.angles[i];
-            btn.style.clipPath = `path("${wedge(g.tok + 2, g.tip, a - half, a + half, S, S)}")`;
-        });
-        if (this.fan) this._layoutFan(this.fan);
-    }
-
     /** Fold everything back in, then remove it. Resolves once it's gone. */
     close() {
         if (!this.root) return Promise.resolve();
@@ -194,6 +164,7 @@ export class RadialWheel {
         this._listeners = [];
         for (const t of this._timers) clearTimeout(t);
         this._timers.clear();
+        this.held = null;
 
         const root = this.root;
         if (root.contains(document.activeElement)) {
@@ -201,48 +172,128 @@ export class RadialWheel {
             else document.activeElement.blur?.();
         }
         root.classList.add("is-closing");
-        root.classList.remove("is-open", "is-settled", "has-fan");
-        this.fan?.el.classList.remove("is-open", "is-settled");
+        root.classList.remove("is-open");
         // She reels the knots in; the painting says how long that takes.
         const wait = this.quiet ? 0 : (this.braid?.close() ?? 0) + 20;
         this.closing = new Promise(resolve => setTimeout(() => {
             this.braid?.destroy();
             this.braid = null;
             root.remove();
-            this.root = this.fan = null;
+            this.root = this.level = this.lit = null;
             this.onClose?.();
             resolve();
         }, wait));
         return this.closing;
     }
 
-    /** New words and Focus flowers (after something changed while the wheel is open). */
-    setStatus({ subtitle, pips } = {}) {
+    /** Something changed while the wheel is open: new tips, pressed states and counts by item id, new control values. */
+    refresh({ items, controls, subtitle } = {}) {
+        const walk = (list) => {
+            for (const item of list ?? []) {
+                if (items?.[item.id]) Object.assign(item, items[item.id]);
+                walk(item.children);
+            }
+        };
+        if (items) {
+            walk(this.items);
+            this.level?.buttons.forEach((b, i) => { if (items[this.level.items[i].id]) this._face(b, this.level.items[i]); });
+        }
+        if (controls) for (const c of this.controls) if (controls[c.id]) Object.assign(c, controls[c.id]);
         if (subtitle !== undefined) this.subtitle = subtitle;
-        if (pips !== undefined) { this.pips = pips; }
-        this._drawPips();
-        if (!this._hovering) this._say(this.title, this.subtitle);
+        this._drawControls();
         this.braid?.invalidate();
     }
 
-    // ---- building ------------------------------------------------------------
+    // ---- a ring ----------------------------------------------------------------
 
-    _dress(btn, item) {
+    /** Show this ring in place of the one before. dir: 1 into a group, -1 back out, 0 the same one with other knots. */
+    _enter(level, { dir = 0, focus = "first" } = {}) {
+        const old = this.level;
+        if (old) {
+            const gone = old.el;
+            gone.classList.remove("is-open");
+            gone.inert = true;
+            setTimeout(() => gone.remove(), this.quiet ? 0 : LEAVE_MS);
+        }
+        level.page ??= 0;
+        level.pages = level.all.length > MOST ? Math.ceil(level.all.length / (MOST - 1)) : 1;
+        level.items = level.found ?? this._pageItems(level);
+        level.dir = dir;
+        level.lay = null;
+        this.level = level;
+        this.lit = null;
+        this._lock = performance.now() + (dir ? LOCK_MS : 0);
+        this._dwell(null);
+
+        const box = level.el = el("div", "rw-level", { role: "group" });
+        box.setAttribute("aria-label", level.title);
+        level.buttons = level.items.map((item, i) => this._buildKnot(item, i));
+        box.append(...level.buttons);
+        this.host.append(box);
+        this.root.classList.toggle("in-group", !!level.parent);
+        const back = !!level.parent;
+        this.hubBtn._rwItem = back ? { id: "back", kind: "back", label: "Back", tip: `to ${level.parent.title}` } : { id: "hub", kind: "action", label: this.title, ...this.hub };
+        this.hubBtn.setAttribute("aria-label", back ? `Back to ${level.parent.title}` : [this.hub?.label, this.hub?.tip].filter(Boolean).join(": "));
+        this._applyGeom();
+        this.onLevelRender?.(box);
+        this._chipWords(null);
+        this._say(level.title, back ? "" : this.subtitle);
+        const show = () => { void box.offsetWidth; box.classList.add("is-open"); };
+        if (this.quiet || !old) show(); else this._later(show, 40);
+        this.braid?.invalidate();
+
+        // What is lit now: with the keys, the first (or the group she came back from); else what the pointer is on.
+        if (focus !== null) {
+            const btn = typeof focus === "number" ? level.buttons[focus] : level.buttons[0];
+            if (this._keys) this._light(btn, { shown: true });
+            else {
+                btn?.focus({ preventScroll: true, focusVisible: false });
+                if (this.held && !this.held.inside) this.held.at = this._pointer;   // the next flick starts from here
+                else if (this._pointer) this._light(this._aim(this._pointer.x, this._pointer.y));
+            }
+        }
+    }
+
+    /** The knots of the page a very long group is turned to, with a last knot that turns to the next. */
+    _pageItems(level) {
+        if (level.pages < 2) return level.all;
+        const per = MOST - 1, from = level.page * per, next = (level.page + 1) % level.pages;
+        return [...level.all.slice(from, from + per), {
+            id: "__more", kind: "page", text: "···", label: next ? `${level.all.length - from - per} more` : "First ones",
+            tip: `page ${level.page + 1} of ${level.pages} · or type a name`
+        }];
+    }
+
+    _openGroup(btn) {
+        const item = btn._rwItem, level = this.level, i = level.buttons.indexOf(btn);
+        this._find = "";
+        this._enter({ title: item.label, all: item.children ?? [], base: level.lay.angles[i] ?? 0, parent: level, from: i, item }, { dir: 1 });
+    }
+
+    /** One step back: clear a search, return to the ring before, or close the wheel. */
+    _back() {
+        const level = this.level;
+        if (this._find) { this._find = ""; this._applyFind(); }
+        else if (level?.parent) this._enter({ ...level.parent, found: null }, { dir: -1, focus: level.from ?? 0 });
+        else this.close();
+    }
+
+    _buildKnot(item, i) {
         const kind = kindOf(item);
-        btn.classList.add(`kind-${kind}`, `tone-${item.tone ?? "gold"}`);
+        const btn = el("button", `rw-knot kind-${kind} tone-${item.tone ?? "gold"}`, { type: "button" });
         if (item.cls) btn.classList.add(...item.cls.split(" "));
-        if (item.dim || item.disabled) btn.classList.add("is-dim");
         for (const [k, v] of Object.entries(item.data ?? {})) btn.dataset[k] = v;
-        const note = item.disabled ? (item.why || item.tip) : (item.tip || item.why);
-        btn.setAttribute("aria-label", note ? `${item.label}: ${note}` : item.label);
-        if (item.disabled) btn.setAttribute("aria-disabled", "true");
-        if (item.pressed !== undefined) btn.setAttribute("aria-pressed", String(!!item.pressed));
-        if (kind === "group") { btn.setAttribute("aria-expanded", "false"); btn.setAttribute("aria-haspopup", "true"); }
         btn._rwItem = item;
+        btn.style.setProperty("--i", i);
+        if (i < 10) btn.setAttribute("aria-keyshortcuts", String((i + 1) % 10));   // the tenth answers to 0
+        const name = el("span", "rw-name");
+        if (i < 10) name.append(el("kbd", "rw-num", { textContent: String((i + 1) % 10) }));
+        name.append(el("span", "rw-t", { textContent: item.label }), el("span", "rw-count"), el("span", "rw-on", { textContent: "on" }));
+        if (kind === "group") name.append(el("span", "rw-open", { textContent: "›" }));
+        btn.append(name, el("span", "rw-tip"));
+        if (kind === "group") btn.setAttribute("aria-haspopup", "true");
+        this._face(btn, item);
         if (kind === "hold") {
-            const holding = () => { if (btn.getAttribute("aria-disabled") !== "true") this._say(item.label, "keep holding · let go to cancel", "warn"); };
-            btn.addEventListener("pointerdown", holding);
-            btn.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && !e.repeat) holding(); });
             holdToConfirm(btn, () => {
                 if (!this.isOpen) return;
                 btn._rwHeld = true;
@@ -250,136 +301,181 @@ export class RadialWheel {
                 btn._rwHeld = false;
             });
         }
-    }
-
-    _buildPetal(item, i) {
-        // The button is the whole wedge: a square over the wheel, clipped to its wedge (its box's centre is the wheel's).
-        const btn = el("button", "rw-petal", { type: "button" });
-        this._dress(btn, item);
-        btn.setAttribute("aria-keyshortcuts", String(i + 1));
-        btn.style.setProperty("--i", i);
         return btn;
     }
 
-    _buildSeed(item, i) {
-        const btn = el("button", "rw-seed", { type: "button" });
-        this._dress(btn, item);
-        if (item.recent) btn.classList.add("is-recent");
-        if (i < 10) btn.setAttribute("aria-keyshortcuts", String((i + 1) % 10));   // the tenth answers to 0
-        btn.style.setProperty("--i", i);
-        return btn;
+    /** What a knot's button says and shows right now. */
+    _face(btn, item) {
+        const [note, tone] = this._note(item);
+        btn.classList.toggle("is-dim", !!(item.dim || item.disabled));
+        btn.setAttribute("aria-label", note ? `${item.label}: ${note}` : item.label);
+        if (item.disabled) btn.setAttribute("aria-disabled", "true"); else btn.removeAttribute("aria-disabled");
+        if (item.pressed !== undefined) btn.setAttribute("aria-pressed", String(!!item.pressed));
+        btn.querySelector(".rw-count").textContent = item.count ? String(item.count) : "";
+        const tip = btn.querySelector(".rw-tip");
+        tip.textContent = note;
+        tip.className = `rw-tip${tone ? ` ${tone}` : ""}`;
+    }
+
+    /** What a knot says with its name when lit: its tip, why it can't be used, or how to hold it. [text, tone] */
+    _note(item) {
+        if (item.disabled) return [item.why || item.tip || "Not available right now", "why"];
+        if (item.dim && item.why) return [item.why, "warn"];
+        if (kindOf(item) === "hold") return [item.tip && !/hold/i.test(item.tip) ? `${item.tip} · hold to confirm` : (item.tip || "hold to confirm"), ""];
+        return [item.tip || "", ""];
     }
 
     // ---- geometry --------------------------------------------------------------
 
-    /**
-     * The wheel's radii in its own pixels: the token (the hub), the knots' ring, how far a knot's wedge reaches,
-     * and a fan's ring. Drawn smaller than the token asks for, the token takes more of the wheel.
-     */
+    /** The token's (the hub's) radius and the ring's, in the wheel's own pixels. Drawn smaller than the token asks for, the token takes more of the wheel. */
     _geom() {
-        const s = this._shrink || 1;
-        const tok = clamp((this.target.detached ? TOK : this.target.tr) / s, 24, 150);
-        const R = Math.max(RING, tok + 66);
-        return { tok, R, R2: R + FAN_GAP, tip: R + LABEL + 22 };
+        const tok = clamp((this.target.detached ? TOK : this.target.tr) / (this._shrink || 1), 24, 200);
+        return { tok, R: Math.max(RING, tok + 66) };
     }
 
-    /** What a knot or seed says under its name when lit: its tip, why it can't be used, or how to hold it. [text, tone] */
-    _note(item) {
-        if (!item) return ["", ""];
-        const w = this._words;
-        if (w && w.title === item.label && w.sub && w.at > performance.now() - 2500) return [w.sub, w.tone];
-        const kind = kindOf(item);
-        if (item.disabled) return [item.why || item.tip || "Not available right now", "why"];
-        if (item.dim && item.why) return [item.why, "warn"];
-        if (kind === "hold") return [item.tip && !/hold/i.test(item.tip) ? `${item.tip} · hold to confirm` : (item.tip || "hold to confirm"), ""];
-        return [item.tip || "", ""];
-    }
-
-    /** Where each seed of a fan sits: on a ring outside the knots, centred on its knot, groups a little apart. */
-    _layoutFan(fan) {
-        const g = this._geom();
-        const items = fan.items;
-        const at = [];
-        let u = 0;
+    /**
+     * Where the knots of a ring hang and where their names stand: { angles, step, slots, filled, R, size, dense, names, out }.
+     * Clockwise from `base`, evenly; groups a gap apart; things with a bearing in their own directions. The names stand level
+     * in the ring's round, pushed apart where they would touch.
+     */
+    _layout(items, base) {
+        const g = this._geom(), n = items.length;
+        let slot = [], used = 0;
+        const parts = new Set(items.map(i => i.group ?? "")).size;
         items.forEach((item, i) => {
-            if (i && (item.group ?? "") !== (items[i - 1].group ?? "")) u += .55;
-            at.push(u);
-            u += 1;
+            if (i && parts > 1 && (item.group ?? "") !== (items[i - 1].group ?? "")) used++;
+            slot.push(used++);
         });
-        const span = u - 1;
-        // Never so wide it closes the ring.
-        const step = span ? Math.min(fanStep(items.length), 300 / span) : fanStep(1);
-        const start = fan.angle - span * step / 2;
-        fan.radius = g.R2;
-        fan.step = step;
-        fan.end = start + span * step;
-        fan.el.style.setProperty("--r", `${g.R2.toFixed(1)}px`);
-        fan.points = items.map((_, i) => {
-            const a = start + at[i] * step;
-            const sx = Math.sin(rad(a)), cy = -Math.cos(rad(a));
-            return { a, x: sx * g.R2, y: cy * g.R2, sx, cy };
+        if (parts > 1) used++;
+        const placed = n && items.every(i => Number.isFinite(i.bearing));
+        let slots = Math.max(placed ? 12 : SLOTS, used);   // things on the map: finer places, so each hangs truly in its direction
+        if (slots > 8 && slots % 2) slots++;             // past eight knots the strands cross once a knot, so they need an even number to meet
+        const step = 360 / slots;
+        if (placed) { slot = this._byBearing(items.map(i => i.bearing), slots); base = 0; }
+        const angles = slot.map(s => mod(base + s * step, 360));
+
+        const R = g.R + clamp((slots - 10) * 4, 0, 24);
+        const size = clamp(2 * Math.PI * R / slots * .62, 31, 47), dense = used > 10;
+        const ro = R + size * .5 + 21, high = dense ? 20 : 25;
+        const names = items.map((item, i) => {
+            const a = rad(angles[i]), sx = Math.sin(a), y = -Math.cos(a) * ro;
+            const text = String(item.label).toUpperCase() + (item.count ? ` ${item.count}` : "") + (item.pressed ? "  ON" : "") + (kindOf(item) === "group" ? " ›" : "");
+            const w = textW(text, nameFont(dense), TRACK[dense]) + 6;
+            // straight above or below the ring a name stands in the middle; else it runs outward from its side
+            const side = slots <= 8 && Math.abs(sx) < .05 ? 0 : Math.abs(sx) < .02 ? (y < 0 ? 1 : -1) : Math.sign(sx);
+            return { side, y, want: y, w, x: 0, h: high };
         });
-        fan.points.forEach((p, i) => fan.buttons[i].style.setProperty("--a", `${p.a.toFixed(2)}deg`));
+        for (const side of [1, -1]) {
+            const row = names.filter(q => q.side === side).sort((a, b) => a.y - b.y);
+            // push apart from the middle outwards, a few rounds until nothing touches
+            for (let k = 0; k < 40; k++) {
+                let moved = false;
+                for (let i = 1; i < row.length; i++) {
+                    const gap = row[i].y - row[i - 1].y;
+                    if (gap >= high - .1) continue;
+                    const d = (high - gap) / 2;
+                    row[i - 1].y -= d; row[i].y += d;
+                    moved = true;
+                }
+                if (!moved) break;
+            }
+        }
+        const out = { l: R + 44, r: R + 44, t: R + 44, b: R + 44 };
+        for (const q of names) {
+            if (q.side) q.x = q.side * (Math.sqrt(Math.max(0, ro * ro - q.y * q.y)) + 7);
+            else q.y += Math.sign(q.y) * 3;
+            q.box = [q.side > 0 ? q.x - 5 : q.side < 0 ? q.x - q.w : -q.w / 2, q.y - high / 2, 0, q.y + high / 2];
+            q.box[2] = q.box[0] + q.w + 5;
+            out.l = Math.max(out.l, -q.box[0]); out.r = Math.max(out.r, q.box[2]);
+            out.t = Math.max(out.t, -q.box[1] + (q.side ? 0 : 16)); out.b = Math.max(out.b, q.box[3] + (q.side ? 0 : 16));
+        }
+        return { angles, step, slots, base, slot, R, ro, size, dense, names, out };
     }
 
-    /** How far the wheel reaches from its centre, in its own pixels: { l, r, t, b }, its names and their lines included. */
-    _extents() {
-        const g = this._geom();
-        const ext = { l: g.R + 70, r: g.R + 70, t: g.R + 70, b: g.R + 70 };
-        const grow = (x, y) => { ext.l = Math.max(ext.l, -x); ext.r = Math.max(ext.r, x); ext.t = Math.max(ext.t, -y); ext.b = Math.max(ext.b, y); };
-        // A name level at the side runs out sideways from its place; on the arc it stands out from the ring.
-        const reach = (a, r, lvl, lines) => {
-            const wMax = Math.max(...lines.map(([s, font, track]) => textW(s, font, track)));
-            const n = lines.length;
-            if (lvl) {
-                const [x, y] = polar(r - 2, a), dir = Math.sin(rad(a)) > 0 ? 1 : -1;
-                grow(x + dir * (wMax + 6), y - 12); grow(x + dir * (wMax + 6), y + n * 16);
-            } else {
-                const ro = r + (n - 1) * 16 + 10, da = (wMax / 2) / r * 180 / Math.PI;
-                for (const d of [-da, 0, da]) { const [x, y] = polar(ro, a + d); grow(x, y); }
+    /** Give each thing the free place nearest its direction, keeping their order round the ring. */
+    _byBearing(bearings, slots) {
+        const n = bearings.length, step = 360 / slots;
+        const order = bearings.map((b, i) => i).sort((a, b) => mod(bearings[a], 360) - mod(bearings[b], 360));
+        let best = null;
+        for (let r = 0; r < n; r++) {
+            const place = [], first = Math.round(mod(bearings[order[r]], 360) / step);
+            let cost = 0, last = first - 1;
+            for (let k = 0; k < n; k++) {
+                const b = bearings[order[(r + k) % n]], from = first + mod(b - first * step, 360) / step;
+                last = Math.max(last + 1, Math.min(Math.round(from), first + slots - (n - k)));
+                place[order[(r + k) % n]] = last;
+                cost += Math.abs(turn(last * step, b)) ** 2;
             }
-        };
-        const noteLines = (item) => wrap(this._note(item)[0], F_TIP, .3).map(s => [s, F_TIP, .3]);
-        this.items.forEach((item, i) => {
-            const a = this.angles[i];
-            reach(a, g.R + LABEL, Math.abs(Math.sin(rad(a))) > .62, [[String(item.label).toUpperCase(), mainFont(1), 1.6], ...noteLines(item)]);
-        });
-        if (this.fan?.points) {
-            this.fan.points.forEach((p, j) => {
-                const item = this.fan.items[j], lvl = Math.abs(p.sx) > .5, row = lvl ? 0 : j % 2;
-                reach(p.a, g.R2 + 34 + row * 22, lvl, [[String(item.label).toUpperCase(), seedFont(1), 1.1], ...noteLines(item)]);
-            });
+            if (last - first < slots && (!best || cost < best.cost)) best = { place, cost };
         }
+        return best.place;
+    }
+
+    /** How far the wheel reaches with any of its rings showing, so it stays in one place whichever is open. */
+    _reachOf() {
+        const key = `${this._geom().tok.toFixed(1)}`;
+        if (this._most?.key === key) return this._most.ext;
+        const ext = { l: 0, r: 0, t: 0, b: 0 }, root = this._layout(this.items, 0);
+        const grow = (o) => { for (const k in ext) ext[k] = Math.max(ext[k], o[k]); };
+        grow(root.out);
+        this.items.forEach((item, i) => { if (item.children?.length) grow(this._layout(item.children.slice(0, MOST), root.angles[i]).out); });
+        this._most = { key, ext };
         return ext;
     }
 
+    _applyGeom() {
+        const g = this._geom(), level = this.level;
+        if (!level || !this.root) return;
+        const key = `${g.tok.toFixed(1)}`;
+        this.root.style.setProperty("--hole", `${g.tok.toFixed(1)}px`);
+        if (level.lay?.key === key) return;
+        const lay = level.lay = this._layout(level.items, level.base);
+        lay.key = key;
+        level.el.classList.toggle("is-dense", lay.dense);
+        this.root.style.setProperty("--reach", `${(lay.ro + REACH).toFixed(0)}px`);
+        level.buttons.forEach((btn, i) => {
+            const q = lay.names[i];
+            btn.classList.remove("side-r", "side-l", "side-t", "side-b");
+            btn.classList.add(q.side > 0 ? "side-r" : q.side < 0 ? "side-l" : q.y < 0 ? "side-t" : "side-b");
+            btn.style.setProperty("--x", `${q.x.toFixed(1)}px`);
+            btn.style.setProperty("--y", `${q.y.toFixed(1)}px`);
+            btn.style.setProperty("--row", `${q.h}px`);
+        });
+        this._thread();
+    }
+
     /** Keep the whole wheel on screen: slide it off the token if it must (a thread then ties it to her), shrink it if it can't fit. */
-    _fit({ glide = false, pass = 0 } = {}) {
+    _fit(pass = 0) {
         if (!this.root) return;
         const vw = window.innerWidth, vh = window.innerHeight;
-        const ext = this._ext = this._extents();
-        const capH = this.caption?.classList.contains("is-empty") ? 0 : (this.caption?.offsetHeight || 24) + 10, capW = (this.caption?.offsetWidth || 120) / 2 + 4;
-        // The caption sits under the wheel, or over it when another token is under there and none is above.
-        const covers = (dy) => (this.target.avoid ?? []).some(o => Math.abs(o.x - this.target.x) < capW + o.r && Math.abs(o.y - (this.target.y + dy)) < capH / 2 + o.r);
-        const above = !this.target.detached && covers(ext.b + 8 + capH / 2) && !covers(-(ext.t + 8 + capH / 2));
-        this.root.style.setProperty("--cap-y", `${Math.round(above ? -(ext.t + capH - 6) : ext.b + 8)}px`);
-        const need = { l: Math.max(ext.l, capW), r: Math.max(ext.r, capW), t: ext.t + (above ? capH : 0), b: ext.b + (above ? 0 : capH) };
+        const ext = this._reachOf();
+        const capH = (this.caption.offsetHeight || 24) + 10, capW = (this.caption.offsetWidth || 120) / 2 + 4;
         const full = this._full();
+        // The caption sits under the wheel, or over it when another token is under there and none is above, or when only above has room.
+        const covers = (dy) => (this.target.avoid ?? []).some(o => Math.abs(o.x - this.target.x) < capW + o.r && Math.abs(o.y - (this.target.y + dy)) < capH / 2 + o.r);
+        const low = this.target.y + (ext.b + capH) * full > vh - MARGIN, high = this.target.y - (ext.t + capH) * full < MARGIN;
+        const above = !this.target.detached && !high && (low || (covers(ext.b + 6 + capH / 2) && !covers(-(ext.t + 6 + capH / 2))));
+        this.root.style.setProperty("--cap-y", `${Math.round(above ? -(ext.t + capH - 6) : ext.b + 6)}px`);
+        const need = { l: Math.max(ext.l, capW), r: Math.max(ext.r, capW), t: ext.t + (above ? capH : 0), b: ext.b + (above ? 0 : capH) };
         let scale = clamp(Math.min((vw - 2 * MARGIN) / (need.l + need.r), (vh - 2 * MARGIN) / (need.t + need.b)), .5, full);
 
         let { x, y } = this.target;
         const off = this.target.detached || x < 0 || y < 0 || x > vw || y > vh;
         let cx, cy;
-        // A little short of room: stay on the token and draw the wheel a little smaller.
-        const inPlace = off ? 0 : Math.min((x - MARGIN) / need.l, (vw - MARGIN - x) / need.r, (y - MARGIN) / need.t, (vh - MARGIN - y) / need.b);
-        if (inPlace >= .86 * full) { scale = Math.min(full, inPlace); cx = x; cy = y; }
         // Drawn smaller, the ring would close in on the token: the token takes more of the wheel, so measure again.
-        if (inPlace >= .86 * full && pass < 8 && Math.abs((this._shrink || 1) - scale) > .008) {
+        const again = () => {
+            if (pass >= 8 || Math.abs((this._shrink || 1) - scale) <= .008) return false;
             this._shrink = scale;
             this._applyGeom();
-            return this._fit({ glide, pass: pass + 1 });
-        }
-        else if (!(inPlace >= .86 * full)) {
+            this._fit(pass + 1);
+            return true;
+        };
+        // A little short of room: stay on the token and draw the wheel a little smaller.
+        const inPlace = off ? 0 : Math.min((x - MARGIN) / need.l, (vw - MARGIN - x) / need.r, (y - MARGIN) / need.t, (vh - MARGIN - y) / need.b);
+        if (inPlace >= .86 * full) {
+            scale = Math.min(full, inPlace); cx = x; cy = y;
+            if (again()) return;
+        } else {
             // With no token, it opens where she last pointed (nudged in from the edges), else mid-screen.
             if (off) {
                 const at = this.target.detached ? this.target.at : null;
@@ -393,11 +489,11 @@ export class RadialWheel {
             const dx0 = cx - x, dy0 = cy - y, d0 = Math.hypot(dx0, dy0);
             const clear = (this._geom().R + 30) * scale + this.target.tr;
             if (!off && d0 < clear) {
-                // It would still lie over her. Rather stay on her, drawn smaller with the token taking more of it;
-                // only a token right at the screen's edge sends the wheel fully clear of it.
-                if (inPlace >= .62 * full) {
+                // It would still lie over her. Rather stay on her, drawn smaller with the token taking more of it, while the
+                // names can still be read; only a token near the screen's edge sends the wheel fully clear of it.
+                if (inPlace >= Math.max(.62 * full, .7)) {
                     scale = Math.min(full, inPlace); cx = x; cy = y;
-                    if (pass < 8 && Math.abs((this._shrink || 1) - scale) > .008) { this._shrink = scale; this._applyGeom(); return this._fit({ glide, pass: pass + 1 }); }
+                    if (again()) return;
                 } else if (d0 > 6) {
                     const fits = (lo, hi, size) => MARGIN + lo * scale <= size - MARGIN - hi * scale;
                     if (fits(need.l, need.r, vw)) cx = clamp(x + dx0 / d0 * clear, MARGIN + need.l * scale, vw - MARGIN - need.r * scale);
@@ -406,166 +502,234 @@ export class RadialWheel {
             }
         }
 
-        this.shift.style.transition = glide && !this.quiet ? "transform 300ms cubic-bezier(.16, .84, .3, 1)" : "none";
         this.shift.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
         this._centre = { x: cx, y: cy, scale };
-        this._glideFit = glide;
 
         // Off the token: the heart shows her face, and a gold thread runs back to her.
-        const dx = (this.target.x - cx) / scale, dy = (this.target.y - cy) / scale;
-        const dist = Math.hypot(dx, dy);
+        const dx = (this.target.x - cx) / scale, dy = (this.target.y - cy) / scale, dist = Math.hypot(dx, dy);
         this.root.classList.toggle("is-adrift", this.target.detached || dist > 6);
         this.root.classList.toggle("is-tethered", !this.target.detached && dist > 6);
         this.tether.style.setProperty("--len", `${dist.toFixed(1)}px`);
         this.tether.style.setProperty("--rot", `${(Math.atan2(dy, dx) * 180 / Math.PI).toFixed(2)}deg`);
+        this._thread();
         this.braid?.invalidate();
     }
 
-    // ---- a knot's fan -------------------------------------------------------------
-
-    _openFan(btn) {
-        const item = btn._rwItem;
-        if (this.fan?.parentBtn === btn) return this._closeFan({ refocus: true });
-        if (this.fan) this._closeFan();
-        const all = item.children ?? [];
-        const fanEl = el("div", "rw-fan", { role: "group" });
-        fanEl.setAttribute("aria-label", item.label);
-        const fan = this.fan = { el: fanEl, parentBtn: btn, parent: item, all, items: [], buttons: [], page: 0, angle: this.angles[this.petals.indexOf(btn)] ?? 0 };
-        // A long fan turns a page at a time, so no ring ever holds more than about ten seeds.
-        fan.pages = all.length > PAGE + 2 ? Math.ceil(all.length / PAGE) : 1;
-        fan.per = Math.ceil(all.length / fan.pages);
-        this.fanHost.append(fanEl);
-        btn.setAttribute("aria-expanded", "true");
-        btn.classList.add("is-current");
-        this.root.classList.add("has-fan");
-        this._find = "";
-        this._fillFan(fan, this._pageItems(fan));
+    /** While a knot that stands for something on the map is lit, her thread runs from it to that thing. */
+    _thread() {
+        const level = this.level, i = this.lit ? level?.buttons.indexOf(this.lit) ?? -1 : -1;
+        const at = i >= 0 ? level.items[i].target?.() : null, c = this._centre;
+        this.root.classList.toggle("has-thread", !!(at && c));
+        if (!at || !c) return;
+        const a = rad(level.lay.angles[i]), r = level.lay.R + level.lay.size * .55;
+        const x0 = Math.sin(a) * r, y0 = -Math.cos(a) * r, x1 = (at.x - c.x) / c.scale, y1 = (at.y - c.y) / c.scale, tr = at.r / c.scale;
+        const s = this.thread.style;
+        s.setProperty("--x0", `${x0.toFixed(1)}px`); s.setProperty("--y0", `${y0.toFixed(1)}px`);
+        s.setProperty("--len", `${Math.max(0, Math.hypot(x1 - x0, y1 - y0) - tr).toFixed(1)}px`);
+        s.setProperty("--rot", `${(Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI).toFixed(2)}deg`);
+        s.setProperty("--tr", `${tr.toFixed(1)}px`);
     }
 
-    /** The seeds of the page a long fan is turned to, with a last seed that turns to the next. */
-    _pageItems(fan) {
-        if (fan.pages < 2) return fan.all;
-        const from = fan.page * fan.per, next = (fan.page + 1) % fan.pages;
-        const rest = fan.all.length - Math.min(fan.all.length, from + fan.per);
-        return [...fan.all.slice(from, from + fan.per), {
-            id: "__more", kind: "page", text: "···", cls: "rw-more",
-            label: `${next ? `${rest} more` : "First page"} · ${fan.page + 1}/${fan.pages}`,
-            tip: `${next ? "turn to the next page" : "back to the first page"} · or type a name to find it`
-        }];
-    }
+    // ---- under the wheel ----------------------------------------------------------
 
-    /** Put these seeds in the fan (its first, a turned page, or what a search found). The painting blooms them. */
-    _fillFan(fan, items) {
-        const fanEl = fan.el;
-        for (const b of fan.buttons) b.remove();
-        fan.items = items; fan.buttons = [];
-        fanEl.classList.remove("is-open", "is-settled");
-        fanEl.style.setProperty("--n", items.length);
-        items.forEach((child, i) => {
-            const seed = this._buildSeed(child, i);
-            fan.buttons.push(seed);
-            fanEl.append(seed);
+    _buildCaption() {
+        const cap = this.caption = el("div", "rw-caption");
+        this.subEl = el("div", "rw-sub");
+        this.rowEl = el("div", "rw-controls");
+        cap.append(this.subEl, this.rowEl);
+        this.shift.append(cap);
+        this._drawControls();
+        cap.addEventListener("click", async (e) => {
+            const btn = e.target.closest?.(".rw-chip");
+            if (!btn || !this.isOpen) return;
+            const c = this.controls.find(k => k.id === btn.dataset.control);
+            const o = c?.options?.find(k => k.id === btn.dataset.option);
+            if (o) for (const k of c.options) k.pressed = k === o;
+            const out = await (o ? o.run?.(e) : c?.run?.(Number(btn.dataset.pip)));
+            if (!this.isOpen) return;
+            this.refresh(out ?? {});
+            this._chipWords(this.rowEl.querySelector(":hover.rw-chip, .rw-chip:focus"));
         });
-        this._layoutFan(fan);
-        this.onLevelRender?.(fanEl);
-        this._hint();
-        this._fit({ glide: true });
-        const open = () => {
-            fanEl.classList.add("is-open");
-            const first = fan.buttons.find(b => b.getAttribute("aria-pressed") === "true") ?? fan.buttons[0];
-            first?.focus({ preventScroll: true, focusVisible: this._keyboard });
-        };
-        if (this.quiet) { open(); fanEl.classList.add("is-settled"); return; }
-        this._later(open, 2);
-        this._later(() => { if (fan.items === items) fanEl.classList.add("is-settled"); }, 480);
+        const words = (e) => this._chipWords(e.target.closest?.(".rw-chip"));
+        cap.addEventListener("pointerover", words);
+        cap.addEventListener("focusin", words);
+        cap.addEventListener("pointerleave", () => this._chipWords(null));
     }
 
-    _closeFan({ refocus = false } = {}) {
-        const fan = this.fan;
-        if (!fan) return;
-        this.fan = null;
-        fan.parentBtn.setAttribute("aria-expanded", "false");
-        fan.parentBtn.classList.remove("is-current");
-        this.root.classList.remove("has-fan");
-        if (refocus || fan.el.contains(document.activeElement)) fan.parentBtn.focus({ preventScroll: true, focusVisible: this._keyboard });
-        fan.el.classList.remove("is-open", "is-settled");
-        fan.el.classList.add("is-closing");
-        this._find = "";
-        this._hint();
-        this._fit({ glide: true });
-        setTimeout(() => fan.el.remove(), this.quiet ? 0 : FAN_CLOSE_MS);
-    }
-
-    /** Type a few letters in a long fan to find a seed; Enter runs the only match. */
-    _applyFind() {
-        const q = this._find.trim().toLowerCase();
-        let shown = [];
-        const fan = this.fan;
-        if (fan?.pages > 1) {
-            // A paged fan shows what was found from every page, or its page again once the search is cleared.
-            const found = q ? fan.all.filter(c => c.label.toLowerCase().includes(q)).slice(0, PAGE + 2) : this._pageItems(fan);
-            if (q && !found.length) return [];
-            this._fillFan(fan, found);
-            if (q) fan.buttons[0]?.focus({ preventScroll: true, focusVisible: true });
-            return fan.buttons;
-        }
-        for (const b of this.fan?.buttons ?? []) {
-            const hit = !q || b._rwItem.label.toLowerCase().includes(q);
-            b.classList.toggle("is-hidden", !hit);
-            b.tabIndex = hit ? 0 : -1;
-            if (hit) shown.push(b);
-        }
-        this._hint();
-        if (q && shown.length && !shown.includes(document.activeElement)) shown[0].focus({ preventScroll: true, focusVisible: true });
-        return shown;
-    }
-
-    // ---- caption ---------------------------------------------------------------------
-
-    _drawPips() {
-        const p = this.pips;
-        this.pipsEl.replaceChildren();
-        this.pipsEl.hidden = !p?.max;
-        this.subEl.textContent = this.subtitle ?? "";
-        this.subEl.hidden = !this.subtitle;
-        this.caption?.classList.toggle("is-empty", !p?.max && !this.subtitle && !this._find);
-        if (!p?.max) return;
-        this.pipsEl.append(el("span", "", { textContent: "Focus" }));
-        for (let i = 1; i <= p.max; i++) this.pipsEl.append(el("img", i <= p.value ? "on" : "", { src: `${DECK_ART}${i <= p.value ? "flower-open" : "flower-bud"}.webp`, alt: "" }));
-    }
-
-    _hint() {
-        if (!this.hintEl) return;
-        const key = (k, what) => `<kbd>${k}</kbd>${what}`;
+    /** The line in the caption: what the pointed switch does, else how to move in this group, else what the wheel is about. One line, so the wheel never shifts. */
+    _chipWords(chip) {
+        const level = this.level, key = (k, what) => `<kbd>${k}</kbd> ${what}`;
         this.root?.classList.toggle("is-finding", !!this._find);
-        this.caption?.classList.toggle("is-empty", !this.pips?.max && !this.subtitle && !this._find);
-        if (this._find) this.hintEl.innerHTML = `find: <b>${this._find.replace(/[<>&]/g, "")}</b> · ${key("Enter", "use")} · ${key("Esc", "clear")}`;
-        else if (this.fan) this.hintEl.innerHTML = `${key("←→", "move")} · ${key("Enter", "use")} · ${key("Esc", "back")}${this.fan.all.length > 8 ? " · type to find" : ""}`;   // right-click backs out too
-        else this.hintEl.innerHTML = `${key(`1–${this.items.length}`, "knot")} · ${this.hub ? key("0", "hub") + " · " : ""}${key("Esc", "close")}`;
+        if (chip) this.subEl.textContent = chip.dataset.words;
+        else if (this._find) this.subEl.innerHTML = `find <b>${this._find.replace(/[<>&]/g, "")}</b> · ${key("Enter", "use")} · ${key("Esc", "clear")}`;
+        else if (level?.parent) this.subEl.innerHTML = `${key("right-click", "back")}${level.all.length > 8 ? " · type to find" : ""}`;
+        else this.subEl.textContent = this.subtitle || "\u00a0";
+    }
+
+    /** Focus flowers and the small switches. The buttons are kept (and with them the focus), only their state changes. */
+    _drawControls() {
+        for (const c of this.controls) {
+            let box = this.rowEl.querySelector(`[data-box="${c.id}"]`);
+            const wanted = c.pips ? c.pips.max : c.options.length;
+            if (!box || box.querySelectorAll(".rw-chip").length !== wanted) {
+                const fresh = el("div", `rw-control${c.pips ? " is-pips" : ""}`, { role: "group" });
+                fresh.dataset.box = c.id;
+                fresh.setAttribute("aria-label", c.label);
+                fresh.append(el("span", "rw-label", { textContent: c.label }));
+                for (let i = 1; i <= wanted; i++) {
+                    const chip = el("button", "rw-chip", { type: "button" });
+                    chip.dataset.control = c.id;
+                    if (c.pips) { chip.dataset.pip = i; chip.append(el("img", "", { alt: "", draggable: false })); }
+                    else {
+                        const o = c.options[i - 1];
+                        chip.dataset.option = o.id; chip.textContent = o.text;
+                        if (o.color) chip.style.setProperty("--chip", o.color);
+                    }
+                    fresh.append(chip);
+                }
+                if (box) box.replaceWith(fresh); else this.rowEl.append(fresh);
+                box = fresh;
+            }
+            box.querySelectorAll(".rw-chip").forEach((chip, k) => {
+                const on = c.pips ? k < c.pips.value : !!c.options[k].pressed;
+                chip.setAttribute("aria-pressed", String(on));
+                if (c.pips) {
+                    const src = `${DECK_ART}${on ? "flower-open" : "flower-bud"}.webp`;
+                    if (chip.firstChild.src !== src) chip.firstChild.src = src;
+                    chip.dataset.words = on ? "Spend a Focus Point" : "Restore a Focus Point";
+                } else chip.dataset.words = [c.options[k].label, c.options[k].tip].filter(Boolean).join(" · ");
+                chip.setAttribute("aria-label", c.pips ? `Focus Point ${k + 1}: ${chip.dataset.words}` : chip.dataset.words);
+            });
+        }
+        this.rowEl.hidden = !this.controls.length;
+        this.caption.classList.toggle("is-bare", !this.controls.length && !this.subtitle);
+        if (!this.subEl.textContent || !this.rowEl.querySelector(":hover.rw-chip, .rw-chip:focus")) this._chipWords(null);
+    }
+
+    /** For screen readers: what this is about now. */
+    _say(title, sub = "") {
+        const text = [title, sub].filter(Boolean).join(". ");
+        if (this.words && this.words.textContent !== text) this.words.textContent = text;
+    }
+
+    // ---- what is lit -----------------------------------------------------------------
+
+    /** Light a knot (or the hub), or nothing. The focus follows, so Enter and the pointer always mean the same one. */
+    _light(btn, { shown = false } = {}) {
+        if (!this.root) return;
+        if (btn && this.root.contains(document.activeElement) && document.activeElement !== btn) btn.focus({ preventScroll: true, focusVisible: shown });
+        if (this.lit === btn) return;
+        this.lit?.classList.remove("is-lit");
+        this.lit = btn ?? null;
+        this._dwell(null);
+        this.root.classList.toggle("has-lit", !!btn && btn !== this.hubBtn);
+        if (btn) {
+            btn.classList.add("is-lit");
+            if (btn !== this.hubBtn) {
+                // Its tip must not run off the screen.
+                const tip = btn.querySelector(".rw-tip");
+                tip.style.translate = "";
+                const r = tip.getBoundingClientRect(), s = this._centre?.scale || 1;
+                const x = r.left < 6 ? 6 - r.left : r.right > innerWidth - 6 ? innerWidth - 6 - r.right : 0, y = r.bottom > innerHeight - 4 ? innerHeight - 4 - r.bottom : 0;
+                if (r.width && (x || y)) tip.style.translate = `${(x / s).toFixed(1)}px ${(y / s).toFixed(1)}px`;
+            }
+            const [note] = this._note(btn._rwItem);
+            this._say(btn._rwItem.label, note);
+            if (this.held && kindOf(btn._rwItem) === "group" && !isOff(btn)) this._dwell(btn);
+        }
+        this._thread();
         this.braid?.invalidate();
     }
 
-    /** New words: for screen readers, and for the painting when they are about the lit knot or seed. */
-    _say(title, sub = "", tone = "") {
-        this._words = { title, sub, tone, at: performance.now() };
-        this.braid?.invalidate();
-        if (!this.words) return;
-        const [a, b] = this.words.querySelectorAll(".rw-cap");
-        const next = a.classList.contains("on") ? b : a;
-        const cur = next === a ? b : a;
-        const key = `${title}|${sub}|${tone}`;
-        if (cur.dataset.key === key) return;
-        next.dataset.key = key;
-        next.replaceChildren(el("span", "t", { textContent: title }), ...(sub ? [el("span", `s${tone ? ` ${tone}` : ""}`, { textContent: ` ${sub}` })] : []));
-        cur.classList.remove("on");
-        next.classList.add("on");
+    /** Held: a pause on a group opens it. */
+    _dwell(btn) {
+        if (this._dwelling) { clearTimeout(this._dwelling); this._timers.delete(this._dwelling); }
+        this._dwelling = null;
+        if (btn) this._dwelling = this._later(() => { if (this.held && this.lit === btn && this.isOpen) this._openGroup(btn); }, DWELL_MS);
     }
 
-    _describe(btn) {
-        const item = btn._rwItem;
-        if (!item || btn.classList.contains("holding")) return;   // mid-hold, the words keep saying so
-        const [note, tone] = this._note({ ...item, label: null });
-        this._say(item.label, note, tone);
+    /** The knot nearest a direction, if one hangs near enough. The one already lit holds on a little past its edge. */
+    _toward(angle) {
+        const { lay, buttons } = this.level;
+        let best = null, off = Infinity;
+        lay.angles.forEach((a, i) => {
+            const t = Math.abs(turn(angle, a)) - (buttons[i] === this.lit ? Math.min(3, lay.step * .1) : 0);
+            if (t < off) { off = t; best = buttons[i]; }
+        });
+        return off <= Math.max(lay.step * .5 + .01, 58) ? best : null;
+    }
+
+    /** Is this screen point on the wheel at all? */
+    _on_(x, y) {
+        const c = this._centre;
+        if (!c) return false;
+        const dx = (x - c.x) / c.scale, dy = (y - c.y) / c.scale;
+        return Math.hypot(dx, dy) <= this.level.lay.ro + REACH || !!this._named(dx, dy);
+    }
+
+    _named(dx, dy) {
+        const i = this.level.lay.names.findIndex(({ box: [x0, y0, x1, y1] }) => dx >= x0 && dx <= x1 && dy >= y0 && dy < y1);
+        return i >= 0 ? this.level.buttons[i] : null;
+    }
+
+    /** What a screen point means: the token, the name under it, or the knot in its direction, out to REACH past the names (held: any distance). */
+    _aim(x, y, far = false) {
+        const c = this._centre;
+        if (!c || !this.level?.lay) return null;
+        const g = this._geom(), dx = (x - c.x) / c.scale, dy = (y - c.y) / c.scale, d = Math.hypot(dx, dy);
+        if (d < g.tok) return this.hubBtn;
+        const named = this._named(dx, dy);
+        if (named) return named;
+        return d > this.level.lay.ro + REACH && !far ? null : this._toward(angleOf(dx, dy));
+    }
+
+    // ---- taking one ----------------------------------------------------------------------
+
+    /** Hand the pointer's press to the button it means, keys and all (Alt and Shift matter to the deck's handlers). */
+    _press(btn, e) {
+        btn.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window, clientX: e?.clientX ?? 0, clientY: e?.clientY ?? 0, altKey: !!e?.altKey, shiftKey: !!e?.shiftKey, ctrlKey: !!e?.ctrlKey, metaKey: !!e?.metaKey }));
+    }
+
+    async _activate(e, btn) {
+        const item = btn._rwItem, kind = kindOf(item);
+        if (isOff(btn)) {
+            e.preventDefault(); e.stopPropagation();
+            this.braid?.deny(btn);
+            return this._say(item.label, this._note(item)[0]);
+        }
+        if (kind === "hold" && !btn._rwHeld) { e.preventDefault(); e.stopPropagation(); return; }
+        if (kind === "back") { e.preventDefault(); return this._back(); }
+        if (kind === "group") { e.preventDefault(); return this._openGroup(btn); }
+        if (kind === "page") {
+            e.preventDefault(); e.stopPropagation();
+            const level = this.level;
+            return this._enter({ ...level, page: (level.page + 1) % level.pages }, { dir: 0 });
+        }
+        if (kind === "choice" || kind === "toggle") {
+            this.braid?.chosen(btn, false);
+            if (kind === "choice") {
+                for (const [i, it] of this.level.items.entries()) if (kindOf(it) === "choice" && (it.group ?? "") === (item.group ?? "")) { it.pressed = it === item; this._face(this.level.buttons[i], it); }
+            }
+            const out = await item.run?.(e, btn);
+            if (this.isOpen && out) this.refresh(out);
+            return;
+        }
+        // An action. Buttons bound by the deck's own handlers run after this; the knot answers first, then the wheel folds.
+        this._busy = true;
+        this.braid?.chosen(btn, true);
+        btn.classList.add("is-chosen");
+        this.root.classList.add("has-chosen");
+        item.run?.(e, btn);
+        setTimeout(() => this.close(), this.quiet ? 0 : CHOSEN_MS);
+    }
+
+    /** Type a few letters in a long group to find a knot; Enter takes the first. */
+    _applyFind() {
+        const q = this._find.trim().toLowerCase(), level = this.level;
+        const found = q ? level.all.filter(c => c.label.toLowerCase().includes(q)).slice(0, MOST) : null;
+        if (q && !found.length) return false;
+        this._enter({ ...level, found }, { dir: 0 });
+        return true;
     }
 
     // ---- events ----------------------------------------------------------------------
@@ -576,245 +740,175 @@ export class RadialWheel {
     }
 
     _later(fn, ms) {
-        if (!ms) return fn();
+        if (!ms) { fn(); return null; }
         const t = setTimeout(() => { this._timers.delete(t); fn(); }, ms);
         this._timers.add(t);
+        return t;
     }
 
-    /** The buttons the arrow keys walk: the open fan's, or the knots'. */
-    _level(btn) {
-        if (this.fan?.buttons.includes(btn)) return this.fan.buttons.filter(b => !b.classList.contains("is-hidden"));
-        return this.petals;
-    }
-
-    async _activate(e, btn) {
-        const item = btn._rwItem;
-        const kind = kindOf(item);
-        if (btn.getAttribute("aria-disabled") === "true") {
-            e.preventDefault(); e.stopPropagation();
-            this.braid?.deny(btn);
-            return this._say(item.label, item.why || item.tip || "Not available right now", "why");
-        }
-        if (kind === "hold" && !btn._rwHeld) {
-            e.preventDefault(); e.stopPropagation();
-            return this._say(item.label, "hold to confirm", "warn");
-        }
-        if (kind === "group") { e.preventDefault(); return this._openFan(btn); }
-        if (kind === "page") {
-            e.preventDefault(); e.stopPropagation();
-            const fan = this.fan;
-            if (!fan) return;
-            fan.page = (fan.page + 1) % fan.pages;
-            return this._fillFan(fan, this._pageItems(fan));
-        }
-        if (kind === "choice") {
-            item.run?.(e, btn);
-            this._chosen(btn, { hold: false });
-            for (const b of this.fan?.buttons ?? []) {
-                if ((b._rwItem.group ?? "") === (item.group ?? "") && kindOf(b._rwItem) === "choice") b.setAttribute("aria-pressed", String(b === btn));
-            }
-            const label = this.fan?.parent?.describe?.(item);
-            if (label) this._say(label, "");
-            // Let the choice be seen, then fold the fan back.
-            return this._later(() => this._closeFan({ refocus: true }), this.quiet ? 0 : 380);
-        }
-        if (kind === "toggle") {
-            this._chosen(btn, { hold: false });
-            const out = await item.run?.(e, btn);
-            if (!this.isOpen || !out) return;
-            for (const b of this.fan?.buttons ?? []) {
-                const st = out.seeds?.[b._rwItem.id];
-                if (!st) continue;
-                Object.assign(b._rwItem, st);
-                if (st.pressed !== undefined) b.setAttribute("aria-pressed", String(!!st.pressed));
-            }
-            this.setStatus(out);
-            if (btn.matches(":hover, :focus")) this._describe(btn);
-            return;
-        }
-        item.run?.(e, btn);
-        // Buttons bound by the deck's own handlers run after this. The chosen one answers first, then the wheel folds.
-        this._chosen(btn);
-        this._say(item.label, item.tip && !/hold/i.test(item.tip) ? item.tip : "");
-        this._busy = true;
-        setTimeout(() => this.close(), this.quiet ? 0 : CHOSEN_MS);
-    }
-
-    /** Show that this knot or seed was the one picked: she tugs its string (hold: the wheel folds after it). */
-    _chosen(btn, { hold = true } = {}) {
-        if (!this.root) return;
-        this.braid?.chosen(btn, hold);
-        if (!hold) return;
-        btn.classList.add("is-chosen");
-        this.root.classList.add("has-chosen");
-    }
-
-    /** One step back: clear a search, fold the fan, or close the wheel. */
-    _back() {
-        if (this._find) { this._find = ""; this._applyFind(); }
-        else if (this.fan) this._closeFan({ refocus: true });
-        else this.close();
-    }
-
-    /**
-     * What lies in the direction of this screen point: a knot (between the token and REACH past the names), or with
-     * a fan out, the seed nearest that direction once the point is past the knots. null on the token or far away.
-     * any: also say yes for the token itself (for right-click).
-     */
-    _aim(x, y, { any = false } = {}) {
-        const c = this._centre;
-        if (!c || !this.petals.length) return null;
-        const g = this._geom();
-        const dx = (x - c.x) / c.scale, dy = (y - c.y) / c.scale, d = Math.hypot(dx, dy);
-        const ang = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
-        const fan = this.fan;
-        const outer = g.R + LABEL;
-        if (d < g.tok) return any ? this.hubBtn : null;
-        if (fan?.points && d > (g.R + g.R2) / 2) {
-            if (d > fan.radius + 110) return null;
-            let best = null, bestTurn = Infinity;
-            fan.points.forEach((p, i) => {
-                const b = fan.buttons[i];
-                if (b.classList.contains("is-hidden")) return;
-                const t = Math.abs(turn(ang, p.a));
-                if (t < bestTurn) { bestTurn = t; best = b; }
-            });
-            // Within the fan's own span (and a little either side) only; elsewhere the knots still answer.
-            const tol = Math.max(8, (fan.step ?? 30) * .55);
-            if (best && bestTurn <= tol) return best;
-            if (d > outer + REACH) return null;
-        } else if (d > outer + REACH) return null;
-        const i = Math.round(ang / this.span) % this.petals.length;
-        return this.petals[i];
+    _usingKeys(on) {
+        this._keys = on;
+        this.root.classList.toggle("is-keys", on);
     }
 
     _bindEvents() {
         const root = this.root;
-        const button = (e) => e.target?.closest?.(".rw-petal, .rw-seed, .rw-hub");
-        const wake = () => { if (this._idle) { this._idle = false; this.braid?.invalidate(); } };
+        const eat = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+        const inCaption = (e) => this.caption.contains(e.target);
 
-        // Capture, so the deck's own handlers on a seed still run after this, and never on a blocked one.
+        // Every click on a knot or the hub ends here first: the pointer's (handed over by _press), Enter's and Space's.
+        // Capture, so the deck's own handlers on a knot still run after this, and never on a blocked one.
         this._on(root, "click", (e) => {
-            const btn = button(e);
-            if (!btn || !root.contains(btn) || this.closing) return;
-            if (this._busy) { e.preventDefault(); e.stopPropagation(); return; }   // one thing was just chosen; the wheel is folding
-            wake();
+            const btn = e.target?.closest?.(".rw-knot, .rw-hub");
+            if (!btn || this.closing) return;
+            if (this._busy || (btn !== this.hubBtn && !this.level.buttons.includes(btn))) return eat(e);   // one thing was just chosen; the wheel is folding
             this._activate(e, btn);
         }, true);
+        this._on(root, "focusin", (e) => { if (this._keys && this.level.buttons.includes(e.target)) this._light(e.target, { shown: true }); });
 
-        // Words follow the pointer or the keyboard.
-        const describe = (e) => {
-            const btn = button(e);
-            if (!btn) return;
-            // The pointer takes the focus along, so only one knot is ever lit.
-            if (e.type === "pointerover") {
-                wake();
-                if (e.pointerType === "mouse" && document.activeElement !== btn && root.contains(document.activeElement)) btn.focus({ preventScroll: true, focusVisible: false });
+        // ---- the pointer: by direction, over the names, or (held) by how it moved from where it was
+        const mean = (e) => {
+            const h = this.held;
+            if (h?.inside) return this._aim(e.clientX, e.clientY, true);
+            if (h) {
+                if (this._on_(e.clientX, e.clientY)) { h.inside = h.flicked = true; return this._aim(e.clientX, e.clientY); }
+                h.at ??= { x: e.clientX, y: e.clientY };
+                const dx = e.clientX - h.at.x, dy = e.clientY - h.at.y;
+                if (Math.hypot(dx, dy) < FLICK) return this.lit;
+                h.flicked = true;
+                return this._toward(angleOf(dx, dy));
             }
-            this._hovering = true;
-            this._describe(btn);
+            return inCaption(e) ? null : this._aim(e.clientX, e.clientY);
         };
-        const restore = (e) => {
-            if (button({ target: e.relatedTarget }) && root.contains(e.relatedTarget)) return;
-            this._hovering = false;
-            if (this.fan) this._say(this.fan.parent.label, this.fan.parent.tip ?? "");
-            else this._say(this.title, this.subtitle);
-        };
-        this._on(root, "pointerover", describe);
-        this._on(root, "focusin", describe);
-        this._on(root, "pointerout", restore);
-        this._on(root, "focusout", restore);
-        this._on(root, "pointerdown", () => { this._keyboard = false; wake(); }, true);
+        this._on(window, "pointermove", (e) => {
+            if (!this.isOpen || this._busy || !e.isTrusted) return;
+            const was = this._pointer;
+            // Nothing lights until she really moves: a wheel that opens under a still pointer waits.
+            if (!this._moved && was && Math.hypot(e.clientX - was.x, e.clientY - was.y) < 4) return;
+            this._moved = true;
+            this._pointer = { x: e.clientX, y: e.clientY };
+            if (this._keys) this._usingKeys(false);
+            if (this._holding) return;                       // mid-hold, what is held stays
+            this._light(mean(e));
+        }, { passive: true, capture: true });
 
-        this._on(root, "keydown", (e) => {
-            const btn = button(e);
-            if (!btn) return;
-            this._keyboard = true;
-            const level = this._level(btn);
-            const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-            if (step && level.length) {
-                e.preventDefault(); e.stopPropagation();
-                const i = level.indexOf(btn);
-                return level[(i + step + level.length) % level.length].focus({ preventScroll: true });
+        this._on(window, "pointerdown", (e) => {
+            if (this.closing || !e.isTrusted) return;
+            this._usingKeys(false);
+            this._pointer = { x: e.clientX, y: e.clientY };
+            if (inCaption(e)) return;
+            const free = this.held && !this.held.inside && !this._on_(e.clientX, e.clientY);   // held, a click counts wherever the pointer is
+            const over = free || this._on_(e.clientX, e.clientY);
+            if (e.button === 2 || e.button === 3) {
+                if (!over && !this.level.parent) return void this.close();
+                eat(e);
+                return this._back();
             }
-            if (e.key === "Home" || e.key === "End") {
-                e.preventDefault(); e.stopPropagation();
-                return level[e.key === "Home" ? 0 : level.length - 1]?.focus({ preventScroll: true });
+            if (!over) return void this.close();             // a press elsewhere closes the wheel, and still does what it does there
+            if (e.button !== 0) return;
+            eat(e);
+            if (this._busy || performance.now() < this._lock) return;
+            const pick = free ? this.lit : this._aim(e.clientX, e.clientY, !!this.held);
+            this._light(pick);
+            this._down = true;
+            if (pick && kindOf(pick._rwItem) === "hold" && !isOff(pick)) {
+                this._holding = pick;
+                pick.dispatchEvent(new PointerEvent("pointerdown", { button: 0, cancelable: true }));
             }
-        });
+        }, true);
+        this._on(window, "pointerup", (e) => {
+            if (!this._down || !e.isTrusted) return;
+            eat(e);
+            this._down = false;
+            const held = this._holding;
+            if (held) { this._holding = null; held.dispatchEvent(new PointerEvent("pointerup", { button: 0 })); return; }
+            const free = this.held && !this.held.inside && !this._on_(e.clientX, e.clientY);
+            const pick = free ? this.lit : this._aim(e.clientX, e.clientY, !!this.held);
+            if (pick && this.isOpen && !this._busy && kindOf(pick._rwItem) !== "hold") this._press(pick, e);
+        }, true);
+        // The browser's own click after that press is not another one. (Enter, Space and assistive clicks have detail 0.)
+        this._on(window, "click", (e) => { if (e.isTrusted && e.detail > 0 && !inCaption(e) && (root.contains(e.target) || this._on_(e.clientX, e.clientY))) eat(e); }, true);
+        this._on(window, "contextmenu", (e) => { if (this.isOpen && (root.contains(e.target) || this._on_(e.clientX, e.clientY))) e.preventDefault(); }, true);
+        this._on(window, "auxclick", (e) => { if (e.button === 3 && this.isOpen) eat(e); }, true);
+        this._on(window, "mouseup", (e) => { if (e.button === 3 && this.isOpen) e.preventDefault(); }, true);
 
-        // Keys that work wherever the focus is: digits pick a knot (or a seed of the open fan), 0 the hub,
-        // letters search a fan, Escape steps back. Captured so nothing else also acts on them.
+        // The mouse wheel walks round the ring.
+        this._on(window, "wheel", (e) => {
+            if (!this.isOpen || this._busy || !(this.held || this._on_(e.clientX, e.clientY))) return;
+            eat(e);
+            const t = performance.now(), dir = Math.sign(e.deltaY || e.deltaX);
+            if (!dir || t < (this._ticked ?? 0) + 45) return;
+            this._ticked = t;
+            this._step(dir);
+            if (this.held) this.held.flicked = true;
+        }, { passive: false, capture: true });
+
+        // ---- letting go of the wheel's key takes what is lit, if she held it and moved
+        this._on(window, "keyup", (e) => {
+            const h = this.held;
+            if (!h || !h.codes.includes(e.code)) return;
+            this.held = null;
+            this._dwell(null);
+            const btn = this.lit;
+            if (performance.now() - h.t0 >= HELD_MS && h.flicked && btn && btn !== this.hubBtn && kindOf(btn._rwItem) !== "hold" && !this._busy) return this._press(btn, null);
+            if (!h.inside) this._light(null);                // only a tap: the wheel stays, and answers to where the pointer is
+        }, true);
+        this._on(window, "blur", () => { this.held = null; this._dwell(null); });
+
+        // ---- keys that work wherever the focus is. Captured so nothing else also acts on them.
         this._on(window, "keydown", (e) => {
             if (this.closing || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (this.held?.codes.includes(e.code)) return;   // the wheel's own key, repeating
             const typing = e.target?.closest?.("input, textarea, select, [contenteditable='true']");
-            if (typing && !root.contains(typing)) return;
-            const eat = () => { e.preventDefault(); e.stopImmediatePropagation(); };
-            this._keyboard = true;
-            if (e.key !== "Shift") wake();
-            if (e.key === "Escape") { eat(); return this._back(); }
-            if (this.fan && this._find && e.key === "Backspace") { eat(); this._find = this._find.slice(0, -1); this._applyFind(); return; }
-            if (this.fan && this._find && e.key === "Enter") {
-                eat();
-                const shown = this._applyFind().filter(b => b.getAttribute("aria-disabled") !== "true");
-                if (shown.length === 1 && kindOf(shown[0]._rwItem) !== "hold") shown[0].click();
+            if (typing) return;
+            if (e.key === "Escape") { eat(e); this._usingKeys(true); return this._back(); }
+            if (e.key === "Backspace") {
+                eat(e); this._usingKeys(true);
+                if (!this._find) return this.level.parent ? this._back() : undefined;
+                this._find = this._find.slice(0, -1);
+                return this._applyFind();
+            }
+            const chip = this.caption.contains(document.activeElement);
+            const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+            if (step && root.contains(document.activeElement)) {
+                eat(e); this._usingKeys(true);
+                if (!chip) return this._step(step);
+                const chips = [...this.rowEl.querySelectorAll(".rw-chip")], i = chips.indexOf(document.activeElement);
+                return chips[mod(i + step, chips.length)]?.focus({ preventScroll: true });
+            }
+            if (e.key === "Tab") return this._usingKeys(true);
+            if ((e.key === "Enter" || e.key === " ") && !chip) {
+                if (e.key === " " && this._find) { eat(e); this._find += " "; if (!this._applyFind()) this._find = this._find.slice(0, -1); return; }
+                // The lit one has the focus, so the browser presses it; but Enter with nothing lit only wakes the ring.
+                if (!this.lit && root.contains(document.activeElement)) { eat(e); this._usingKeys(true); this._light(this.level.buttons[0], { shown: true }); }
                 return;
             }
             if (/^[0-9]$/.test(e.key) && !e.shiftKey) {
-                const n = Number(e.key);
-                const list = this.fan ? this.fan.buttons.filter(b => !b.classList.contains("is-hidden")) : this.petals;
-                const btn = n === 0 ? (this.fan ? list[9] : this.hubBtn) : list[n - 1];
+                const n = Number(e.key), btn = n ? this.level.buttons[n - 1] : this.level.buttons[9] ?? this.hubBtn;
                 if (!btn) return;
-                eat();
+                eat(e); this._usingKeys(true);
+                this._light(btn, { shown: true });
                 btn.focus({ preventScroll: true, focusVisible: true });
-                if (kindOf(btn._rwItem) !== "hold") btn.click();
+                if (kindOf(btn._rwItem) !== "hold" && !this._busy) btn.click();
                 return;
             }
-            if (this.fan && this.fan.all.length > 8 && /^[a-z ]$/i.test(e.key) && !(e.key === " " && !this._find)) {
-                eat();
+            if (this.level.parent && this.level.all.length > 8 && /^[a-z]$/.test(e.key) && !this._own.includes(e.code)) {
+                eat(e); this._usingKeys(true);
                 this._find += e.key.toLowerCase();
-                if (!this._applyFind().length) { this._find = this._find.slice(0, -1); if (!(this.fan.pages > 1)) this._applyFind(); }
+                if (!this._applyFind()) this._find = this._find.slice(0, -1);
             }
         }, true);
 
-        // Direction picks: the pointer anywhere in a knot's direction, past the token and out beyond its name,
-        // lights that knot (or, with a fan out, the seed nearest its direction on the outer ring).
-        this._on(window, "pointermove", (e) => {
-            if (e.pointerType !== "mouse" || !this.isOpen || this._busy) return;
-            const pick = this._aim(e.clientX, e.clientY);
-            if (pick && pick !== document.activeElement && !root.contains(e.target?.closest?.(".rw-petal, .rw-seed, .rw-hub"))) {
-                wake();
-                pick.focus({ preventScroll: true, focusVisible: false });
-                // Said here too, not only on focus: a window without focus sends no focus events.
-                this._hovering = true;
-                this._describe(pick);
-            } else if (pick) wake();
-        }, { passive: true });
+        this._on(window, "resize", () => { this._most = null; this._shrink = this._full(); this._applyGeom(); this._fit(); });
+    }
 
-        // A press: right button backs out a step; a left press in a lit direction (off the buttons) picks it;
-        // anywhere else closes the wheel (and still does whatever it does there).
-        let aimed = null;
-        this._on(window, "contextmenu", (e) => { if (this.isOpen && (root.contains(e.target) || this._aim(e.clientX, e.clientY, { any: true }))) e.preventDefault(); }, true);
-        this._on(window, "pointerdown", (e) => {
-            if (this.closing) return;
-            if (e.button === 2) {
-                if (!root.contains(e.target) && !this._aim(e.clientX, e.clientY, { any: true })) return this.close();
-                e.preventDefault(); e.stopPropagation();
-                return this._back();
-            }
-            if (root.contains(e.target)) return;
-            const pick = e.button === 0 && this._aim(e.clientX, e.clientY);
-            if (pick) { e.preventDefault(); e.stopPropagation(); aimed = pick; return; }
-            this.close();
-        }, true);
-        this._on(window, "pointerup", (e) => {
-            if (!aimed) return;
-            const pick = aimed;
-            aimed = null;
-            e.preventDefault(); e.stopPropagation();
-            if (pick.isConnected && this.isOpen) { pick.focus({ preventScroll: true, focusVisible: false }); pick.click(); }
-        }, true);
-        this._on(window, "click", (e) => { if (!root.contains(e.target) && this._aim(e.clientX, e.clientY)) { e.preventDefault(); e.stopPropagation(); } }, true);
-        this._on(window, "resize", () => this._fit());
+    /** One knot on, or back, round the ring. */
+    _step(dir) {
+        const { buttons, lay } = this.level;
+        if (!buttons.length) return;
+        // In the order they hang, which is not the list's when they hang by bearing.
+        const round = buttons.map((b, i) => i).sort((a, b) => lay.slot[a] - lay.slot[b]);
+        const at = round.indexOf(buttons.indexOf(this.lit));
+        this._light(buttons[round[at < 0 ? (dir > 0 ? 0 : round.length - 1) : mod(at + dir, round.length)]], { shown: this._keys });
     }
 }

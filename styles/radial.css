@@ -1,9 +1,8 @@
 /* Elouise Toolbox: her command wheel, the Braid (design/wheel-v3e.html, approved Dec 2026). Shared tokens: elouise-tokens.css.
    Behaviour and layout: scripts/thralls/ui/radial-view.js. The painting: scripts/thralls/ui/radial-braid.js, one canvas
    sized to the wheel. Foundry glue: scripts/thralls/ui/radial-menu.js. Preview: design/radial-menu.html.
-   Everything you see is on the canvas; the buttons here are invisible hit targets over it (keys, focus, screen readers,
-   the deck's own handlers). Only the caption (her Focus flowers, the find line) and the thread back to a token the wheel
-   had to slide off are drawn in HTML. */
+   The ring, its knots and the inscription are on the canvas. In HTML: each knot's name and tip (the knot's own button, for
+   keys, focus, screen readers and the deck's handlers), the switches under the wheel, and the threads to things on the map. */
 
 .elouise-radial {
   --gold: var(--el-vital, #e9c987);
@@ -13,7 +12,7 @@
   --sans: "Signika", "Segoe UI", system-ui, sans-serif;
   --ease: cubic-bezier(.3, 0, .15, 1);
   --hole: 50px;   /* the token: the hub */
-  --tip: 222px;   /* how far a knot's wedge reaches */
+  --serif: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
 
   position: fixed; left: 0; top: 0; width: 0; height: 0;
   z-index: calc(var(--z-index-app, 30) + 1); /* over the map, under Foundry's windows */
@@ -36,31 +35,80 @@
 }
 .elouise-radial.is-open.is-tethered .rw-tether { opacity: .9; }
 
-/* ---- The knots: each button is its whole wedge, clipped by the view ---- */
-.elouise-radial .rw-wheel, .elouise-radial .rw-fans, .elouise-radial .rw-fan { position: absolute; left: 0; top: 0; width: 0; height: 0; }
-.elouise-radial .rw-petal {
-  position: absolute; left: calc(-1 * (var(--tip) + 2px)); top: calc(-1 * (var(--tip) + 2px));
-  width: calc(2 * (var(--tip) + 2px)); height: calc(2 * (var(--tip) + 2px));
-  pointer-events: none; cursor: pointer; outline: none;
+/* The thread from a lit knot to the thing it stands for on the map, and a ring round that thing. */
+.elouise-radial .rw-thread {
+  position: absolute; left: var(--x0, 0); top: var(--y0, 0); height: 1px; width: var(--len, 0); transform-origin: 0 50%; transform: rotate(var(--rot, 0deg));
+  background: linear-gradient(90deg, var(--el-thread-hi, #f3dca8), var(--el-thread, rgba(233, 201, 135, .55))); opacity: 0;
 }
-.elouise-radial.is-open .rw-petal { pointer-events: auto; }
-.elouise-radial .rw-petal[aria-disabled="true"], .elouise-radial .rw-seed[aria-disabled="true"] { cursor: not-allowed; }
-
-/* ---- A fan's seeds, on the outer ring ---- */
-.elouise-radial .rw-seed {
-  position: absolute; left: -20px; top: -20px; width: 40px; height: 40px; border-radius: 50%;
-  pointer-events: none; outline: none;
-  transform: rotate(var(--a)) translateY(calc(-1 * var(--r))) rotate(calc(-1 * var(--a)));
+.elouise-radial .rw-thread::after {
+  content: ""; position: absolute; left: 100%; top: 50%; width: calc(2 * var(--tr, 40px)); height: calc(2 * var(--tr, 40px)); transform: translateY(-50%);
+  border-radius: 50%; border: 1.5px solid var(--el-thread-hi, #f3dca8); box-shadow: 0 0 8px rgba(243, 220, 168, .45), inset 0 0 8px rgba(243, 220, 168, .25);
 }
-.elouise-radial .rw-fan.is-open .rw-seed { pointer-events: auto; cursor: pointer; }
-.elouise-radial .rw-fan.is-open .rw-seed.is-hidden, .elouise-radial .rw-fan.is-closing .rw-seed { pointer-events: none; }
+.elouise-radial.is-open.has-thread .rw-thread { opacity: .95; transition: opacity 160ms var(--ease); }
 
-/* ---- The hub: the token itself (clicked, the Command Hub) ---- */
+/* ---- The ring takes the pointer, so the map under it doesn't; the view reads it by direction ---- */
+.elouise-radial .rw-catch {
+  position: absolute; left: calc(-1 * var(--reach, 200px)); top: calc(-1 * var(--reach, 200px)); width: calc(2 * var(--reach, 200px)); height: calc(2 * var(--reach, 200px));
+  border-radius: 50%; pointer-events: none; touch-action: none;
+}
+.elouise-radial.is-open .rw-catch { pointer-events: auto; }
+.elouise-radial.has-lit .rw-catch { cursor: pointer; }
+
+/* ---- The knots' names ---- */
+.elouise-radial .rw-levels { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 1; }   /* a lit tip lies over the caption */
+.elouise-radial .rw-level { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 110ms linear; }
+.elouise-radial.is-open .rw-level.is-open { opacity: 1; transition: opacity 200ms var(--ease); }
+.elouise-radial .rw-knot {
+  position: absolute; left: 0; top: 0; width: max-content; height: var(--row, 25px); padding: 0 5px; display: flex; align-items: center;
+  pointer-events: none; cursor: pointer; outline: none; transition: opacity 120ms linear;
+  font: 600 14px / 1 var(--serif); letter-spacing: 1.5px; text-transform: uppercase; white-space: nowrap; color: #d8cbe8;
+}
+.elouise-radial .is-dense .rw-knot { font-size: 12.5px; letter-spacing: 1px; }
+.elouise-radial .rw-level.is-open .rw-knot { pointer-events: auto; }
+.elouise-radial .rw-knot.side-r { transform: translate(calc(var(--x) - 5px), var(--y)) translateY(-50%); }
+.elouise-radial .rw-knot.side-l { transform: translate(calc(var(--x) + 5px), var(--y)) translate(-100%, -50%); }
+.elouise-radial .rw-knot.side-t, .elouise-radial .rw-knot.side-b { transform: translate(calc(var(--x)), var(--y)) translate(-50%, -50%); }
+/* readable on any map: a dark edge behind the letters */
+.elouise-radial .rw-t, .elouise-radial .rw-count, .elouise-radial .rw-open {
+  -webkit-text-stroke: 3px rgba(6, 2, 12, .8); paint-order: stroke fill; text-shadow: 0 0 5px rgba(4, 1, 8, .9), 0 1px 2px rgba(4, 1, 8, .9);
+}
+.elouise-radial .rw-count { margin-left: 6px; color: var(--gold); }
+.elouise-radial .rw-open { margin: -3px 0 0 3px; color: #c3a6ee; font-size: 1.45em; line-height: .7; letter-spacing: 0; }
+.elouise-radial .rw-on { display: none; margin-left: 6px; padding: 1.5px 5px 1px; border-radius: 999px; font: 600 9.5px / 1.1 var(--sans); letter-spacing: .4px; color: #2a1c08; background: var(--gold); }
+.elouise-radial .rw-knot[aria-pressed="true"] .rw-on { display: inline-block; }
+.elouise-radial .rw-num {
+  display: none; min-width: 15px; margin-right: 6px; padding: 0 3px; border-radius: 4px; text-align: center; font: 600 10px / 14px var(--sans); letter-spacing: 0;
+  color: var(--bone); background: rgba(20, 12, 32, .9); border: 1px solid rgba(228, 220, 203, .3); box-shadow: none; -webkit-text-stroke: 0;
+}
+.elouise-radial.is-keys .rw-num { display: inline-block; }
+.elouise-radial .rw-knot.is-dim { color: #a79fb8; }
+.elouise-radial .rw-knot[aria-disabled="true"] { color: #8790a3; cursor: not-allowed; }
+/* The lit one, with its tip; the rest step back so its words have room. */
+.elouise-radial.has-lit .rw-knot:not(.is-lit) { opacity: .74; }
+.elouise-radial .rw-knot.is-lit { z-index: 2; color: #fff3d6; }
+.elouise-radial .rw-knot.is-lit .rw-t { text-shadow: 0 0 9px rgba(242, 206, 124, .75), 0 0 5px rgba(4, 1, 8, .9), 0 1px 2px rgba(4, 1, 8, .9); }
+.elouise-radial .rw-knot.is-lit .rw-open { color: var(--gold); }
+.elouise-radial .rw-knot[aria-disabled="true"].is-lit { color: #c3c9d6; }
+.elouise-radial.has-chosen .rw-knot:not(.is-chosen) { opacity: 0; }
+.elouise-radial .rw-tip {
+  position: absolute; top: calc(100% - 2px); max-width: 260px; width: max-content; padding: 3px 8px 4px; border-radius: 7px; opacity: 0; visibility: hidden; pointer-events: none;
+  font: italic 400 13.5px / 1.25 var(--serif); letter-spacing: .2px; text-transform: none; white-space: normal; color: #f2e6cc;
+  background: rgba(14, 9, 22, .86); border: 1px solid rgba(233, 201, 135, .2);
+}
+.elouise-radial .rw-tip:empty { display: none; }
+.elouise-radial .rw-tip.why { color: #eca68a; border-color: rgba(236, 166, 138, .28); }
+.elouise-radial .rw-tip.warn { color: #f1dcaa; }
+.elouise-radial .side-r .rw-tip { left: 0; }
+.elouise-radial .side-l .rw-tip { right: 0; text-align: right; }
+.elouise-radial .side-t .rw-tip, .elouise-radial .side-b .rw-tip { left: 50%; transform: translateX(-50%); text-align: center; }
+.elouise-radial .side-t .rw-tip { top: auto; bottom: calc(100% - 2px); }
+.elouise-radial .rw-knot.is-lit .rw-tip { opacity: 1; visibility: visible; transition: opacity 140ms var(--ease) 60ms; }
+
+/* ---- The hub: the token itself (the Command Hub; in a group, back) ---- */
 .elouise-radial .rw-hub {
   position: absolute; left: calc(-1 * var(--hole)); top: calc(-1 * var(--hole)); width: calc(2 * var(--hole)); height: calc(2 * var(--hole));
   border-radius: 50%; overflow: hidden; cursor: pointer; pointer-events: none; outline: none;
 }
-.elouise-radial div.rw-hub { cursor: default; }
 .elouise-radial.is-open .rw-hub { pointer-events: auto; }
 /* Her face shows only when the wheel slid off her token, so there is no token under it. */
 .elouise-radial .rw-hub-face {
@@ -70,32 +118,39 @@
 .elouise-radial.is-open.is-adrift .rw-hub-face { opacity: .92; }
 /* The words are for screen readers; the canvas says them. */
 .elouise-radial .rw-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.elouise-radial .rw-cap:not(.on) { display: none; }
 
-/* ---- Under the wheel: her Focus flowers, and the find line while a name is typed ---- */
+/* ---- Under the wheel: a line about it, and the switches that need no ring (Focus, damage, attack penalty) ---- */
 .elouise-radial .rw-caption {
   position: absolute; left: 0; top: 0; width: max-content; transform: translate(-50%, var(--cap-y, 190px));
-  display: grid; justify-items: center; gap: 2px; padding: 3px 9px; border-radius: 999px;
-  background: rgba(14, 9, 22, .78); border: 1px solid rgba(233, 201, 135, .22); box-shadow: 0 2px 8px rgba(0, 0, 0, .45);
+  display: grid; justify-items: center; gap: 4px; padding: 5px 12px 6px; border-radius: 12px; pointer-events: none;
+  background: rgba(14, 9, 22, .82); border: 1px solid rgba(233, 201, 135, .22); box-shadow: 0 2px 8px rgba(0, 0, 0, .45);
   opacity: 0; transition: opacity 120ms linear;
 }
-.elouise-radial .rw-caption.is-empty { display: none; }
-.elouise-radial.is-open .rw-caption { opacity: 1; transition: opacity 260ms var(--ease) 380ms; }
-.elouise-radial.is-open.is-settled .rw-caption { transition: opacity 200ms var(--ease), transform 300ms var(--ease); }
-.elouise-radial .rw-sub { font: italic 400 12px / 1.25 "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif; color: #d2c8e2; letter-spacing: .2px; white-space: nowrap; }
-.elouise-radial .rw-sub[hidden] { display: none; }
-.elouise-radial .rw-pips { display: flex; align-items: center; gap: 2px; }
-.elouise-radial .rw-pips[hidden] { display: none; }
-.elouise-radial .rw-pips span { display: none; }
-.elouise-radial .rw-pips img { width: 12px; height: 12px; opacity: .5; }
-.elouise-radial .rw-pips img.on { opacity: 1; filter: drop-shadow(0 0 3px rgba(255, 236, 190, .6)); }
-.elouise-radial .rw-hint { display: none; grid-column: 1 / -1; font-size: 10px; color: var(--text-dim); white-space: nowrap; }
-.elouise-radial.is-finding .rw-hint { display: block; }
-.elouise-radial .rw-hint kbd {
-  display: inline-block; min-width: 14px; margin-right: 3px; padding: 0 3px; border-radius: 4px; font: 600 9.5px / 14px var(--sans);
+.elouise-radial .rw-caption.is-bare { display: none; }
+.elouise-radial.is-open .rw-caption { opacity: 1; pointer-events: auto; transition: opacity 240ms var(--ease) 160ms; }
+.elouise-radial .rw-sub { min-width: 210px; text-align: center; font: italic 400 12.5px / 1.25 var(--serif); color: #d2c8e2; letter-spacing: .2px; white-space: nowrap; }
+.elouise-radial .rw-controls { display: flex; align-items: center; gap: 12px; }
+.elouise-radial .rw-controls[hidden] { display: none; }
+.elouise-radial .rw-control { display: flex; align-items: center; gap: 3px; }
+.elouise-radial .rw-control + .rw-control { padding-left: 12px; border-left: 1px solid rgba(233, 201, 135, .18); }
+.elouise-radial .rw-label { margin-right: 4px; font: 600 10.5px / 1 var(--serif); letter-spacing: .8px; text-transform: uppercase; color: #a99fbe; }
+.elouise-radial .rw-chip {
+  min-width: 27px; height: 24px; padding: 0 6px; display: grid; place-items: center; border-radius: 7px; cursor: pointer; text-align: center;
+  font: 600 12.5px / 1 var(--serif); color: var(--chip, #cdbfe2); background: rgba(120, 90, 170, .14); border: 1px solid rgba(172, 132, 232, .28);
+  transition: background 120ms linear, border-color 120ms linear, color 120ms linear;
+}
+.elouise-radial .rw-chip:hover { background: rgba(172, 132, 232, .3); border-color: rgba(233, 201, 135, .6); }
+.elouise-radial .rw-chip[aria-pressed="true"] { color: #2a1c08; background: linear-gradient(#f3dca8, #d9b26a); border-color: #f3dca8; }
+.elouise-radial .is-pips .rw-chip, .elouise-radial .is-pips .rw-chip[aria-pressed="true"] { min-width: 24px; padding: 0; background: none; border-color: transparent; }
+.elouise-radial .is-pips .rw-chip:hover { border-color: rgba(233, 201, 135, .55); }
+.elouise-radial .rw-chip img { width: 19px; height: 19px; opacity: .55; }
+.elouise-radial .rw-chip[aria-pressed="true"] img { opacity: 1; filter: drop-shadow(0 0 3px rgba(255, 236, 190, .6)); }
+.elouise-radial.is-keys .rw-chip:focus { outline: 2px solid var(--gold-hi); outline-offset: 1px; }
+.elouise-radial .rw-sub kbd {
+  display: inline-block; min-width: 14px; margin-right: 2px; padding: 0 4px; border-radius: 4px; font: 600 9.5px / 13px var(--sans); letter-spacing: 0;
   color: var(--bone); background: rgba(228, 220, 203, .1); border: 1px solid rgba(228, 220, 203, .25); box-shadow: none;
 }
-.elouise-radial .rw-hint b { color: var(--gold-hi); font-weight: 600; }
+.elouise-radial .rw-sub b { color: var(--gold-hi); font-weight: 600; }
 
 /* ---- Quiet: everything at once ---- */
 .elouise-radial.rw-quiet, .elouise-radial.rw-quiet *, .elouise-radial.rw-quiet *::before, .elouise-radial.rw-quiet *::after { transition: none !important; animation: none !important; }
