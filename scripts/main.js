@@ -1,21 +1,24 @@
 // Elouise Toolbox entry point.
 //
-// The module has two parts, loaded in this order:
+// The module has three parts, loaded in this order:
 //   resolve/  saves and damage for area spells (formerly AoE Easy Resolve). Sets up the module API at "setup".
 //   thralls/  the necromancer's thralls, grave spells and Command Deck (formerly Necromancer Thrall Helper).
 //             Registers its interceptors with the resolve part's API at "ready".
-// Both keep their data under the one flag scope "elouise-toolbox"; scripts/shared/flag-scope.js says
+//   nova/     Nova, her summoned companion: her powers, Star Passage and the teleport animation (formerly the
+//             "nova-axiom" module). nova/adopt.mjs takes over what that module left in the world.
+// All keep their data under the one flag scope "elouise-toolbox"; scripts/shared/flag-scope.js says
 // which keys belong to which part. migrate.js moves data left by the two old modules.
 
 import "./resolve/main.js";
 import "./thralls/main.js";
+import "./nova/foundry.mjs";
 import { migrateOldModuleData, migrateClientSettings } from "./migrate.js";
 import { registerSelfTest } from "./selftest/app.js";
 import { registerFpsTest } from "./selftest/fps.js";
 import { registerToolboxSettings } from "./thralls/ui/toolbox-settings.js";
 
 const MODULE_ID = "elouise-toolbox";
-const OLD_MODULES = { "aoe-easy-resolve": "AoE Easy Resolve", "necromancer-thrall-helper": "Necromancer Thrall Helper" };
+const OLD_MODULES = { "aoe-easy-resolve": "AoE Easy Resolve", "necromancer-thrall-helper": "Necromancer Thrall Helper", "nova-axiom": "Elouise’s Axiom · Nova" };
 
 Hooks.once("init", () => {
     migrateClientSettings();

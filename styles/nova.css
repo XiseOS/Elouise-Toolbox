@@ -1,0 +1,248 @@
+.nova-ui-orbit{position:fixed;inset:0;pointer-events:none;z-index:140;color:#f8f3ff}
+.nova-ui-orbit *,.nova-ui-release *{box-sizing:border-box}
+.nova-ui-orbit .nova-ui-badge{
+ position:absolute;display:block;cursor:pointer;pointer-events:auto;
+ padding:0!important;margin:0!important;min-width:0!important;min-height:0!important;
+ appearance:none;border:0!important;background:none!important;box-shadow:none!important;
+ border-radius:50%;overflow:visible;outline:none;
+ animation:nova-appear .19s ease-out both;
+}
+.nova-ui-orbit .nova-ui-badge::before,.nova-ui-orbit .nova-ui-badge::after{display:none!important}
+.nova-ui-orbit .nova-ui-glyph{display:block;width:100%;height:100%;position:relative;pointer-events:none;filter:drop-shadow(0 1px 3px #090115) drop-shadow(0 0 4px #b345fa7d);transition:transform .19s ease,filter .19s ease}
+.nova-ui-orbit .nova-ui-badge[aria-expanded=true] .nova-ui-glyph,.nova-ui-orbit .nova-ui-badge:focus-visible .nova-ui-glyph{transform:scale(1.115);filter:brightness(1.16) drop-shadow(0 0 6px #e596fbbe) drop-shadow(0 0 2px #ffc9679c)}
+.nova-ui-orbit .nova-ui-badge:focus-visible{outline:2px solid #ffdcad;outline-offset:3px}
+.nova-ui-orbit .nova-ui-card{--shine:#e8c6ae;border:1px solid #a68d98;background:linear-gradient(145deg,#2c2240,#131122 65%,#26172e);color:#f7f0ff;box-shadow:0 12px 32px #080718ab}
+.nova-ui-orbit .nova-ui-card{pointer-events:auto;position:absolute;overflow:auto;overscroll-behavior:contain;width:min(264px,calc(100vw - 10px));max-height:calc(100dvh - 10px);padding:0;margin:0;border-radius:9px;animation:nova-appear .16s ease-out both}
+.nova-ui-banner{height:88px;border-bottom:1px solid #b09a9a91;background:radial-gradient(at center,#57416e,#1d1731 75%);overflow:hidden}
+.nova-ui-card .nova-ui-banner-art{display:block;width:100%;height:100%;margin:0;object-fit:cover;object-position:center;border:0;border-radius:0}
+.nova-ui-stats .nova-ui-banner-art{object-fit:contain;filter:drop-shadow(0 0 10px #aa5cfb66)}
+.nova-ui-card-body{padding:10px 14px 14px}
+.nova-ui-eyebrow,.nova-ui-save{color:var(--shine);font:600 10.5px/1.35 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.nova-ui-card h3{color:#fff3e8;font:normal 25px/1.13 Georgia,serif;margin:4px 0 7px;padding:0;border:0;text-shadow:0 2px 5px #110c20}
+.nova-ui-card p,.nova-ui-release p{font:14px/1.5 system-ui,sans-serif;color:#e5dcea;margin:0 0 10px}
+.nova-ui-use{appearance:none;min-height:34px;height:auto;width:100%;margin:9px 0 0;padding:7px 10px;border:1px solid #b4a1b9;border-radius:5px;background:linear-gradient(125deg,#5b426f,#342747);color:#fff5ee;font:600 13px/1.35 system-ui,sans-serif;cursor:pointer}
+.nova-ui-use:hover{filter:brightness(1.2)}
+dl.nova-ui-stats{display:grid;grid-template-columns:1fr auto;margin:0;font:14px/1.4 system-ui,sans-serif;color:#efe9f5}
+dl.nova-ui-stats dt,dl.nova-ui-stats dd{margin:0;padding:5px 0;border-bottom:1px solid #b0a1c436}
+dl.nova-ui-stats dd{text-align:right;font-weight:650;color:#ffddbb}
+dialog.nova-ui-release{
+ position:fixed;inset:0;box-sizing:border-box;margin:auto;isolation:isolate;color-scheme:dark;
+ width:min(90vw,510px);height:fit-content;max-height:96dvh;max-width:98vw;
+ border:1px solid #a68d98;border-radius:12px;padding:24px;
+ color:#f7f0ff;background:#211631;font:16px/1.44 Georgia,serif;text-align:center;
+}
+dialog.nova-ui-release:not([open]){display:none!important}
+dialog.nova-ui-release.nova-pending:not(.nova-has-art){opacity:0;pointer-events:none}
+dialog.nova-ui-release::backdrop{background:radial-gradient(ellipse at 50% 43%,#16072b8c,#050213e8 90%);backdrop-filter:blur(4px)}
+dialog.nova-ui-release .nova-release-live,dialog.nova-ui-release .nova-release-picture{display:none}
+dialog.nova-ui-release.nova-has-art{
+ width:min(97vw,126dvh,1070px);height:auto;aspect-ratio:1475 / 1067;max-height:none;min-height:0;
+ background:none!important;box-shadow:none!important;border:0!important;outline:0!important;
+ border-radius:0;padding:0!important;overflow:visible;animation:nova-unveil .34s cubic-bezier(.15,.66,.28,1) both;
+}
+dialog.nova-ui-release.nova-has-art::before,dialog.nova-ui-release.nova-has-art::after{display:none!important}
+dialog.nova-ui-release.nova-has-art .nova-release-copy{
+ position:absolute!important;margin:-1px!important;padding:0!important;border:0!important;
+ width:1px!important;height:1px!important;white-space:nowrap;clip-path:inset(50%);overflow:hidden;
+}
+dialog.nova-ui-release.nova-has-art .nova-release-picture,
+dialog.nova-ui-release.nova-playing .nova-release-live{
+ display:block;position:absolute;inset:0;z-index:0;width:100%;height:100%;pointer-events:none;
+ max-width:none;max-height:none;user-select:none;border:0;margin:0;padding:0;border-radius:0;background:transparent;
+}
+dialog.nova-ui-release.nova-playing .nova-release-picture{display:none}
+dialog.nova-ui-release:not(.nova-has-art) .nova-choice{width:auto;margin:6px;padding:12px;background:#573963;color:#fff;border:1px solid #e8c19d;border-radius:6px;cursor:pointer}
+dialog.nova-ui-release.nova-has-art .nova-choice{
+ display:block;position:absolute;z-index:1;cursor:pointer;
+ left:var(--region-left);top:var(--region-top);width:var(--region-width);height:var(--region-height);
+ min-height:0!important;min-width:0!important;max-width:none;max-height:none;
+ appearance:none;background:none!important;box-shadow:none!important;border:0!important;
+ margin:0!important;padding:0!important;filter:none!important;outline:0;border-radius:0;
+ -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+}
+dialog.nova-ui-release.nova-has-art .nova-choice::before{display:none}
+dialog.nova-ui-release.nova-has-art .nova-choice::after{
+ content:"";position:absolute;inset:0;clip-path:polygon(0 50%,12% 0,89% 0,100% 50%,89% 100%,12% 100%);
+ pointer-events:none;transition:background .15s ease;
+}
+dialog.nova-ui-release.nova-has-art .nova-choice:hover::after{background:#ffdeee10}
+dialog.nova-ui-release.nova-has-art .nova-choice:active::after{background:#ffdffa38}
+dialog.nova-ui-release.nova-has-art .nova-choice:focus-visible{outline:2px solid #fff4ca;outline-offset:2px;border-radius:22px}
+@keyframes nova-unveil{from{opacity:0;transform:scale(.958)}to{opacity:1;transform:scale(1)}}
+@keyframes nova-appear{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+@media(max-height:440px){.nova-ui-banner{height:50px}.nova-ui-card-body{padding:5px 10px 8px}}
+@media(max-width:530px){
+ dialog.nova-ui-release.nova-has-art .nova-choice{min-height:41px!important;top:calc(76.94% - 20.5px)}
+}
+@media(prefers-reduced-motion:reduce){.nova-ui-orbit *,.nova-ui-release,.nova-ui-release *{animation:none!important;transition:none!important}}
+
+/* The allocation bar is shared by the tabletop and practice field. */
+.nova-bubbles,.nova-bubbles *{box-sizing:border-box}
+.nova-bubbles{
+  width:100%;display:flex;align-items:center;gap:14px;min-width:0;padding:9px 16px 9px 12px;
+  color:#fbf4ff;font:normal 14px/1.35 system-ui,sans-serif;
+  border:1px solid #aa86bc;border-radius:12px;
+  background:radial-gradient(ellipse at 11% 0%,#58346885,transparent 58%),linear-gradient(112deg,#271939,#151126 60%,#1a1731);
+  box-shadow:inset 0 1px #e6d3ff33,inset 0 -12px 30px #130e2940;
+}
+.nova-bubbles.nova-floating{
+  position:fixed;z-index:150;left:50%;transform:translateX(-50%);bottom:min(118px,15vh);
+  width:min(745px,calc(100vw - 28px));pointer-events:auto;
+  box-shadow:0 6px 26px #05021499,0 0 20px #914ee64d,inset 0 1px #e6d3ff33;
+}
+.nova-bubbles .nova-ui-glyph{width:53px;height:53px;flex:none;filter:drop-shadow(0 0 8px #cc73ff5c)}
+.nova-bubble-copy{flex:1;min-width:0;text-align:left}
+.nova-bubble-title{display:flex;align-items:center;gap:12px;color:#ffe9cd;font:normal 21px/1.25 Georgia,serif}
+.nova-bubbles .nova-count{font:600 13px/1.5 system-ui,sans-serif;color:#c0fff3;letter-spacing:.045em;font-variant-numeric:tabular-nums}
+.nova-bubble-instruction{color:#e1d8f4;font-size:13px;margin-top:3px;overflow-wrap:anywhere}
+.nova-bubbles .nova-warning{color:#ffd2b8}
+.nova-bubble-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.nova-bubbles .nova-bubble-actions button{
+  margin:0;padding:10px 13px;min-height:37px;width:auto;height:auto;white-space:nowrap;
+  font:500 14px/1.2 system-ui,sans-serif;cursor:pointer;color:#f5eefc;border:1px solid #766483;
+  background:#251d38;border-radius:6px;box-shadow:none;text-shadow:none;
+}
+.nova-bubbles .nova-bubble-actions .nova-heal-go{
+  background:linear-gradient(165deg,#e2fff7,#84d9da);color:#152138;
+  font-weight:700;border-color:#c3ffe8;min-width:107px;box-shadow:0 0 15px #8df6eb29;
+}
+.nova-bubbles .nova-bubble-actions button:disabled{opacity:.5;cursor:default}
+.nova-bubbles .nova-bubble-actions button:enabled:hover{border-color:#ffdfaf;filter:brightness(1.17)}
+.nova-bubbles .nova-bubble-actions button:focus-visible{outline:2px solid #fff2ce;outline-offset:3px}
+@media(max-width:740px){
+ .nova-bubbles{flex-wrap:wrap;gap:8px;padding:10px}
+ .nova-bubbles .nova-ui-glyph{width:42px;height:42px}
+ .nova-bubble-actions{width:100%;gap:6px}
+ .nova-bubbles .nova-bubble-actions button{flex:1;padding:9px 6px;font-size:13px}
+ .nova-bubble-title{font-size:18px}
+ .nova-bubble-instruction{font-size:12px}
+}
+
+/* Unbinding is a contextual action. The three power orbs stay in place. */
+.nova-ui-orbit .nova-chain-shortcut,.nova-ui-orbit .nova-free{
+  pointer-events:auto;cursor:pointer;margin:0;padding:8px 13px;
+  min-height:34px;height:auto;white-space:nowrap;line-height:1;
+  color:#ffe8c8;font:600 13px/1.3 system-ui,sans-serif;
+  border:1px solid #deb795;border-radius:20px;
+  background:linear-gradient(110deg,#352044,#291942 60%,#482763);
+  box-shadow:0 3px 14px #0f051da3,inset 0 0 15px #8b5bd240;
+}
+.nova-ui-orbit .nova-chain-shortcut{position:absolute;width:auto}
+.nova-ui-orbit .nova-free{margin-top:7px;border-radius:5px;width:100%}
+.nova-ui-orbit .nova-chain-shortcut[hidden],.nova-ui-orbit .nova-free[hidden]{display:none!important}
+.nova-ui-orbit .nova-chain-shortcut:hover{filter:brightness(1.25)}
+.nova-select-chains,.nova-select-chains *{box-sizing:border-box}
+.nova-select-chains{
+  width:100%;display:grid;grid-template-columns:1fr auto;align-items:center;
+  gap:10px 18px;min-width:0;padding:13px 17px;border-radius:12px;
+  border:1px solid #b597ac;color:#fbf4ff;font:normal 14px/1.4 system-ui,sans-serif;
+  background:radial-gradient(ellipse at 9% 0%,#6133757a,transparent 58%),linear-gradient(115deg,#231637,#151126 58%,#211635);
+  box-shadow:inset 0 1px #e6d3ff33,inset 0 -12px 30px #130e2940;
+}
+.nova-select-chains.nova-floating{
+  position:fixed;z-index:150;left:50%;transform:translateX(-50%);bottom:min(118px,15vh);
+  width:min(725px,calc(100vw - 24px));pointer-events:auto;
+  max-height:72vh;overflow:auto;overscroll-behavior:contain;
+  box-shadow:0 6px 26px #05021499,0 0 20px #914ee64d,inset 0 1px #e6d3ff33;
+}
+.nova-chains-intro{display:flex;align-items:center;gap:12px;min-width:0;grid-column:1/-1}
+.nova-select-chains .nova-ui-glyph{width:53px;height:53px;flex:none;filter:drop-shadow(0 0 8px #cc73ff5c)}
+.nova-select-chains .nova-cost{font:600 12px/1.35 system-ui;color:#f8cb86;white-space:nowrap}
+.nova-select-chains .nova-cost:before{content:"◆";margin-right:5px;font-size:11px}
+.nova-chain-names{display:flex;align-items:center;gap:7px;flex-wrap:wrap;max-height:23vh;overflow:auto;grid-column:1/-1;padding:3px 1px}
+.nova-select-chains button{
+  margin:0;padding:9px 13px;min-height:36px;width:auto;height:auto;
+  font:500 14px/1.2 system-ui,sans-serif;cursor:pointer;color:#f5eefc;border:1px solid #766483;
+  background:#251d38;border-radius:6px;box-shadow:none;text-shadow:none;
+}
+.nova-select-chains .nova-captive{
+  display:inline-flex;align-items:center;gap:9px;white-space:normal;overflow-wrap:anywhere;
+  border-radius:20px;background:#1a152b;color:#e3daf6;border-color:#796495;
+}
+.nova-select-chains .nova-captive:before{
+  content:"";display:inline-grid;place-items:center;flex:none;width:15px;height:15px;
+  border-radius:50%;border:1px solid #9785af;font:700 12px/1 system-ui;
+}
+.nova-select-chains .nova-captive[aria-pressed=true]{color:#fff2d6;background:#4d3060;border-color:#ffd399;box-shadow:inset 0 0 12px #9662de3b}
+.nova-select-chains .nova-captive[aria-pressed=true]:before{content:"✓";background:#ffdfac;color:#220f31;border-color:#ffe7bd}
+.nova-select-chains .nova-bubble-actions{grid-column:1/-1;border-top:1px solid #8b77a34a;padding-top:10px}
+.nova-select-chains .nova-count{font:500 13px/1.5 system-ui;color:#e0cfea;margin-right:auto;font-variant-numeric:tabular-nums}
+.nova-select-chains button.nova-release-go{font-weight:650;color:#231531;background:linear-gradient(150deg,#fff1ce,#ecc08f);border-color:#ffe5a7}
+.nova-select-chains button:disabled{opacity:.52;cursor:default}
+.nova-select-chains button:enabled:hover{border-color:#ffdfaf;filter:brightness(1.2)}
+.nova-select-chains button:focus-visible,.nova-ui-orbit .nova-chain-shortcut:focus-visible{outline:2px solid #fff2ce;outline-offset:2px}
+@media(max-width:620px){
+ .nova-select-chains{padding:10px;gap:7px}
+ .nova-select-chains .nova-ui-glyph{width:38px;height:38px}
+ .nova-select-chains .nova-count{width:100%}
+ .nova-select-chains button{padding:9px 8px;font-size:12px}
+ .nova-select-chains .nova-bubble-title{flex-wrap:wrap;gap:2px 8px}
+ .nova-select-chains .nova-bubble-actions{gap:5px}
+}
+@media(min-width:1000px){
+  footer .nova-select-chains{gap:4px 14px;padding-block:9px}
+  footer .nova-select-chains .nova-chains-intro{grid-column:1;grid-row:1}
+  footer .nova-select-chains .nova-chain-names{grid-column:1;grid-row:2}
+  footer .nova-select-chains .nova-bubble-actions{
+    grid-column:2;grid-row:1/3;justify-content:flex-end;display:flex;
+    border-top:0;padding:0;max-width:375px;
+  }
+  footer .nova-select-chains .nova-count{text-align:right;width:100%;margin:0}
+}
+
+/* The GM's Escape controls use the same artwork as Nova's chain ability. */
+.nova-break,.nova-break *{box-sizing:border-box}
+.nova-break{
+ border:1px solid #a48ab0;border-radius:10px;overflow:hidden;
+ color:#f5edff;background:linear-gradient(145deg,#2c1c42,#151125 60%,#241335);
+ font:normal 14px/1.35 system-ui,sans-serif;font-variant-numeric:tabular-nums;
+ text-align:left;white-space:normal;overflow-wrap:anywhere;isolation:isolate;
+}
+.nova-break .nova-break-art{
+ display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:77px;
+ background:linear-gradient(95deg,#120923f7,#26163da3 54%,#290b34a1),url("../assets/nova/bind-card.webp") center/cover;
+ border-bottom:1px solid #ebc493a6;padding:12px;
+}
+.nova-break .nova-break-heading{display:grid;gap:4px;text-shadow:0 2px 6px #03010e}
+.nova-break .nova-break-heading strong{font:600 21px/1.1 Georgia,serif;color:#fff4d9}
+.nova-break .nova-break-heading span{color:#f0dcff;font:500 13px/1.4 system-ui,sans-serif}
+.nova-break .nova-break-dc{
+ flex-shrink:0;font:700 15px/1.3 system-ui,sans-serif;color:#ffe5a7;
+ border:1px solid #ffdf97a8;border-radius:6px;padding:4px 7px;background:#1a102dd1;
+}
+.nova-break .nova-break-row{padding:10px 12px 12px;display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.nova-break .nova-break-row+.nova-break-row{border-top:1px solid #ac8dd55e}
+.nova-break .nova-break-line{display:flex;align-items:center;gap:6px;justify-content:space-between;flex-wrap:wrap}
+.nova-break .nova-break-line strong{color:#fffbff;font-size:15px;line-height:1.35}
+.nova-break .nova-break-need{font-weight:600;color:#ffe2ae}
+.nova-break .nova-break-clear{color:#a1ead9;font-weight:600}
+.nova-break .nova-break-result,.nova-break .nova-break-notice{font:500 14px/1.45 system-ui;color:#edceec}
+.nova-break .nova-break-notice{color:#ffbbbc}
+.nova-break .nova-break-picks{display:grid;grid-template-columns:minmax(0,1.52fr) minmax(0,1fr);gap:6px}
+.nova-break select.nova-break-input,.nova-break button.nova-break-roll{
+ width:100%;display:block;min-width:0;margin:0;height:35px;cursor:pointer;box-shadow:none;
+ appearance:none;border-radius:6px;border:1px solid #9075ad;
+ font:500 14px/1.2 system-ui,sans-serif;letter-spacing:normal;color:#f5eefe;
+ padding:0 18px 0 7px;text-align:left;text-shadow:none;background-color:#1a142c;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 9'%3E%3Cpath d='M1 1L6 6 11 1' stroke='%23dcc2f4' fill='none' stroke-width='1.5'/%3E%3C/svg%3E");
+ background-repeat:no-repeat;background-size:10px 8px;background-position:right 6px center;
+}
+.nova-break select.nova-break-input option{background:#201432;color:#fff}
+.nova-break button.nova-break-roll{
+ color:#2a1432;font-weight:700;border-color:#ffe8b7;text-align:center;padding:0 8px;
+ background:linear-gradient(135deg,#fff1ce,#ecc393 85%);transition:box-shadow .16s ease;
+}
+.nova-break button.nova-break-roll:not(:disabled):hover{box-shadow:0 0 13px #d391ff69;filter:brightness(1.09)}
+.nova-break :is(button,select):focus-visible{outline:2px solid #ffe6af;outline-offset:2px}
+.nova-break :disabled{opacity:.68;cursor:wait}
+.nova-route .nova-bubble-title{flex-wrap:wrap;gap:3px 12px}
+.nova-route.nova-bubbles .nova-count{color:#ffdc94;max-width:250px;overflow-wrap:anywhere}
+.nova-route.nova-bubbles .nova-heal-go{background:linear-gradient(165deg,#fff1ce,#e7b5ff);border-color:#ffdfbd;color:#231137}
+.nova-route .nova-ui-glyph{object-fit:contain;background:none;border:0}
+.nova-route.nova-bubbles{border-color:#d6ad93;background:radial-gradient(ellipse at 2% 20%,#82387280,transparent 58%),linear-gradient(122deg,#261337,#100e27 68%,#291949)}
+.nova-route.nova-floating{width:min(792px,calc(100vw - 32px));bottom:min(103px,12vh)}
+.nova-route .nova-bubble-instruction{font-size:14px}
+.nova-route .nova-bubble-copy{overflow-wrap:anywhere}
+.nova-ui-orbit .nova-ui-card.nova-ui-passage .nova-ui-use{background:linear-gradient(120deg,#623397,#342059);border-color:#d2a582}
+.nova-ui-orbit .nova-ui-card.nova-ui-passage .nova-ui-banner{height:auto;aspect-ratio:3/1}
+.nova-ui-orbit .nova-ui-card.nova-ui-passage{width:min(310px,calc(100vw - 10px))}

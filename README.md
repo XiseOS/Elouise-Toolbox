@@ -1,6 +1,6 @@
 # Elouise Toolbox
 
-A Foundry VTT module for our Pathfinder 2e game. Elouise can summon and command thralls, cast grave spells and resolve saving throws and damage for area effects.
+A Foundry VTT module for our Pathfinder 2e game. Elouise can summon and command thralls, cast grave spells, summon her companion Nova and resolve saving throws and damage for area effects.
 
 ## Installation
 
@@ -13,11 +13,17 @@ Use Foundry VTT **14** with **Pathfinder 2e** and **socketlib**. Dicer 1.4 or ne
    https://github.com/XiseOS/Elouise-Toolbox/releases/latest/download/module.json
    ```
 
-3. In the world, enable socketlib and Elouise Toolbox. Disable the standalone **AoE Easy Resolve** and **Necromancer Thrall Helper** modules before enabling the toolbox. Both are built in.
+3. In the world, enable socketlib and Elouise Toolbox. Disable the standalone **AoE Easy Resolve**, **Necromancer Thrall Helper** and **Elouise’s Axiom · Nova** modules before enabling the toolbox. All three are built in.
 
 For future versions, use **Update** in Foundry's Add-on Modules tab.
 
 If you installed the original ZIP manually, it has no update URL. With Foundry stopped, back up the world and move the old `elouise-toolbox` folder outside `Data/modules`. Restart Foundry and install from the manifest above once. The module ID stays the same.
+
+## Nova
+
+Select Elouise and run the **Summon Nova** macro, or send `/nova-axiom` in chat. The GM's client creates the macro on first load. Hover over Nova for her powers. Her full guide is in [`scripts/nova/README.txt`](scripts/nova/README.txt).
+
+If the world used the standalone **Elouise’s Axiom · Nova** module, turn it off and reload. The toolbox then takes over its macro, a Nova who is still summoned and any Astral Chains. While the standalone module is on, the toolbox's copy stays off.
 
 ## Migrating from the standalone modules
 

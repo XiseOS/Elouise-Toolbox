@@ -85,7 +85,7 @@ const setupTests = [
             h.log(`Elouise Toolbox ${mod.version}, Foundry ${game.version}, ${game.system.id} ${game.system.version}`);
             h.assert(game.system.id === "pf2e", "The game system isn't PF2e.");
             h.assert(game.modules.get("socketlib")?.active, "socketlib isn't active: players' summons and deletions can't reach the GM.");
-            for (const id of ["aoe-easy-resolve", "necromancer-thrall-helper"]) {
+            for (const id of ["aoe-easy-resolve", "necromancer-thrall-helper", "nova-axiom"]) {
                 h.check(!game.modules.get(id)?.active, `${id} is still active alongside Elouise Toolbox: everything would run twice.`);
             }
             h.assert(mod.api?.registerInterceptor && mod.api?.runInterceptors, "The module API (registerInterceptor / runInterceptors) is missing.");

@@ -1,8 +1,8 @@
 {
   "id": "elouise-toolbox",
   "title": "Elouise Toolbox",
-  "description": "Elouise's Puppeteer necromancer tools for Pathfinder 2e. Manage thralls and grave spells, and resolve saves and damage for area effects.",
-  "version": "0.2.9",
+  "description": "Elouise's Puppeteer necromancer tools for Pathfinder 2e. Manage thralls and grave spells, summon her companion Nova, and resolve saves and damage for area effects.",
+  "version": "0.4.0",
   "socket": true,
   "authors": [
     {
@@ -48,6 +48,11 @@
         "id": "necromancer-thrall-helper",
         "type": "module",
         "reason": "Elouise Toolbox contains its own copy. Turn Necromancer Thrall Helper off."
+      },
+      {
+        "id": "nova-axiom",
+        "type": "module",
+        "reason": "Elouise Toolbox contains its own copy of Nova. Turn Elouise’s Axiom · Nova off."
       }
     ]
   },
@@ -62,7 +67,8 @@
     "styles/radial.css",
     "styles/picker.css",
     "styles/sheet.css",
-    "styles/toolbox-settings.css"
+    "styles/toolbox-settings.css",
+    "styles/nova.css"
   ],
   "languages": [
     {

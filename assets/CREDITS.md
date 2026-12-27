@@ -125,3 +125,8 @@ going), made for this module from noise and sine waves by `tools/make_spirit_sou
 `sheet/*.webp` and `sheet/*.webm` are original art made for this module (December 2026) with OpenAI image generation through the Codex CLI,
 then cut by [`design/sheet-art.py`](../design/sheet-art.py). The ink stains (`drop-*`, `spread`, `dry`) are made from noise by
 [`design/sheet-ink.py`](../design/sheet-ink.py).
+
+## `nova/` — Nova
+
+`nova/*.webp` and `nova/sounds/*.ogg` came with the standalone “Elouise’s Axiom · Nova” module (author listed there as
+Path of the Heroes). Her teleport animation, `scripts/nova/star-passage.mjs`, is drawn in code and uses no image files.

@@ -17,9 +17,15 @@ export const RESOLVE_KEYS = new Set([
     "parsedResults", "spellRank", "undo", "cardMessageId", "hideRollDamage", "effectsOnly"
 ]);
 
+/** Nova's own data (scripts/nova/): her token and actor, her macro, chat requests, and the Astral Chains on a captive. */
+export const NOVA_KEYS = new Set([
+    "novaSummon", "novaChain", "novaUnbound", "novaEscapeOffers", "novaGateReply", "novaPassage",
+    "novaLauncher", "novaEntrance", "novaRequest", "novaScene", "novaTokenId"
+]);
+
 /** True when the document carries flags written by the thralls part (not only spell-resolution flags). */
 export function hasThrallFlags(doc) {
     const flags = doc?.flags?.[MODULE_ID];
     if (!flags || typeof flags !== "object") return false;
-    return Object.keys(flags).some(k => !RESOLVE_KEYS.has(k));
+    return Object.keys(flags).some(k => !RESOLVE_KEYS.has(k) && !NOVA_KEYS.has(k));
 }

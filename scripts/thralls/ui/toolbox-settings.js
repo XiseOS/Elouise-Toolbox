@@ -14,7 +14,7 @@ const { ApplicationV2 } = foundry.applications.api;
 
 const GROUPS = [
     { id: "look", label: "Animation & sound", icon: "wisp",
-        keys: ["canvasAnimations", "deckQuiet", "summonAnimationStyle", "spiritSounds", "spiritSoundVolume", "spiritWalkWall", "smoothWalk"] },
+        keys: ["canvasAnimations", "deckQuiet", "summonAnimationStyle", "spiritSounds", "spiritSoundVolume", "spiritWalkWall", "starPassageQuality", "smoothWalk"] },
     { id: "deck", label: "Deck & sheet", icon: "book",
         keys: ["herSheet", "deckThrallList", "followSelection", "requireNecromancer", "promptEndCombatCleanup", "notificationLevel"] },
     { id: "chat", label: "Chat", icon: "quill",

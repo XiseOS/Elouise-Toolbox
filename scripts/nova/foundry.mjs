@@ -1,0 +1,598 @@
+import {gateGM} from "./gate-gm.mjs";
+import {site,traveler,sizeOf} from "./passage-rules.mjs";
+import {choosePassage,answerPassage,waitingPassage,paintPassage,marker,route} from "./passage.mjs";
+import {travelMs,travelling,isLanding,isPlaying,initTravel,depart} from "./travel.mjs";
+import {powers,planCast,shapeOf,center,distance,vacant,landing} from "./rules.mjs";
+import {resolve,rollBeam,rollBubbles,expireChains,bonds,ownBonds,releasePlan,actionRecord,spend} from "./actions.mjs";
+import {escapeDC,penalties,resultLine,outcome} from "./chain-check.mjs";
+import {escapeBonds,escapeState,offerFor,matchOffer} from "./escape.mjs";
+import {escapePanel} from "./escape-ui.mjs";
+import {allocations} from "./healing.mjs";
+import {showMenu,confirmEnd,prepareMenu,chooseBubbles,chooseChains} from "./ui.mjs";
+import {preloadFX,playFX,travelCue,drawAura,drawAim,drawBonds,drawBubbleChoices,drawChainChoice} from "./fx.mjs";
+
+import {adoptNova} from "./adopt.mjs";
+import {regatherSpirit} from "../thralls/system/spirit-form.js";
+import {projectCast} from "./geometry.mjs";
+const ID="elouise-toolbox",base="modules/"+ID+"/assets/nova/",portrait=base+"nova.webp";
+// The standalone nova-axiom module does all of this too. While it is on, this copy stays asleep.
+let awake=true;
+const on=(event,fn)=>Hooks.on(event,(...args)=>awake?fn(...args):undefined);
+const mark=d=>d?.getFlag(ID,"novaSummon");
+const now=()=>game.time.serverTime;
+const lead=()=>game.users.activeGM?.id===game.user.id;
+const owns=(d,u)=>!!u&&(u.isGM||d?.actor?.testUserPermission(u,"OWNER"));
+const uid=()=>foundry.utils.randomID();
+const warn=m=>ui.notifications.warn(m);
+const novaFor=d=>Array.from(d.parent.tokens).find(t=>mark(t)?.caster===d.id);
+const ready=d=>!!mark(d)&&now()-mark(d).born>=3800&&!mark(d).ending;
+const casting=d=>{
+ if(travelling(d.id))return true;
+ const s=mark(d),c=s?.cast;
+ return (!!c&&now()-c.start<(powers[c.kind]?.duration??0))||now()-(s?.lastPassage?.start??-Infinity)<travelMs;
+};
+const escapeHtml=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+let queue=Promise.resolve(),menu,menuToken,aim,mouse,hud,frame;
+const seen=new Set(),masked=new WeakMap();
+function enqueue(job){queue=queue.then(job).catch(e=>{console.error(ID,e);warn(e.message);});return queue;}
+function board(){return canvas.app?.canvas??canvas.app?.view;}
+function project(p){
+ const rect=board().getBoundingClientRect(),v=canvas.stage.toGlobal(p);
+ return {x:rect.left+v.x*rect.width/canvas.app.screen.width,y:rect.top+v.y*rect.height/canvas.app.screen.height};
+}
+function scenePoint(e){
+ const rect=board().getBoundingClientRect();
+ return canvas.stage.toLocal({x:(e.clientX-rect.left)*canvas.app.screen.width/rect.width,y:(e.clientY-rect.top)*canvas.app.screen.height/rect.height});
+}
+function screen(t){
+ const a=project(t.center),b=project({x:t.center.x+t.w/2,y:t.center.y});return {...a,r:Math.max(4,Math.hypot(b.x-a.x,b.y-a.y))};
+}
+function under(p){return canvas.tokens.placeables.slice().reverse().find(t=>t.visible&&t.bounds.contains(p.x,p.y));}
+function whisper(user,content){return ChatMessage.create({whisper:[user.id],content:escapeHtml(content)});}
+function releaseOwner(caster,state,user){
+ if(user?.isGM)return true;
+ if(!owns(caster,user))return false;
+ const players=Array.from(game.users).filter(u=>!u.isGM&&owns(caster,u));
+ const assigned=players.filter(u=>u.character?.id===caster.actorId);
+ const candidates=assigned.length?assigned:players;
+ const selected=candidates.find(u=>u.id===state.invoker)??candidates.sort((a,b)=>a.id.localeCompare(b.id))[0];
+ return selected?.id===user.id;
+}
+function selected(){
+ const list=canvas.tokens.controlled;
+ if(list.length===1)return list[0].document;
+ if(!list.length){const mine=canvas.tokens.placeables.filter(t=>game.user.character&&game.user.character.id===t.document.actorId);if(mine.length===1)return mine[0].document;}
+}
+async function request(d,kind,target){
+ const gm=game.users.activeGM;if(!gm)return warn("An active GM is needed for Nova.");
+ await ChatMessage.create({content:"Nova · "+escapeHtml(kind==="passage"?"Star Passage":kind==="unbind"?"Release Chains":powers[kind]?.name??kind),whisper:[gm.id],
+  flags:{[ID]:{novaRequest:{scene:d.parent.id,token:d.id,kind,target,nonce:mark(d)?.nonce??null}}}});
+}
+async function dismiss(nova){
+ const s=mark(nova);
+ if(!s)return;
+ const caster=nova.parent.tokens.get(s.caster);
+ if(casting(nova))return warn("Wait for Nova’s power to finish.");
+ if(!ready(nova))return warn("Nova is still arriving or departing.");
+ if(!releaseOwner(caster,s,game.user))return warn("Elouise’s player or a GM can dismiss Nova.");
+ stopAim();close();
+ if(await confirmEnd()&&nova.parent.tokens.get(nova.id)&&mark(nova)?.born===s.born)await request(nova,"dismiss");
+}
+async function activate(){
+ if(!canvas.ready)return warn("Select Elouise’s token.");
+ const d=selected();if(!d?.actor||!owns(d,game.user))return warn("Select Elouise or her Nova.");
+ const nova=mark(d)?d:novaFor(d);
+ if(nova)return dismiss(nova);
+ if(d.actor.hasCondition("unconscious"))warn("Elouise must be conscious to summon Nova.");
+ else await request(d,"summon");
+}
+async function summon(d,user){
+ if(novaFor(d)||mark(d)||d.actor.hasCondition("unconscious"))return;
+ const pos=landing(d);if(!pos)return whisper(user,"Nova needs an empty space next to Elouise.");
+ const tokenId=uid(),ownership={...d.actor.ownership};
+ for(const u of game.users)if(!u.isGM&&owns(d,u))ownership[u.id]=3;
+ const token={name:"Nova",actorLink:true,texture:{src:portrait},movementAction:"blink",width:1,height:1,disposition:d.disposition,sight:{enabled:true}};
+ const actor=await Actor.create({name:"Nova",type:"npc",img:portrait,ownership,prototypeToken:token,
+  flags:{[ID]:{novaTokenId:tokenId,novaScene:d.parent.id}},system:{details:{level:{value:15},alliance:d.actor.alliance},traits:{size:{value:"sm"}},
+  attributes:{hp:{max:218,value:218},ac:{value:36},speed:{value:60}},perception:{mod:26},saves:{fortitude:{value:25},reflex:{value:29},will:{value:27}}}});
+ try{
+  const [created]=await d.parent.createEmbeddedDocuments("Token",[{...token,...pos,_id:tokenId,actorId:actor.id,elevation:d.elevation,hidden:d.hidden,
+   ...(d.level?{level:d.level?.id??d.level}:{}),
+   flags:{[ID]:{novaSummon:{caster:d.id,invoker:user.id,born:now(),nonce:uid()}},pf2e:{autoscale:false}}}],{keepId:true});
+  if(!created.hidden)await ChatMessage.create({content:"Elouise summons Nova.",flags:{[ID]:{novaEntrance:{scene:d.parent.id,token:created.id,born:mark(created).born}}}});
+ }catch(e){if(!d.parent.tokens.get(tokenId))await actor.delete();throw e;}
+}
+async function cleanActor(d){
+ const actor=game.actors.get(d.actorId);
+ if(actor?.getFlag(ID,"novaTokenId")===d.id&&actor.getFlag(ID,"novaScene")===d.parent.id)await actor.delete();
+}
+async function releaseChains(d,ids,user,s,record){
+ if(record?.spent>=3)return whisper(user,"Nova has no action left to release chains this turn.");
+ const plan=releasePlan(d,ids);
+ if(!plan)return whisper(user,"The selection changed. Choose creatures still held by this Nova.");
+ const freed=[];
+ for(const {t,items} of plan){
+  try{
+   const removed=await t.actor.deleteEmbeddedDocuments("Item",items);
+   if(removed.length)freed.push(t);
+  }catch(error){console.error(ID,"Could not remove Astral Chains",error);}
+ }
+ if(!freed.length)return whisper(user,"No chains were removed. No action spent.");
+ const actions=spend(record,"unbind");
+ await d.setFlag(ID,"novaSummon",{...s,nonce:uid(),actions});
+ const names=freed.map(t=>escapeHtml(t.name)).join(", ");
+ const partial=freed.length<plan.length?" Some chains could not be removed.":"";
+ const left=actions?" · "+(3-actions.spent)+" Nova action"+(actions.spent===2?"":"s")+" remaining":"";
+ await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:d.actor,token:d}),
+  content:"<b>Release Chains · 1 action</b>"+left+"<p>Nova lifts her chains from "+names+"."+partial+"</p>",
+  flags:{[ID]:{novaUnbound:{scene:d.parent.id,start:now(),ids:freed.map(t=>t.id),cost:1}}}});
+}
+async function handle(q,user){
+ const d=game.scenes.get(q.scene)?.tokens.get(q.token);if(!d?.actor||!owns(d,user))return;
+ if(q.kind==="summon")return summon(d,user);
+ if(q.kind==="escape")return resolveEscape(d,q.target,user);
+ const s=mark(d);if(!s||s.nonce!==q.nonce)return;
+ const caster=d.parent.tokens.get(s.caster);if(!caster?.actor||!owns(caster,user))return;
+ if(q.kind==="dismiss"){
+  if(!ready(d)||casting(d)||!releaseOwner(caster,s,user))return;
+  if(!caster.actor.hasCondition("unconscious"))await caster.actor.increaseCondition("unconscious");
+  await d.delete();return;
+ }
+ if((q.kind!=="passage"&&q.kind!=="unbind"&&!Object.hasOwn(powers,q.kind))||!ready(d)||d.actor.system.attributes.hp.value<=0||d.actor.hasCondition("unconscious"))return;
+ if(casting(d))return whisper(user,"Nova is still channeling.");
+ const record=actionRecord(d);
+ if(q.kind==="passage")return gate.start(d,q.target,user,s,record);
+ if(record&&s.lastPassage?.turn===record.turn&&q.kind!=="unbind"&&spend(record,q.kind).spent>3)
+  return whisper(user,"Nova has too few actions left after Star Passage.");
+ if(q.kind==="unbind")return releaseChains(d,q.target,user,s,record);
+ const plan=planCast(d,q.kind,q.target);
+ if(!plan?.shape.valid)return whisper(user,powers[q.kind].hint);
+ const {shape,targets}=plan;
+ const cast={kind:q.kind,start:now(),id:uid(),shape,ids:targets.map(t=>t.id)};
+ await d.setFlag(ID,"novaSummon",{...s,nonce:uid(),cast,actions:spend(record,q.kind)});
+ // Freeze the geometry and the affected creatures at the click. Apply results on impact.
+ const apply=async()=>{
+  if(!d.parent.tokens.get(d.id)||!mark(d))return;
+  const lines=[],offers=[];
+  const roll=q.kind==="heal"?await rollBubbles():q.kind==="laser"&&targets.length?await rollBeam():null;
+  const living=cast.ids.map(id=>d.parent.tokens.get(id)).filter(target=>target?.actor&&!target.hidden);
+  for(const {target,count} of allocations(living,t=>t.actor.uuid)){
+   let outcome;
+   try{
+    outcome=await resolve(d,target,q.kind,roll,q.kind==="heal"?count:1);
+    if(q.kind==="bind"){
+     const item=ownBonds(d,target)[0];
+     if(!item)throw Error("No Astral Chains condition was created.");
+     offers.push(offerFor(target,item));continue;
+    }
+   }
+   catch(error){console.error(ID,error);outcome="Could not resolve this creature. "+error.message;}
+   lines.push("<b>"+escapeHtml(target.name)+"</b> · "+escapeHtml(outcome));
+  }
+  if(offers.length){
+   const names=offers.map(o=>escapeHtml(o.name)).join(", ");
+   const summary='<div class="nova-escape-summary"><b>Astral Chains · Escape DC '+escapeDC+
+    '</b><p>Immobilized · '+names+'.</p>Escape costs 1 action. Roll Athletics, Acrobatics or an unarmed check. Select the bound token and use <code>/nova-escape</code>.</div>';
+   await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:d.actor,token:d}),
+    content:summary+(lines.length?"<p>"+lines.join("<br>")+"</p>":""),
+    flags:{[ID]:{novaEscapeOffers:{scene:d.parent.id,offers}}}});
+   return;
+  }
+  const header="<b>"+powers[q.kind].name+"</b>"+(q.kind==="heal"?" · "+roll.total+" HP per bubble":roll?" · "+roll.total+" force":"");
+  await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:d.actor,token:d}),content:header+"<p>"+(lines.join("<br>")||"No creatures caught.")+"</p>"});
+ };
+ setTimeout(()=>enqueue(apply),Math.max(0,cast.start+powers[q.kind].impact-now()));
+}
+const gate=gateGM({mark,owns,ready,casting,lead,now,uid,whisper,enqueue,escapeHtml});
+let offers=[],liveOffer=null;
+function landingMarker(v){
+ if(!v?.point)return;
+ const p=project(v.point),corner=project({x:v.x,y:v.y});
+ const w=2*Math.abs(p.x-corner.x),h=2*Math.abs(p.y-corner.y);
+ return {...p,r:Math.min(w,h)/2,w,h,error:v.error};
+}
+function beginPassage(t){
+ const d=t.document;
+ if(!owns(d,game.user)||!ready(d)||casting(d)||!t.visible)return;
+ if(actionRecord(d)?.spent>1)return warn("Nova needs two actions for Star Passage.");
+ if(!game.users.activeGM)return warn("An active GM is needed for Star Passage.");
+ if(liveOffer)return warn("Finish your current invitation first.");
+ const nonce=mark(d).nonce,find=id=>d.parent.tokens.get(id);
+ aim={t,kind:"passage",nonce};
+ aim.picker=choosePassage({
+  lookup(id){const token=find(id);return token?.object?.visible?traveler(d,token):null;},
+  landing:(id,p,prev)=>site(d,find(id),p,prev,false),
+  onCancel:stopAim,
+  onCast(picks){
+   stopAim();
+   if(!t.visible||!ready(d)||casting(d)||nonce!==mark(d).nonce)return warn("Nova changed. Make a fresh selection.");
+   request(d,"passage",picks).catch(err=>warn(err.message));
+  }
+ });
+}
+async function replyOffer(q){
+ const gm=game.users.activeGM;
+ if(!gm)return warn("Nova needs an active GM. No travel requested.");
+ await ChatMessage.create({whisper:[gm.id],content:"Star Passage · "+(q.cancel?"Cancelled":q.point?"Accepted":"Declined"),
+  flags:{[ID]:{novaGateReply:q}}});
+}
+function finishOffer(){
+ const state=liveOffer;liveOffer=null;
+ if(state){clearTimeout(state.timer);state.picker?.remove();}
+}
+function answer(q){
+ if(!liveOffer)return;
+ const {event}=liveOffer;
+ finishOffer();
+ replyOffer({id:event.id,index:event.index,...q}).catch(e=>warn(e.message));nextOffer();
+}
+function nextOffer(){
+ if(liveOffer||!offers.length)return;
+ const e=offers.shift();
+ if(e.until<=now())return nextOffer();
+ close();stopAim();
+ const scene=game.scenes.get(e.scene),nova=scene?.tokens.get(e.token),target=scene?.tokens.get(e.traveler);
+ const state=liveOffer={event:e,nova,target};
+ state.timer=setTimeout(()=>{if(liveOffer===state){finishOffer();nextOffer();}},Math.max(1,e.until-now()));
+ if(e.type==="waiting"){
+  state.picker=waitingPassage({text:"Waiting for the travelers to accept their tiles.",onCancel:()=>answer({cancel:true})});return;
+ }
+ if(!canvas.ready||canvas.scene!==scene||!nova||!target||!owns(target,game.user)||!target.object?.visible){
+  warn("Star Passage needs your character’s scene open. Nova can invite you again.");return answer({point:null});
+ }
+ const landing=p=>site(nova,target,p,[],false);
+ state.picker=answerPassage({name:target.name,initial:landing(e.point),landing,onReply:point=>answer({point})});
+}
+function receiveOffer(msg){
+ const e=msg.getFlag(ID,"novaPassage");
+ if(!msg.author?.isGM||!e)return;
+ if(e.type==="end"){
+  offers=offers.filter(o=>o.id!==e.id);
+  if(liveOffer?.event.id===e.id){finishOffer();nextOffer();}
+ }else if(e.recipient===game.user.id&&["waiting","offer"].includes(e.type)&&e.until>now()){
+  offers.push(e);nextOffer();
+ }
+}
+function offerPaint(c,ms){
+ const {picker,target}=liveOffer;
+ if(!target?.object?.visible||target.parent!==canvas.scene)return;
+ const a=screen(target.object),b=landingMarker(picker.dest);
+ route(c,a,b,0,ms/1000);marker(c,a,0,ms/1000);marker(c,b,0,ms/1000,true);
+ if(mouse){
+  const at=scenePoint({clientX:mouse.x,clientY:mouse.y});
+  marker(c,landingMarker(picker.preview(at)),1,ms/1000,true,true);
+ }
+}
+
+function castPoints(shape,targets){
+ const a=project(shape.source),b=project({x:shape.source.x+1,y:shape.source.y});
+ return projectCast(shape,targets.map(shapeOf),project,Math.hypot(b.x-a.x,b.y-a.y));
+}
+// The same active GM who resolves casts also rolls Escape. Other clients can
+// choose a statistic, never the bonus, die, DC, degree or item to delete.
+const cards=new Set();
+function updateCards(){
+ for(const card of cards){
+  if(!card.root.isConnected)cards.delete(card);
+  else card.refresh();
+ }
+}
+function offerState(t,offer){
+ const item=matchOffer(t,offer);if(!item)return null;
+ const {methods,...rest}=escapeState(t,item);
+ return {name:t.name,...rest,methods:methods.map(({key,mod,detail})=>({key,mod,detail}))};
+}
+function submitEscape(t,offer,pick){
+ if(!t?.actor||!owns(t,game.user))return warn("Select a creature you control.");
+ const target={...offer,...pick};
+ if(!lead())return request(t,"escape",target);
+ return enqueue(()=>handle({kind:"escape",scene:t.parent.id,token:t.id,target},game.user));
+}
+on("renderChatMessageHTML",(m,html)=>{
+ if(!game.user.isGM||!m.author?.isGM)return;
+ const data=m.getFlag(ID,"novaEscapeOffers");
+ if(!Array.isArray(data?.offers)||!data.offers.length||!data.offers.every(o=>o?.token&&o?.item))return;
+ const scene=game.scenes.get(data.scene);
+ if(!scene)return;
+ const token=offer=>scene.tokens.get(offer.token);
+ const host=html.querySelector(".nova-escape-summary")??html.querySelector(".message-content")??html;
+ if(host.querySelector(".nova-break"))return;
+ // Keep unrelated chat content such as partial-cast warnings.
+ if(host.classList.contains("nova-escape-summary"))host.replaceChildren();
+ const card=escapePanel(host,data.offers,offer=>offerState(token(offer),offer),
+  (offer,pick)=>Promise.resolve(submitEscape(token(offer),offer,pick)).catch(e=>warn(e.message)));
+ cards.add(card);
+});
+for(const event of ["createItem","updateItem","deleteItem","updateActor","updateCombat","deleteCombat","deleteToken","canvasReady"]){
+ on(event,()=>{if(cards.size)queueMicrotask(updateCards);});
+}
+async function resolveEscape(d,pick,user){
+ let attempt;
+ try{attempt=await escapeBonds(d,pick);}
+ catch(error){return whisper(user,error.message);}
+ const {roll,result,otherChains}=attempt,freed=result.grade>=2;
+ const name=escapeHtml(d.name),users=Array.from(game.users).filter(u=>u.isGM||u.id===user.id).map(u=>u.id);
+ const suffix=freed&&otherChains?" Another binding still holds this creature.":"";
+ const line=freed&&otherChains?"One binding broke.":outcome(result.grade);
+ updateCards();
+ await ChatMessage.create({whisper:users,rolls:[roll],
+  content:"<b>"+name+" · Escape · 1 action</b><p>"+escapeHtml(resultLine(result))+"</p><b>"+line+suffix+"</b>"});
+ // The roll details stay private, but the same release cue is visible to the table.
+ if(freed&&!d.hidden)await ChatMessage.create({
+  content:"<b>"+name+"</b> breaks "+(otherChains?"one set of ":"")+"Nova’s Astral Chains.",
+  flags:{[ID]:{novaUnbound:{scene:d.parent.id,start:now(),ids:[d.id],cost:0,escape:true}}}
+ });
+}
+function escapeSelected(skill,penalty){
+ const t=canvas.ready&&selected();
+ if(!t?.actor||!owns(t,game.user))return warn("Select the creature held by Astral Chains.");
+ const item=bonds(t.actor)[0];
+ if(!item)return warn("No Astral Chains are holding this creature.");
+ const state=escapeState(t,item);
+ if(state.locked)return warn("Wait until this creature’s next turn to try Escape again.");
+ if(!state.methods.length)return warn("This creature has no available Escape check.");
+ const method=skill?state.methods.find(m=>m.key===skill):state.methods[0];
+ const map=penalty==null?state.penalty:Number(penalty);
+ if(!method||!penalties.includes(map))return warn("Choose Athletics, Acrobatics or Unarmed and a penalty of 0, 5 or 10.");
+ return submitEscape(t,offerFor(t,item),{skill:method.key,penalty:map,revision:state.revision});
+}
+Hooks.once("init",()=>{
+ awake=!game.modules.get("nova-axiom")?.active;
+ if(!awake)return;
+ game.modules.get(ID).nova={activate,escape:escapeSelected};
+ initTravel(onTravel,regatherSpirit);
+});
+Hooks.once("ready",async()=>{
+ if(!awake)return;
+ if(lead())await adoptNova();
+ preloadFX(base);void prepareMenu();
+ if(lead()&&!game.macros.some(m=>m.getFlag(ID,"novaLauncher")))await Macro.create({name:"Summon Nova",type:"chat",command:"/nova-axiom",img:portrait,ownership:{default:2},flags:{[ID]:{novaLauncher:true}}});
+});
+on("chatMessage",(_,text)=>{
+ const [cmd,skill,penalty]=text.trim().toLowerCase().split(/\s+/);
+ if(!["/nova-axiom","/nova-escape"].includes(cmd)||(cmd==="/nova-axiom"&&skill))return;
+ Promise.resolve(cmd==="/nova-axiom"?activate():escapeSelected(skill,penalty)).catch(e=>warn(e.message));return false;
+});
+on("createChatMessage",m=>{
+ receiveOffer(m);
+ const reply=m.getFlag(ID,"novaGateReply");
+ if(reply&&lead())enqueue(()=>gate.response(reply,m.author));
+ const released=m.getFlag(ID,"novaUnbound");
+ if(released&&m.author?.isGM&&canvas.ready&&canvas.scene.id===released.scene&&now()-released.start<1100){
+  const visible=()=>canvas.ready&&canvas.scene.id===released.scene?
+    released.ids.map(id=>canvas.scene.tokens.get(id)?.object).filter(t=>t?.visible).map(screen):[];
+  if(visible().length)playFX("unbind",visible,base,Math.max(0,now()-released.start));
+ }
+ const event=m.getFlag(ID,"novaEntrance");
+ if(event&&m.author?.isGM&&canvas.ready&&canvas.scene.id!==event.scene&&now()-event.born<3800)playFX("wake",()=>[],base,Math.max(0,now()-event.born));
+ const q=m.getFlag(ID,"novaRequest");if(lead()&&q)enqueue(()=>handle(q,m.author));});
+for(const event of ["updateCombat","deleteCombat","deleteCombatant","updateWorldTime"])on(event,()=>{if(lead())enqueue(expireChains);});
+on("deleteToken",d=>{if(lead())enqueue(async()=>{
+ if(mark(d)){
+  await cleanActor(d);
+  for(const t of d.parent.tokens){
+   const linked=bonds(t.actor).filter(i=>i.getFlag(ID,"novaChain").source===d.uuid);
+   if(linked.length)await t.actor.deleteEmbeddedDocuments("Item",linked.map(i=>i.id));
+  }
+  return;
+ }
+ const summon=novaFor(d);if(summon)await summon.delete();
+});});
+
+function mask(t,ms){
+ if(!t?.mesh||ms<=0)return;const mesh=t.mesh,old=masked.get(mesh);
+ if(old)clearTimeout(old.timer);
+ const original=old?.original??mesh.renderable;mesh.renderable=false;
+ const timer=setTimeout(()=>{if(!mesh.destroyed)mesh.renderable=original;masked.delete(mesh);},ms);masked.set(mesh,{original,timer});
+}
+function cue(d){
+ const s=mark(d),t=d.object;if(!s||!canvas.ready||canvas.scene.id!==d.parent.id||!t?.visible)return;
+ const age=now()-s.born,key="wake"+d.uuid+s.born;
+ if(age<3800&&!seen.has(key)){
+  seen.add(key);mask(t,3540-age);playFX("wake",()=>t.visible?[screen(t)]:[],base,Math.max(0,age));
+ }
+ const c=s.cast;
+ if(!c?.shape||!Object.hasOwn(powers,c.kind)||seen.has(c.id)||now()-c.start>=powers[c.kind].duration)return;
+ const visible=()=>c.ids.map(id=>d.parent.tokens.get(id)).filter(v=>v?.object?.visible);
+ if(c.kind==="heal"&&!visible().length)return;
+ seen.add(c.id);
+ playFX(c.kind,()=>{
+  if(!canvas.ready||canvas.scene.id!==d.parent.id||!t.visible)return [];
+  const targets=visible();
+  return c.kind==="heal"&&!targets.length?[]:castPoints(c.shape,targets);
+ },base,Math.max(0,now()-c.start));
+}
+on("drawToken",t=>cue(t.document));
+on("refreshToken",t=>{if(mark(t.document)&&!seen.has("wake"+t.document.uuid+mark(t.document).born)&&now()-mark(t.document).born<3800)cue(t.document);});
+on("updateToken",cue);
+on("preMoveToken",(d,m)=>{
+ if(!["dragging","keyboard","api"].includes(m.method))return;
+ if(bonds(d.actor).length){warn("Astral Chains · Escape DC "+escapeDC+". Use Roll Escape in chat or select the captive and type /nova-escape.");return false;}
+ // The journey itself is setting this token down.
+ if(isLanding(d.id))return;
+ if(travelling(d.id)&&m.method!=="api")return false;
+ if(!mark(d))return;
+ if(!ready(d)||casting(d))return false;
+ const dest=m.destination,from=center(d),g=d.parent.grid.size;
+ if(!dest||!Number.isFinite(dest.x)||!Number.isFinite(dest.y))return;
+ const to={x:dest.x+d.width*g/2,y:dest.y+d.height*g/2,elevation:dest.elevation??d.elevation};
+ if(distance(d.parent,from,to)>60.001||!vacant(d.parent,dest.x,dest.y,d.width,d.height,d.id)){
+  warn("Choose an empty space within 60 ft for Nova’s teleport.");return false;
+ }
+ // Moves made by a macro or another module go through as they are.
+ if(m.method==="api"||(dest.x===d.x&&dest.y===d.y))return;
+ blink(d,dest).catch(e=>{console.error(ID,e);warn(e.message);});
+ return false;
+});
+// Hold Nova where she stands, play the journey, and move her while she is out of sight.
+function blink(d,dest){
+ const {x,y}=dest,elevation=dest.elevation??d.elevation,nonce=mark(d).nonce;
+ return depart(d.parent,[{t:d,x,y}],async()=>{
+  if(d.parent.tokens.get(d.id)!==d||mark(d)?.nonce!==nonce)throw Error("Nova’s teleport was interrupted.");
+  if(!vacant(d.parent,x,y,d.width,d.height,d.id))throw Error("Something is standing where Nova was about to land.");
+  await d.move([{x,y,elevation,...(dest.level!=null?{level:dest.level}:{}),action:"blink",snapped:false}],
+   {method:"api",animate:false,autoRotate:false,showRuler:false,pan:false,constrainOptions:{ignoreWalls:true,ignoreCost:true}});
+  if(Math.abs(d.x-x)>=1||Math.abs(d.y-y)>=1)throw Error("Nova’s teleport was interrupted.");
+ });
+}
+function canSee(t,p){
+ if(!t?.visible||t.document.hidden||t.destroyed)return false;
+ if(game.user.isGM||t.isOwner||!canvas.scene?.tokenVision)return true;
+ return canvas.visibility?.testVisibility?.(p,{tolerance:2,object:t})??true;
+}
+// Runs once per journey on every client, as it starts.
+const cues=new Map();
+function onTravel({scene,rows,land,cancelled,ids}){
+ if(cancelled){for(const id of ids){clearTimeout(cues.get(id));cues.delete(id);}return;}
+ if(liveOffer&&liveOffer.event.scene===scene.id&&!rows.some(r=>r.t.id===liveOffer.event.token)&&
+   (liveOffer.event.type==="waiting"||rows.some(r=>r.t.id===liveOffer.event.traveler))){finishOffer();nextOffer();}
+ if(!canvas.ready||canvas.scene!==scene)return;
+ if(rows.some(r=>menuToken===r.t.object))close();
+ if(rows.some(r=>aim?.t===r.t.object))stopAim();
+ const heard=rows.some(({t,x,y})=>{
+  const {w,h}=sizeOf(t);
+  return [{x:t.x,y:t.y},{x,y}].some(p=>canSee(t.object,{x:p.x+w/2,y:p.y+h/2}));
+ });
+ if(heard){const cue=travelCue(base,land);for(const r of rows)cues.set(r.t.id,cue);}
+}
+function stopAim(){aim?.picker?.remove();aim=null;}
+function close(){menu?.remove();menu=null;menuToken=null;}
+function caught(nova){
+ if(!canvas.ready||canvas.scene.id!==nova.parent.id)return [];
+ const actors=new Set(),rows=[];
+ for(const t of canvas.tokens.placeables){
+  if(!t.visible||!t.actor||t.document.hidden||actors.has(t.actor.uuid))continue;
+  const chains=ownBonds(nova,t.document);
+  if(!chains.length)continue;
+  actors.add(t.actor.uuid);
+  rows.push({id:t.id,name:t.document.name,key:t.actor.uuid+"/"+chains.map(i=>i.id).join("/")});
+ }
+ return rows;
+}
+function selectChains(t){
+ close();stopAim();
+ const d=t.document;
+ if(!t.visible||!ready(d)||casting(d)||!owns(d,game.user))return;
+ if(!caught(d).length)return warn("Nova has no creatures in chains.");
+ if(actionRecord(d)?.spent>=3)return warn("Nova has no action left to release chains this turn.");
+ aim={t,kind:"unbind"};
+ aim.picker=chooseChains({
+  targets:()=>caught(d),
+  onRelease(ids){
+   stopAim();
+   if(t.visible&&ready(d)&&!casting(d))request(d,"unbind",ids).catch(err=>warn(err.message));
+  },
+  onCancel:stopAim
+ });
+}
+function open(t){
+ if(aim||liveOffer||!canvas.ready||!t?.visible||masked.has(t.mesh)||casting(t.document)||!ready(t.document)||!owns(t.document,game.user))return;
+ if(menuToken===t&&menu?.element.isConnected)return;
+ close();menuToken=t;
+ const hp=t.actor.system.attributes.hp,state=mark(t.document);
+ const canDismiss=releaseOwner(t.document.parent.tokens.get(state.caster),state,game.user);
+ menu=showMenu(()=>canvas.ready&&t.visible&&ready(t.document)?screen(t):null,{hp:hp.value+" / "+hp.max,speed:"60 ft",ac:36},kind=>{
+  close();if(kind==="passage")return beginPassage(t);aim={t,kind};
+  if(kind!=="heal")return ui.notifications.info(powers[kind].hint+" Press Escape or right-click to cancel.");
+  aim.picker=chooseBubbles({
+   lookup(id){
+    const target=t.document.parent.tokens.get(id);
+    if(!target?.object?.visible)return null;
+    const plan=planCast(t.document,"heal",id);
+    return plan?{name:target.name,key:target.actor.uuid,valid:plan.shape.valid}:null;
+   },
+   onCast(ids){
+    stopAim();
+    if(t.visible&&ready(t.document)&&!casting(t.document))request(t.document,kind,ids).catch(err=>warn(err.message));
+   },
+   onCancel:stopAim
+  });
+ },{
+  available:()=>caught(t.document).length,
+  onChains:()=>selectChains(t),
+  onDismiss:canDismiss?()=>dismiss(t.document).catch(err=>warn(err.message)):null
+ });
+}
+on("hoverToken",(t,on)=>{if(on)open(t);});
+on("controlToken",(t,on)=>{if(on)open(t);});
+document.addEventListener("pointermove",e=>{
+ mouse=canvas.ready&&e.target===board()?{x:e.clientX,y:e.clientY}:null;
+ if(!aim&&mouse&&canvas.activeLayer===canvas.tokens)open(under(scenePoint(e)));
+});
+document.addEventListener("pointerdown",e=>{
+ if(!canvas.ready||e.target!==board()||e.button!==0)return;
+ if(liveOffer?.event.type==="offer"){
+  e.preventDefault();e.stopImmediatePropagation();liveOffer.picker.select(scenePoint(e));return;
+ }
+ const t=under(scenePoint(e));if(!aim){open(t);return;}
+ e.preventDefault();e.stopImmediatePropagation();
+ const {t:n,kind}=aim;
+ if(!ready(n.document)||casting(n.document)||!n.visible){stopAim();return;}
+ if(kind==="passage"){aim.picker.select(t?.id,scenePoint(e));return;}
+ if(kind==="heal"||kind==="unbind"){if(t)aim.picker.select(t.id);else stopAim();return;}
+ const p=scenePoint(e),target={x:p.x,y:p.y};
+ if(!planCast(n.document,kind,target,[])?.shape.valid)return warn(powers[kind].hint);
+ stopAim();request(n.document,kind,target).catch(err=>warn(err.message));
+},true);
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(liveOffer)answer(liveOffer.event.type==="waiting"?{cancel:true}:{point:null});stopAim();close();}});
+document.addEventListener("contextmenu",e=>{if(aim||liveOffer){if(liveOffer)answer(liveOffer.event.type==="waiting"?{cancel:true}:{point:null});stopAim();e.preventDefault();e.stopImmediatePropagation();}},true);
+function paint(ms){
+ frame=requestAnimationFrame(paint);if(!canvas.ready)return;
+ const tokens=canvas.tokens.placeables.filter(t=>t.visible&&ready(t.document));
+ if(!tokens.length&&liveOffer?.event.type!=="offer"){hud?.remove();hud=null;stopAim();close();return;}
+ if(!hud){hud=document.createElement("canvas");hud.style.cssText="position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:5";document.body.append(hud);}
+ if(hud.width!==innerWidth||hud.height!==innerHeight){hud.width=innerWidth;hud.height=innerHeight;}
+ const c=hud.getContext("2d");c.clearRect(0,0,hud.width,hud.height);
+ for(const t of tokens){
+  if(masked.has(t.mesh)||isPlaying(t.id))continue;
+  const p=screen(t),doc=t.document,tex=doc.texture;
+  drawAura(c,p.x,p.y,p.r,ms/1000,{
+   angle:doc.lockRotation?0:(doc.rotation||0)*Math.PI/180,
+   sx:tex?.scaleX??1,sy:tex?.scaleY??1,alpha:doc.alpha??1,
+   portrait:tex?.src?.split("?")[0].endsWith("nova.webp")??false
+  });
+ }
+ for(const t of canvas.tokens.placeables){
+  if(t.visible&&t.actor?.itemTypes?.condition?.some(i=>i.getFlag(ID,"novaChain"))){
+   const p=screen(t);drawBonds(c,p,ms/1000);
+  }
+ }
+ if(liveOffer?.event.type==="offer"){offerPaint(c,ms);return;}
+ if(!aim)return;
+ if(!tokens.includes(aim.t)||casting(aim.t.document)){stopAim();return;}
+ if(aim.kind==="passage"){
+  if(aim.nonce!==mark(aim.t.document)?.nonce){stopAim();return;}
+  const at=mouse&&scenePoint({clientX:mouse.x,clientY:mouse.y});
+  paintPassage(c,aim.picker,at&&under(at)?.id,at,id=>{
+   const t=canvas.scene.tokens.get(id)?.object;
+   return t?.visible?screen(t):null;
+  },landingMarker,ms/1000);
+  return;
+ }
+ if(aim.kind==="unbind"){
+  const picker=aim.picker,hover=mouse&&under(scenePoint({clientX:mouse.x,clientY:mouse.y}))?.id;
+  for(const {id} of picker.choices){
+   const target=canvas.scene.tokens.get(id)?.object;
+   if(target?.visible)drawChainChoice(c,screen(target),ms/1000,picker.selected.has(id),picker.focusId===id||hover===id);
+  }
+  return;
+ }
+ const picks=aim.picker?.ids.map(id=>aim.t.document.parent.tokens.get(id)?.object).filter(o=>o?.visible)??[];
+ if(picks.length)drawBubbleChoices(c,screen(aim.t),picks.map(screen),ms/1000);
+ if(!mouse||aim.picker?.ids.length===2)return;
+ const point=scenePoint({clientX:mouse.x,clientY:mouse.y});
+ if(picks.includes(under(point)))return;
+ const visible=canvas.tokens.placeables.filter(t=>t.visible).map(t=>t.document);
+ const {kind,t}=aim;
+ const plan=planCast(t.document,kind,kind==="heal"?under(point)?.id:point,visible);
+ if(plan){
+  drawAim(c,kind,castPoints(plan.shape,plan.targets),ms/1000,plan.shape.valid,plan.shape.distance);
+ }else if(kind==="heal"){
+  drawAim(c,"heal",[screen(t),{...mouse,r:16}],ms/1000,false);
+ }
+}
+on("canvasReady",()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(paint);for(const d of canvas.scene.tokens)cue(d);});
+on("canvasTearDown",()=>{cancelAnimationFrame(frame);hud?.remove();hud=null;close();stopAim();seen.clear();
+ for(const cue of cues.values())clearTimeout(cue);
+ cues.clear();
+ if(liveOffer){const cancel=liveOffer.event.type==="waiting";offers=[];answer(cancel?{cancel:true}:{point:null});}});

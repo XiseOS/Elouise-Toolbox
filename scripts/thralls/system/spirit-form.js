@@ -519,6 +519,15 @@ export function gatherMist(tokenId) {
     return g.back.visible;
 }
 
+/** She has just come out of Nova's teleport as herself: her spirit form gathers over her again. */
+export function regatherSpirit(tokenId) {
+    const g = spirits.get(tokenId), m = tokenObject(tokenId)?.mesh;
+    if (!g?.on || !m) return;
+    g.k = 0;
+    g.lastAlpha = null; // take the token's opacity as Foundry has it now
+    g.seen = null;      // and leave no trail from where she was
+}
+
 const ease = (from, to, dt, seconds) => from + (to - from) * (1 - Math.exp(-dt / seconds));
 
 /** Is this token fighting in an encounter that has begun? */
