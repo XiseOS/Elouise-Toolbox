@@ -191,6 +191,6 @@ export function drawAura(c,x,y,r,t,pose={}){
  starwind(c,t,surge,zoom,small);
  for(let i=0;i<(small?2:comets.length);i++)meteor(c,t,comets[i],surge,zoom);
  for(let i=0;i<4;i++)starburst(c,t,i,zoom,still);
- if(pose.portrait!==false&&r>=15)face(c,t,surge,still,zoom);
+ if(pose.portrait!==false&&r>=15&&pose.face!==0){c.globalAlpha*=clamp(pose.face??1);face(c,t,surge,still,zoom);}
  c.restore();
 }

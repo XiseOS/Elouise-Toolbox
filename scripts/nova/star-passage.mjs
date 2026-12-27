@@ -25,16 +25,21 @@ export const PALETTE={edge:[.26,.42,1.0],arm:[.56,.20,1.0],heart:[1.0,.34,.70],c
 export const REACH=4.6;
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),seg=(t,a,b)=>clamp((t-a)/(b-a)),sm=v=>v*v*(3-2*v),outC=v=>1-Math.pow(1-v,3),out5=v=>1-Math.pow(1-v,5),inC=v=>v*v*v;
 
-/** squares: how far it goes, in token widths. Returns every beat in seconds. */
+/** squares: how far it goes, in token widths; an array of distances when it passes stops on the way. Returns every beat in seconds. */
 export function timeline(squares=5){
-  const cross=clamp(.20+.018*squares,.24,.55),leave=1.72,land=leave+cross;
-  return {cross,leave,land,moveAt:leave+cross*.6,end:land+1.95};
+  const leave=1.72,legs=[];let at=leave;
+  for(const s of [squares].flat()){const cross=clamp(.20+.018*s,.24,.55);legs.push({start:at,cross,land:at+cross});at+=cross+PAUSE;}
+  const {start,cross,land}=legs.at(-1);
+  return {cross,leave,legs,land,moveAt:start+cross*.6,end:land+1.95};
 }
+const PAUSE=.13,PULSE=.85;                          // seconds: the held breath at a stop, and how long space rings there
+export const MAX_STOPS=12;
 export function frame(t,T){
   const fall=seg(t,.5,1.42),shut=inC(seg(t,1.38,1.76)),a=t-T.land;
   return {
     hole:{on:t<1.78,mass:sm(seg(t,.12,1.0))*(1-shut),disc:outC(seg(t,.06,.95))*(1-.97*shut),light:sm(seg(t,.04,.4))*(1+1.6*sm(seg(t,1.3,1.62)))*(1-seg(t,1.71,1.78)),pull:sm(fall)*.35+.65*fall*fall,spin:t*1.0+2.6*inC(seg(t,.5,1.78)),jet:sm(seg(t,1.44,1.54))*(1-sm(seg(t,1.62,1.76)))*.9,shoot:outC(seg(t,1.44,1.62)),fray:0,burst:0,heat:0,time:t,token:fall<1},
-    rift:{on:t>T.leave-.05&&t<T.land+.62,head:outC(seg(t,T.leave-.05,T.land)),tail:sm(seg(t,T.leave+.14,T.land+.5)),open:sm(seg(t,T.leave-.05,T.leave+.12))*(1-sm(seg(t,T.land+.18,T.land+.6))),time:t},
+    rifts:T.legs.map(({start,land})=>({on:t>start-.05&&t<land+.62,head:outC(seg(t,start-.05,land)),tail:sm(seg(t,start+.14,land+.5)),open:sm(seg(t,start-.05,start+.12))*(1-sm(seg(t,land+.18,land+.6))),time:t})),
+    pulses:T.legs.slice(0,-1).map(({land})=>{const age=(t-land+.08)/PULSE;return {on:age>0&&age<1,age};}),
     quasar:{on:a>-.12,mass:sm(seg(a,-.12,.16))*(1-sm(seg(a,.42,1.02))),disc:outC(seg(a,-.12,.42))*(1+.42*outC(seg(a,.6,1.9))),light:sm(seg(a,-.12,.02))*(1+1.5*Math.exp(-Math.max(0,a)*5)),pull:1-outC(seg(a,.2,1.0)),spin:-(1.0*a+3.4*(1-Math.exp(-2.2*Math.max(0,a+.12)))),
       jet:sm(seg(a,.0,.10))*(1-sm(seg(a,.42,.95))),shoot:outC(seg(a,.0,.30)),fray:sm(seg(a,.62,1.75)),burst:Math.max(0,a-.16)/2,heat:1-sm(seg(a,.45,1.55)),time:t+5,token:1}
   };
@@ -175,6 +180,30 @@ void main(){
   gl_FragColor=vec4(min(col,vec3(1.)),clamp(al,0.,1.));
 }`;
 
+/** Space struck at a stop: a ring runs outward and bends the map as it passes. Nobody appears in it. */
+export const PULSE_FRAG=COMMON+`varying vec2 vP;
+uniform float uAge,uSeed,uBend;
+float ringAt(float R,float a){return (R-(.15+3.1*(1.-pow(1.-a,2.6))))/(.30+.34*a);}
+void main(){
+  vec2 p=vP;float R=length(p);if(R>4.3){gl_FragColor=vec4(0.);return;}
+  vec2 dir=p/max(R,.001);float amp=smoothstep(0.,.07,uAge)*pow(1.-uAge,1.4),b=clamp(uAge-.13,0.,1.);
+  float d=ringAt(R,uAge),e=ringAt(R,b),amp2=amp*.5*step(.13,uAge);
+  float push=d*exp(-d*d)*1.15*amp+e*exp(-e*e)*1.0*amp2,dent=exp(-R*R*2.2)*pow(1.-uAge,5.)*smoothstep(0.,.05,uAge);
+  float near=smoothstep(4.2,3.4,R);push*=near;
+  vec3 col=vec3(0.);float al=0.;
+  if(uHasMap>.5){
+    vec2 q=p-dir*push*.62-p*dent*.55,sp=dir*push*.09;
+    col=vec3(texture2D(uMap,uMapO+(q+sp)*uMapS).r,texture2D(uMap,uMapO+q*uMapS).g,texture2D(uMap,uMapO+(q-sp)*uMapS).b);
+    col*=1.+.55*push;col*=1.-.75*dent;al=clamp(smoothstep(.01,.10,abs(push))+smoothstep(.02,.2,dent),0.,1.)*uBend;
+  }else al=.6*dent*uBend;
+  col*=al;
+  float an=atan(dir.y,dir.x),wisp=.45+.75*vn(vec2(cos(an)*2.4+uSeed,sin(an)*2.4+uAge*3.));
+  vec3 li=mix(cCore,mix(cHeart,cArm,smoothstep(.15,.55,uAge)),smoothstep(0.,.3,uAge));
+  li=li*(exp(-d*d*9.)*.85*wisp*amp+exp(-e*e*7.)*.35*amp2)*near+mix(cCore,vec3(1.),.6)*exp(-R*R*7.)*pow(1.-uAge,9.)*1.3;
+  li=film(li);col=col*(1.-.5*max(li.r,max(li.g,li.b)))+li;al=max(al,max(li.r,max(li.g,li.b))*.8);
+  gl_FragColor=vec4(min(col,vec3(1.)),clamp(al,0.,1.));
+}`;
+
 const VERTEX=`precision highp float;
 attribute vec2 aVertexPosition;attribute vec2 aLocal;uniform mat3 projectionMatrix;uniform mat3 translationMatrix;varying vec2 vP;
 void main(){vP=aLocal;gl_Position=vec4((projectionMatrix*translationMatrix*vec3(aVertexPosition,1.)).xy,0.,1.);}`;
@@ -184,13 +213,13 @@ void main(){vP=aLocal;gl_Position=vec4((projectionMatrix*translationMatrix*vec3(
 const QUALITY={high:{steps:90,octaves:5},medium:{steps:64,octaves:4},low:{steps:44,octaves:3}};
 const DESIGN=78;                                  // the look was drawn for a token of this radius, in pixels; the tear's detail scales from it
 const active=new Map();                           // token id -> Jump
-const programs=new Map();                         // quality -> {hole, rift}
+const programs=new Map();                         // quality -> {hole, rift, pulse}
 let config={moduleId:null,quality:"high",level:null};
 let ticking=false;
 
 function programsFor(quality){
   const q=QUALITY[quality]??QUALITY.high,key=`${q.steps}/${q.octaves}`;
-  if(!programs.has(key)){const head=`#define STEPS ${q.steps}\n#define OCT ${q.octaves}\n`;programs.set(key,{hole:PIXI.Program.from(VERTEX,head+HOLE_FRAG,"star-passage-hole"),rift:PIXI.Program.from(VERTEX,head+RIFT_FRAG,"star-passage-rift")});}
+  if(!programs.has(key)){const head=`#define STEPS ${q.steps}\n#define OCT ${q.octaves}\n`;programs.set(key,{hole:PIXI.Program.from(VERTEX,head+HOLE_FRAG,"star-passage-hole"),rift:PIXI.Program.from(VERTEX,head+RIFT_FRAG,"star-passage-rift"),pulse:PIXI.Program.from(VERTEX,head+PULSE_FRAG,"star-passage-pulse")});}
   return programs.get(key);
 }
 const colours=()=>({cEdge:PALETTE.edge,cArm:PALETTE.arm,cHeart:PALETTE.heart,cCore:PALETTE.core,cVoid:PALETTE.void_});
@@ -234,13 +263,13 @@ function lit(gl,x,y,w,h){const p=new Uint8Array(w*h*4);gl.readPixels(x,y,w,h,gl.
  *  follows in the same frame. Taken again REFRESH ms later while the hole is open, for light and sight that change meanwhile. */
 const REFRESH=250;
 function photograph(now){
-  const due=[...active.values()].filter(j=>j.hole?.()&&now-j.backdrop.at>=REFRESH);if(!due.length)return;
+  const due=[...active.values()].flatMap(j=>j.views?.()??[]).filter(v=>now-v.backdrop.at>=v.every);if(!due.length)return;
   const layers=[...active.values()].map(j=>j.layer).filter(l=>l?.visible),renderer=canvas.app.renderer;
   try{
     for(const l of layers)l.visible=false;
     renderer.render(canvas.app.stage);renderer.renderTexture.bind(null);
-    for(const j of due){j.backdrop.at=now;j.backdrop.take(renderer,j.layer.parent.worldTransform,j.hole(),j.radius);}
-  }catch(e){for(const j of due){j.backdrop.ok=false;j.backdrop.view=NO_MAP;}console.warn("Star Passage | the map cannot be bent here; darkening it instead.",e);}
+    for(const v of due){v.backdrop.at=now;v.backdrop.take(renderer,v.layer.parent.worldTransform,v.at,v.radius);}
+  }catch(e){for(const v of due){v.backdrop.ok=false;v.backdrop.view=NO_MAP;}console.warn("Star Passage | the map cannot be bent here; darkening it instead.",e);}
   finally{for(const l of layers)l.visible=true;}
 }
 
@@ -270,10 +299,10 @@ function startOf(run,now){run.frames=(run.frames??0)+1;return run.frames<3?now:r
 
 /** One token going from one place to another. Drawing only: it never changes a document. */
 class Jump{
-  constructor(token,from,to,{seed=0,quality="high"}={}){
+  constructor(token,from,to,{seed=0,quality="high",via=[]}={}){
     this.token=token;this.id=token.id;this.from=from;this.to=to;this.radius=Math.max(token.w,token.h)/2;
     this.meshAlpha=token.mesh?.alpha??1;this.tokenAlpha=token.alpha??1;
-    const L=Math.hypot(to.x-from.x,to.y-from.y);this.time=timeline(L/(2*this.radius));this.start=null;this.done=new Promise(r=>{this.finish=r;});
+    const route=[from,...via,to];this.time=timeline(lengths(route).map(L=>L/(2*this.radius)));this.start=null;this.done=new Promise(r=>{this.finish=r;});
     this.art=portrait(token,this.radius);this.backdrop=new Backdrop();this.layer=new PIXI.Container();this.layer.eventMode="none";this.layer.sortableChildren=false;
     const p=programsFor(quality),r=this.radius,h=r*REACH,e=REACH,none=PIXI.Texture.EMPTY;
     const hole=(at,roll,sd)=>{
@@ -283,9 +312,14 @@ class Jump{
         const z=Math.hypot(m.worldTransform.a,m.worldTransform.b)*r;m.shader.uniforms.uPx=clamp(1/z,1/130,1/42);draw.call(m,renderer);};
       return m;};
     this.out=hole(from,-.30,3.7+seed);this.in_=hole(to,.34,8.2+seed);
-    const w=64/DESIGN*r,pos=[],loc=[];for(const q of curve(from,to)){pos.push(q.x+q.nx*w,q.y+q.ny*w,q.x-q.nx*w,q.y-q.ny*w);loc.push(q.u,1,q.u,-1);}
-    this.rift=mesh(p.rift,{...colours(),uMap:none,uMapO:[0,0],uMapS:[0,0],uHasMap:0,uHead:0,uTail:0,uOpen:0,uTime:0,uLen:L/r*DESIGN,uWide:64,uPx:1,uSeed:4.4+seed,uEnd:DESIGN},pos,loc,PIXI.DRAW_MODES.TRIANGLE_STRIP);
-    this.layer.addChild(this.out,this.in_,this.rift);
+    this.pulses=via.map((at,i)=>{
+      const b=new Backdrop(),m=mesh(p.pulse,{...colours(),uMap:b.texture,uMapO:[0,0],uMapS:[0,0],uHasMap:0,uAge:0,uBend:1,uSeed:seed+i*3.1},[at.x-h,at.y-h,at.x+h,at.y-h,at.x-h,at.y+h,at.x+h,at.y+h],[-e,-e,e,-e,-e,e,e,e],PIXI.DRAW_MODES.TRIANGLE_STRIP);
+      const draw=m._render;m._render=renderer=>{renderer.batch.flush();Object.assign(m.shader.uniforms,b.view);draw.call(m,renderer);};
+      return {at,mesh:m,backdrop:b};});
+    const w=64/DESIGN*r;this.paths=route.slice(1).map((q,i)=>curve(route[i],q));
+    this.rifts=this.paths.map((path,i)=>{const pos=[],loc=[],L=Math.hypot(route[i+1].x-route[i].x,route[i+1].y-route[i].y);for(const q of path){pos.push(q.x+q.nx*w,q.y+q.ny*w,q.x-q.nx*w,q.y-q.ny*w);loc.push(q.u,1,q.u,-1);}
+    return mesh(p.rift,{...colours(),uMap:none,uMapO:[0,0],uMapS:[0,0],uHasMap:0,uHead:0,uTail:0,uOpen:0,uTime:0,uLen:L/r*DESIGN,uWide:64,uPx:1,uSeed:4.4+seed+i*2.7,uEnd:i===this.paths.length-1?DESIGN:8},pos,loc,PIXI.DRAW_MODES.TRIANGLE_STRIP);});
+    this.layer.addChild(this.out,this.in_,...this.pulses.map(p=>p.mesh),...this.rifts);
     (canvas.interface??canvas.stage).addChild(this.layer);
   }
   hide(){const t=this.token;if(t.destroyed)return;if(this.art&&t.mesh&&!t.mesh.destroyed)t.mesh.alpha=0;t.alpha=0;}
@@ -297,6 +331,23 @@ class Jump{
   }
   /** Where a hole is open now, if one is. The two are never open together, so they share one picture. */
   hole(){return this.out.visible?this.from:this.in_.visible?this.to:null;}
+  /** Every picture of the map that is wanted now. A pulse is over so soon that one will do. */
+  views(){
+    const {layer,radius}=this,at=this.hole(),out=at?[{backdrop:this.backdrop,at,layer,radius,every:REFRESH}]:[];
+    for(const p of this.pulses)if(p.mesh.visible)out.push({backdrop:p.backdrop,at:p.at,layer,radius,every:Infinity});
+    return out;
+  }
+  /** Where the token's picture is at this moment and what has become of it, for effects of your own that belong to the token.
+   *  It follows token() in the shader: it winds round the hole and shrinks into it, crosses as a point of light, then unwinds. */
+  pose(now){
+    const f=frame(this.start===null?0:Math.max(0,now-this.start)/1000,this.time),r=this.radius;
+    const near=(at,g)=>({x:at.x,y:at.y,r:r*(1-.86*g*g),angle:-2.3*g*g,alpha:1-sm(seg(g,.5,.97)),face:1-sm(seg(g,.04,.3))});
+    if(this.in_.visible&&f.quasar.pull<.97)return near(this.to,f.quasar.pull);
+    const i=f.rifts.findIndex((o,n)=>this.rifts[n].visible&&o.head>0&&o.head<.995);                  // between two legs it is out of sight
+    if(i>=0){const path=this.paths[i],p=path[Math.round(f.rifts[i].head*(path.length-1))];return {x:p.x,y:p.y,r:r*.34,angle:0,alpha:.85,face:0};}
+    if(this.out.visible&&f.hole.token)return near(this.from,f.hole.pull);
+    return null;
+  }
   tick(now){
     if(this.token.destroyed)return this.end();
     this.start=startOf(this,now);const t=(now-this.start)/1000,T=this.time;if(t>=T.end)return this.end();
@@ -306,14 +357,19 @@ class Jump{
     if(f.quasar.on)this.sawIn=this.sawIn??this.seen(this.to);
     if(f.quasar.on&&!this.in_.visible)this.backdrop.at=-Infinity;                                   // the second hole needs its own picture at once
     set(this.out,hole(f.hole),f.hole.on&&!!this.sawOut);set(this.in_,hole(f.quasar),f.quasar.on&&!!this.sawIn);
-    set(this.rift,{uHead:f.rift.head,uTail:f.rift.tail,uOpen:f.rift.open,uTime:f.rift.time},f.rift.on&&!!this.sawOut&&(this.sawIn??=this.seen(this.to)));
+    // Where the landing hole opens it bends the map itself. From then on a pulse gives only its light.
+    f.pulses.forEach((o,i)=>{const p=this.pulses[i];if(o.on)p.saw??=this.seen(p.at);set(p.mesh,{uAge:o.age,uBend:1-f.quasar.mass},o.on&&!!p.saw);});
+    f.rifts.forEach((o,i)=>{                                                                        // a leg shows to those who can see both its ends
+      const a=i?this.pulses[i-1]:null,b=this.pulses[i]??null;
+      const both=o.on&&(a?(a.saw??=this.seen(a.at)):this.sawOut)&&(b?(b.saw??=this.seen(b.at)):(this.sawIn??=this.seen(this.to)));
+      set(this.rifts[i],{uHead:o.head,uTail:o.tail,uOpen:o.open,uTime:o.time},!!both);});
     this.hide();
   }
   end(){
     if(this.ended)return;this.ended=true;active.delete(this.id);const t=this.token;
     if(!t.destroyed){t.alpha=this.tokenAlpha;if(t.mesh&&!t.mesh.destroyed)t.mesh.alpha=this.meshAlpha;try{t.renderFlags?.set({refreshState:true});}catch{}}
-    for(const m of [this.out,this.in_,this.rift])try{m.geometry.dispose();}catch{}
-    this.layer.destroy({children:true});this.backdrop.destroy();this.art?.texture.destroy(true);this.finish();
+    for(const m of [this.out,this.in_,...this.rifts,...this.pulses.map(p=>p.mesh)])try{m.geometry.dispose();}catch{}
+    this.layer.destroy({children:true});this.backdrop.destroy();for(const p of this.pulses)p.backdrop.destroy();this.art?.texture.destroy(true);this.finish();
   }
 }
 
@@ -326,16 +382,17 @@ function tick(){
 
 /** For people who ask for less motion or flashing: a short fade out and in, timed so that the real move falls between the two. */
 class Fade{
-  constructor(token,from,to){
+  constructor(token,from,to,via=[]){
     this.token=token;this.id=token.id;this.meshAlpha=token.mesh?.alpha??1;this.tokenAlpha=token.alpha??1;this.start=null;
-    this.moveAt=timeline(Math.hypot(to.x-from.x,to.y-from.y)/Math.max(token.w,token.h)).moveAt;this.done=new Promise(r=>{this.finish=r;});
+    this.moveAt=timeline(lengths([from,...via,to]).map(L=>L/Math.max(token.w,token.h))).moveAt;this.done=new Promise(r=>{this.finish=r;});
   }
   tick(now){
     if(this.token.destroyed)return this.end();
     this.start=startOf(this,now);const s=(now-this.start)/1000-this.moveAt;if(s>=.65)return this.end();
     this.show(Math.max(1-seg(s,-.40,-.05),seg(s,.30,.65)));
   }
-  show(a){const t=this.token;if(t.destroyed)return;t.alpha=this.tokenAlpha*a;if(t.mesh&&!t.mesh.destroyed)t.mesh.alpha=this.meshAlpha*a;}
+  pose(){const t=this.token,c=t.center;return {x:c.x,y:c.y,r:Math.max(t.w,t.h)/2,angle:0,alpha:this.shown??1,face:1};}
+  show(a){this.shown=a;const t=this.token;if(t.destroyed)return;t.alpha=this.tokenAlpha*a;if(t.mesh&&!t.mesh.destroyed)t.mesh.alpha=this.meshAlpha*a;}
   end(){if(this.ended)return;this.ended=true;active.delete(this.id);this.show(1);this.finish();}
 }
 
@@ -350,6 +407,8 @@ function level(){
   return q;
 }
 const centreOf=(token,x,y)=>({x:x+token.w/2,y:y+token.h/2});
+const lengths=route=>route.slice(1).map((p,i)=>Math.hypot(p.x-route[i].x,p.y-route[i].y));
+const stops=via=>Array.isArray(via)?via.filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y)).slice(0,MAX_STOPS).map(({x,y})=>({x,y})):[];
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 
 /** Call once, in your "init" hook.
@@ -368,27 +427,28 @@ export function initStarPassage({moduleId,setting=true,quality="high"}={}){
 function warmUp(){
   const q=level();if(!QUALITY[q]||!canvas?.ready||warmUp.done===q)return;warmUp.done=q;
   try{const p=programsFor(q),box=new PIXI.Container(),target=PIXI.RenderTexture.create({width:4,height:4}),tex=PIXI.Texture.EMPTY;
-    for(const prog of [p.hole,p.rift]){const m=mesh(prog,{...colours(),uTok:tex,uMap:tex,uTokScale:[1,1],uMapO:[0,0],uMapS:[0,0]},[0,0,4,0,0,4,4,4],[9,9,9,9,9,9,9,9],PIXI.DRAW_MODES.TRIANGLE_STRIP);m.visible=true;box.addChild(m);}
+    for(const prog of [p.hole,p.rift,p.pulse]){const m=mesh(prog,{...colours(),uTok:tex,uMap:tex,uTokScale:[1,1],uMapO:[0,0],uMapS:[0,0]},[0,0,4,0,0,4,4,4],[9,9,9,9,9,9,9,9],PIXI.DRAW_MODES.TRIANGLE_STRIP);m.visible=true;box.addChild(m);}
     canvas.app.renderer.render(box,{renderTexture:target,clear:true});box.destroy({children:true});target.destroy(true);
   }catch(e){console.warn("Star Passage |",e);}
 }
 function receive(data){
   if(!canvas?.ready||data.sceneId!==canvas.scene?.id||!Array.isArray(data.jumps))return;
   if(data.cancel){for(const j of data.jumps.slice(0,20))active.get(j?.id)?.end();return;}
-  const jumps=[];for(const j of data.jumps.slice(0,20)){const token=canvas.tokens.get(j?.id);if(token&&Number.isFinite(j.x)&&Number.isFinite(j.y))jumps.push({token,x:j.x,y:j.y,seed:+j.seed||0});}
+  const jumps=[];for(const j of data.jumps.slice(0,20)){const token=canvas.tokens.get(j?.id);if(token&&Number.isFinite(j.x)&&Number.isFinite(j.y))jumps.push({token,x:j.x,y:j.y,via:j.via,seed:+j.seed||0});}
   play(jumps);
 }
 
 /** Only the animation, only on this screen, moving nothing. Resolves when it has finished.
- *  jumps: [{token, x, y}], where token is a Token on the canvas and x, y its new top-left corner */
+ *  jumps: [{token, x, y, via}], where token is a Token on the canvas and x, y its new top-left corner.
+ *  via, optional: [{x, y}], corners it passes on the way. Space pulses there, but the token does not appear */
 export async function play(jumps){
   const q=level();if(q==="off"||!canvas?.ready)return;
   const runs=[];
-  for(const {token,x,y,seed=0} of jumps){
+  for(const {token,x,y,via,seed=0} of jumps){
     if(!token||token.destroyed||!Number.isFinite(x)||!Number.isFinite(y))continue;
     active.get(token.id)?.end();
-    try{const a={x:token.center.x,y:token.center.y},b=centreOf(token,x,y);
-      const j=q==="fade"||Math.hypot(b.x-a.x,b.y-a.y)<token.w*.5?new Fade(token,a,b):new Jump(token,a,b,{seed,quality:q});active.set(token.id,j);runs.push(j.done);}
+    try{const a={x:token.center.x,y:token.center.y},b=centreOf(token,x,y),mid=stops(via).map(p=>centreOf(token,p.x,p.y));
+      const j=q==="fade"||!mid.length&&Math.hypot(b.x-a.x,b.y-a.y)<token.w*.5?new Fade(token,a,b,mid):new Jump(token,a,b,{seed,quality:q,via:mid});active.set(token.id,j);runs.push(j.done);}
     catch(e){console.error("Star Passage |",e);}
   }
   if(runs.length&&!ticking){ticking=true;canvas.app.ticker.add(tick,undefined,PIXI.UPDATE_PRIORITY.LOW+1);tick();}
@@ -401,17 +461,17 @@ export async function play(jumps){
  *             own the token. It is called at the right moment. Without it, the tokens are moved here and the user must own them
  *  Resolves when the animation has finished; throws if the move was not possible. */
 export async function teleport(jumps,{move=null}={}){
-  jumps=(Array.isArray(jumps)?jumps:[jumps]).map(j=>({...j,token:j.token?.object??j.token,seed:Math.floor(Math.random()*40)}));
+  jumps=(Array.isArray(jumps)?jumps:[jumps]).map(j=>({...j,token:j.token?.object??j.token,via:stops(j.via),seed:Math.floor(Math.random()*40)}));
   if(!jumps.length)return;
   for(const j of jumps){
     if(!j.token?.document||!Number.isFinite(j.x)||!Number.isFinite(j.y))throw new Error("Star Passage | each jump needs {token, x, y}");
     if(!move&&!j.token.document.canUserModify(game.user,"update"))throw new Error(`Star Passage | ${game.user.name} may not move ${j.token.document.name}: pass a move function`);
   }
-  const sceneId=canvas.scene.id,tell=(extra={})=>{if(config.moduleId)game.socket.emit(`module.${config.moduleId}`,{type:"starPassage",sceneId,jumps:jumps.map(j=>({id:j.token.id,x:j.x,y:j.y,seed:j.seed})),...extra});};
+  const sceneId=canvas.scene.id,tell=(extra={})=>{if(config.moduleId)game.socket.emit(`module.${config.moduleId}`,{type:"starPassage",sceneId,jumps:jumps.map(j=>({id:j.token.id,x:j.x,y:j.y,seed:j.seed,...(j.via.length?{via:j.via}:{})})),...extra});};
   tell();
   const shown=play(jumps);
   // the moment comes from the timing itself, not from this screen's animation, so it is the same with the animation turned off
-  const at=Math.max(...jumps.map(j=>{const b=centreOf(j.token,j.x,j.y);return timeline(Math.hypot(b.x-j.token.center.x,b.y-j.token.center.y)/Math.max(j.token.w,j.token.h)).moveAt;}));
+  const at=Math.max(...jumps.map(j=>{const b=centreOf(j.token,j.x,j.y);return timeline(lengths([j.token.center,...j.via.map(p=>centreOf(j.token,p.x,p.y)),b]).map(L=>L/Math.max(j.token.w,j.token.h))).moveAt;}));
   await wait(at*1000);
   try{if(move)await move(jumps);else await Promise.all(jumps.map(moveToken));}
   catch(e){for(const j of jumps)active.get(j.token.id)?.end();tell({cancel:true});throw e;}
@@ -424,4 +484,6 @@ async function moveToken({token,x,y}){
   await doc.update({x,y},{animate:false,teleport:true});
 }
 export function isPlaying(tokenId){return active.has(tokenId);}
+/** Where a travelling token is drawn right now: {x, y, r, angle, alpha, face}, on the scene. null: nowhere to be seen. */
+export function poseOf(tokenId){return active.get(tokenId)?.pose(performance.now())??null;}
 export function stopAll(){for(const j of [...active.values()])j.end();}

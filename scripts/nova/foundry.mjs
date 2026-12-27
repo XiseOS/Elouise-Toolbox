@@ -1,7 +1,7 @@
 import {gateGM} from "./gate-gm.mjs";
 import {site,traveler,sizeOf} from "./passage-rules.mjs";
 import {choosePassage,answerPassage,waitingPassage,paintPassage,marker,route} from "./passage.mjs";
-import {travelMs,travelling,isLanding,isPlaying,initTravel,depart} from "./travel.mjs";
+import {travelMs,travelling,isLanding,isPlaying,poseOf,MAX_STOPS,initTravel,depart} from "./travel.mjs";
 import {powers,planCast,shapeOf,center,distance,vacant,landing} from "./rules.mjs";
 import {resolve,rollBeam,rollBubbles,expireChains,bonds,ownBonds,releasePlan,actionRecord,spend} from "./actions.mjs";
 import {escapeDC,penalties,resultLine,outcome} from "./chain-check.mjs";
@@ -46,6 +46,13 @@ function scenePoint(e){
 }
 function screen(t){
  const a=project(t.center),b=project({x:t.center.x+t.w/2,y:t.center.y});return {...a,r:Math.max(4,Math.hypot(b.x-a.x,b.y-a.y))};
+}
+// A travelling token is where Star Passage draws it, not where its document says. null while it is out of sight.
+function drawn(t){
+ if(!isPlaying(t.id))return {...screen(t),angle:0,alpha:1,face:1};
+ const at=poseOf(t.id);if(!at)return null;
+ const a=project(at),b=project({x:at.x+at.r,y:at.y});
+ return {...at,x:a.x,y:a.y,r:Math.max(4,Math.hypot(b.x-a.x,b.y-a.y))};
 }
 function under(p){return canvas.tokens.placeables.slice().reverse().find(t=>t.visible&&t.bounds.contains(p.x,p.y));}
 function whisper(user,content){return ChatMessage.create({whisper:[user.id],content:escapeHtml(content)});}
@@ -413,21 +420,36 @@ on("preMoveToken",(d,m)=>{
  if(travelling(d.id)&&m.method!=="api")return false;
  if(!mark(d))return;
  if(!ready(d)||casting(d))return false;
- const dest=m.destination,from=center(d),g=d.parent.grid.size;
+ // With waypoints on the ruler, Foundry sends one move per stop. The first one speaks for the whole route.
+ const {dest,via}=m.method==="api"?{dest:m.destination,via:[]}:routeOf(d,m),from=center(d),g=d.parent.grid.size;
  if(!dest||!Number.isFinite(dest.x)||!Number.isFinite(dest.y))return;
- const to={x:dest.x+d.width*g/2,y:dest.y+d.height*g/2,elevation:dest.elevation??d.elevation};
- if(distance(d.parent,from,to)>60.001||!vacant(d.parent,dest.x,dest.y,d.width,d.height,d.id)){
-  warn("Choose an empty space within 60 ft for Nova’s teleport.");return false;
+ const at=p=>({x:p.x+d.width*g/2,y:p.y+d.height*g/2,elevation:p.elevation??d.elevation}),path=[from,...via.map(at),at(dest)];
+ const far=path.slice(1).reduce((n,p,i)=>n+distance(d.parent,path[i],p),0);
+ if(far>60.001||!vacant(d.parent,dest.x,dest.y,d.width,d.height,d.id)){
+  warn(via.length&&far>60.001?"That route is longer than Nova’s 60 ft teleport.":"Choose an empty space within 60 ft for Nova’s teleport.");return false;
  }
  // Moves made by a macro or another module go through as they are.
- if(m.method==="api"||(dest.x===d.x&&dest.y===d.y))return;
- blink(d,dest).catch(e=>{console.error(ID,e);warn(e.message);});
+ if(m.method==="api"||(!via.length&&dest.x===d.x&&dest.y===d.y))return;
+ blink(d,dest,via).catch(e=>{console.error(ID,e);warn(e.message);});
  return false;
 });
+// Where the ruler ends, and the stops the player set on the way. Squares merely passed through are not stops.
+function routeOf(d,m){
+ const real=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y),rest=(m.pending?.waypoints??[]).filter(real);
+ const dest=rest.at(-1)??m.destination,all=[...(m.passed?.waypoints??[]),...(rest.length?[m.destination]:[]),...rest.slice(0,-1)];
+ const via=[];let last=d;
+ for(const p of all){
+  const stop=p===m.destination||!p?.intermediate&&(p?.explicit||p?.checkpoint);
+  if(!real(p)||!stop||p.x===last.x&&p.y===last.y)continue;
+  via.push({x:p.x,y:p.y,elevation:p.elevation??d.elevation});last=p;
+ }
+ if(via.length&&real(dest)&&via.at(-1).x===dest.x&&via.at(-1).y===dest.y)via.pop();
+ return {dest,via:via.slice(0,MAX_STOPS)};
+}
 // Hold Nova where she stands, play the journey, and move her while she is out of sight.
-function blink(d,dest){
+function blink(d,dest,via=[]){
  const {x,y}=dest,elevation=dest.elevation??d.elevation,nonce=mark(d).nonce;
- return depart(d.parent,[{t:d,x,y}],async()=>{
+ return depart(d.parent,[{t:d,x,y,via:via.map(p=>({x:p.x,y:p.y}))}],async()=>{
   if(d.parent.tokens.get(d.id)!==d||mark(d)?.nonce!==nonce)throw Error("Nova’s teleport was interrupted.");
   if(!vacant(d.parent,x,y,d.width,d.height,d.id))throw Error("Something is standing where Nova was about to land.");
   await d.move([{x,y,elevation,...(dest.level!=null?{level:dest.level}:{}),action:"blink",snapped:false}],
@@ -449,9 +471,9 @@ function onTravel({scene,rows,land,cancelled,ids}){
  if(!canvas.ready||canvas.scene!==scene)return;
  if(rows.some(r=>menuToken===r.t.object))close();
  if(rows.some(r=>aim?.t===r.t.object))stopAim();
- const heard=rows.some(({t,x,y})=>{
+ const heard=rows.some(({t,x,y,via=[]})=>{
   const {w,h}=sizeOf(t);
-  return [{x:t.x,y:t.y},{x,y}].some(p=>canSee(t.object,{x:p.x+w/2,y:p.y+h/2}));
+  return [{x:t.x,y:t.y},...via,{x,y}].some(p=>canSee(t.object,{x:p.x+w/2,y:p.y+h/2}));
  });
  if(heard){const cue=travelCue(base,land);for(const r of rows)cues.set(r.t.id,cue);}
 }
@@ -544,17 +566,19 @@ function paint(ms){
  if(hud.width!==innerWidth||hud.height!==innerHeight){hud.width=innerWidth;hud.height=innerHeight;}
  const c=hud.getContext("2d");c.clearRect(0,0,hud.width,hud.height);
  for(const t of tokens){
-  if(masked.has(t.mesh)||isPlaying(t.id))continue;
-  const p=screen(t),doc=t.document,tex=doc.texture;
+  if(masked.has(t.mesh))continue;
+  const p=drawn(t),doc=t.document,tex=doc.texture;
+  if(!p||p.alpha<=0)continue;
   drawAura(c,p.x,p.y,p.r,ms/1000,{
-   angle:doc.lockRotation?0:(doc.rotation||0)*Math.PI/180,
-   sx:tex?.scaleX??1,sy:tex?.scaleY??1,alpha:doc.alpha??1,
+   angle:p.angle+(doc.lockRotation?0:(doc.rotation||0)*Math.PI/180),face:p.face,
+   sx:tex?.scaleX??1,sy:tex?.scaleY??1,alpha:(doc.alpha??1)*p.alpha,
    portrait:tex?.src?.split("?")[0].endsWith("nova.webp")??false
   });
  }
  for(const t of canvas.tokens.placeables){
   if(t.visible&&t.actor?.itemTypes?.condition?.some(i=>i.getFlag(ID,"novaChain"))){
-   const p=screen(t);drawBonds(c,p,ms/1000);
+   const p=drawn(t);if(!p||p.alpha<=0)continue;
+   drawBonds(c,p,ms/1000,1,p.alpha);
   }
  }
  if(liveOffer?.event.type==="offer"){offerPaint(c,ms);return;}

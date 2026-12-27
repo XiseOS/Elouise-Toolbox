@@ -1,9 +1,9 @@
 // Every teleport goes through here: Nova's own movement and Star Passage.
 // star-passage.mjs draws the journey. This file decides who sets off, when the
 // real token moves, and what the rest of the module should know meanwhile.
-import {teleport,timeline,initStarPassage,isPlaying,stopAll} from "./star-passage.mjs";
-export {isPlaying};
-export const travelMs=4300; // a little longer than the longest journey
+import {teleport,timeline,initStarPassage,isPlaying,poseOf,stopAll,MAX_STOPS} from "./star-passage.mjs";
+export {isPlaying,poseOf,MAX_STOPS};
+export const travelMs=4300; // a little longer than the longest journey without stops
 const ID="elouise-toolbox",channel="module."+ID;
 const away=new Map();       // token id -> when it is certainly back
 const landing=new Set();    // tokens this client is putting down right now
@@ -11,17 +11,21 @@ let watch=()=>{},arrived=()=>{};
 export const travelling=id=>(away.get(id)??0)>performance.now();
 export const isLanding=id=>landing.has(id);
 
-function squares({t,x,y}){
+// How far each leg goes, in token widths.
+function squares({t,x,y,via=[]}){
  const o=t.object,g=t.parent.grid,w=o?.w??t.width*(g.sizeX||g.size),h=o?.h??t.height*(g.sizeY||g.size);
- return Math.hypot(x-t.x,y-t.y)/Math.max(w,h);
+ const route=[{x:t.x,y:t.y},...via,{x,y}];
+ return route.slice(1).map((p,i)=>Math.hypot(p.x-route[i].x,p.y-route[i].y)/Math.max(w,h));
 }
+const stopsOf=j=>Array.isArray(j?.via)?j.via.filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y)).slice(0,MAX_STOPS):[];
 const beats=rows=>rows.map(r=>timeline(squares(r)));
 function note(scene,jumps){
  if(!scene||!Array.isArray(jumps))return;
- const rows=jumps.map(j=>({t:scene.tokens.get(j?.id),x:j?.x,y:j?.y})).filter(r=>r.t&&Number.isFinite(r.x)&&Number.isFinite(r.y));
+ const rows=jumps.map(j=>({t:scene.tokens.get(j?.id),x:j?.x,y:j?.y,via:stopsOf(j)})).filter(r=>r.t&&Number.isFinite(r.x)&&Number.isFinite(r.y));
  if(!rows.length)return;
- for(const r of rows){away.set(r.t.id,performance.now()+travelMs);follow(r.t);}
- watch({scene,rows,land:Math.max(...beats(rows).map(b=>b.land))*1000});
+ const all=beats(rows);
+ rows.forEach((r,i)=>{away.set(r.t.id,performance.now()+Math.max(travelMs,all[i].end*1000+80));follow(r.t);});
+ watch({scene,rows,land:Math.max(...all.map(b=>b.land))*1000});
 }
 // The animation gives a token back as faint as it found it. For Elouise in spirit form that is already
 // see-through, and her form would thin her again from there. So once the light has gone, set the token's
@@ -60,11 +64,11 @@ export function initTravel(onTravel,onArrived=()=>{}){
   if(m.cancel)forget(m.jumps);else note(game.scenes.get(m.sceneId),m.jumps);
  }));
 }
-// rows: [{t, x, y}] with token documents and new top-left corners.
+// rows: [{t, x, y, via}] with token documents and new top-left corners. via, optional: corners passed on the way.
 // move: async function that puts the tokens down, called while nobody can see them.
 // Settles with move's own result as soon as they have moved, not when the light fades.
 export function depart(scene,rows,move){
- const jumps=rows.map(({t,x,y})=>({id:t.id,x,y})),ids=jumps.map(j=>j.id);
+ const jumps=rows.map(({t,x,y,via})=>({id:t.id,x,y,...(via?.length?{via}:{})})),ids=jumps.map(j=>j.id);
  const put=async()=>{
   for(const id of ids)landing.add(id);
   try{return await move();}finally{for(const id of ids)landing.delete(id);}
@@ -73,7 +77,7 @@ export function depart(scene,rows,move){
  return new Promise((resolve,reject)=>{
   const failed=e=>{forget(jumps);reject(e);};
   if(canvas?.ready&&canvas.scene===scene&&rows.every(r=>r.t.object)){
-   teleport(rows.map(({t,x,y})=>({token:t.object,x,y})),{move:async()=>resolve(await put())}).catch(failed);
+   teleport(rows.map(({t,x,y,via})=>({token:t.object,x,y,via})),{move:async()=>resolve(await put())}).catch(failed);
    return;
   }
   // The GM may be looking at another map. The players still see the journey.
