@@ -1,4 +1,4 @@
-"""Makes the sounds of Astral Chains and the Space Laser: python3 tools/make_chain_sounds.py  (needs numpy and ffmpeg)
+"""Makes the sounds of Astral Chains, the Space Laser and Healing Bubble: python3 tools/make_chain_sounds.py  (needs numpy and ffmpeg)
 
 Soft, deep and starry. Space itself cracks like thick ice where it opens and shuts, low and never shrill. The pieces in tools/chain-sources were made with ElevenLabs
 sound effects; old-open is the first sound of the cracks, which is played here far slower. One chord runs through all of them: it opens low, settles when the chains lock, sinks when an escape
@@ -156,3 +156,9 @@ save("laser.ogg", hush(space(mix(8.5, (0, .60, 0, flutter(grow(warm(np.pad(pitch
                             (FIRE - .01, 1.9, 0, roar), (FIRE - .005, 1.9, 0, knock(130, 34, .32, 1.2)), (at(.55, .38, FIRE + .03), 1.3, -.25, calm(low(first, .55, 2400))), (at(.72, .38, FIRE + .10), .9, .3, calm(low(first, .72, 2600))), (FIRE + .06, .4, 0, calm(low(split, .5, 1600))), (FIRE + .05, .35, .4, sweep), (FIRE + .15, .4, -.4, pitch(sweep, .7)),
                             (FIRE + 1.21, .85, 0, knock(110, 36, .26, 1.0)), (at(.6, .38, FIRE + 1.22), 1.0, .2, calm(low(first, .6, 2500))), (at(.45, .38, FIRE + 1.26), .7, -.3, calm(low(first, .45, 1900))),
                             (FIRE + 1.1, .16, 0, chord(.375, 4.0, .6, 1.3)), *seals), .32, 1.8, 2400)), -16.5, 3800)
+
+# Healing Bubble. Worked up, spat at .66, and lands with a wet slap; then it sinks in with a soft shimmer. HIT 1.70, the second glob .12 behind
+LAND = 1.7
+spit, splat, glow = calm(read("glob-spit")), calm(low(read("glob-splat")[int(.21 * SR):], 1, 5200)), read("glob-glow")[int(.42 * SR):]
+save("glob.ogg", space(mix(3.7, (-.09, .60, 0, spit), (.72, .10, .1, shape(pitch(sweep, .8), [(0, 1), (.8, .5), (1.0, 0)])), (LAND - .01, 1.0, .05, splat), (LAND + .11, .50, -.25, pitch(splat, .86)), (LAND - .005, .30, 0, knock(120, 58, .10)),
+                           (LAND + .10, .55, 0, glow), (LAND + .45, .30, .3, pitch(glow, 1.5)), (LAND + .15, .16, 0, chord(.75, 1.7, .35, .7))), .20, 1.2, 4200), -19, 6500)

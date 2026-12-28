@@ -18,6 +18,7 @@ import {adoptNova} from "./adopt.mjs";
 import {regatherSpirit} from "../thralls/system/spirit-form.js";
 import {projectCast} from "./geometry.mjs";
 import {prepareLaser,fireLaser} from "./space-laser.mjs";
+import {prepareGlobs,spitGlobs} from "./healing-glob.mjs";
 import {initRifts,prepareRifts,castRifts,struggle,letGo,holdRifts,boundInFull,startRifts,haltRifts,BEATS,FAIL_HIT,winSnaps,WIN_BURST,chainVolume} from "./astral-rifts.mjs";
 const ID="elouise-toolbox",base="modules/"+ID+"/assets/nova/",portrait=base+"nova.webp";
 // The standalone nova-axiom module does all of this too. While it is on, this copy stays asleep.
@@ -523,7 +524,7 @@ function cue(d){
  }
  const old=age(bornKey(d),s.born),key="wake"+d.uuid+s.born;
  if(old<3800&&!seen.has(key)){
-  void prepareRifts();void prepareLaser();
+  void prepareRifts();void prepareLaser();void prepareGlobs();
   seen.add(key);mask(t,3540-old);playFX("wake",()=>t.visible?[screen(t)]:[],base,old);
  }
  const c=s.cast;
@@ -531,9 +532,11 @@ function cue(d){
  const visible=()=>c.ids.map(id=>d.parent.tokens.get(id)).filter(v=>v?.object?.visible);
  if(c.kind==="heal"&&!visible().length)return;
  seen.add(c.id);
+ const round=o=>({x:o.center.x,y:o.center.y,r:Math.min(o.w,o.h)/2}),globs=()=>{const v=visible();return !t.visible||!v.length?null:{source:round(t),targets:v.map(d=>round(d.object))};};
  const chains=c.kind==="bind",began=performance.now()-age(c.id,c.start),since=()=>(performance.now()-began)/1000,
-  solid=chains?castRifts({id:c.id,shape:c.shape,ids:c.ids,nova:d.id,age:since()}):c.kind==="laser"&&fireLaser({id:c.id,shape:c.shape,age:since(),seen:()=>t.visible,targets:visible().map(v=>({x:v.object.center.x,y:v.object.center.y,r:Math.min(v.object.w,v.object.h)/2}))});
+  solid=chains?castRifts({id:c.id,shape:c.shape,ids:c.ids,nova:d.id,age:since()}):c.kind==="heal"?spitGlobs({id:c.id,where:globs,count:visible().length,stacked:c.ids.length===2&&c.ids[0]===c.ids[1],age:since()}):c.kind==="laser"&&fireLaser({id:c.id,shape:c.shape,age:since(),seen:()=>t.visible,targets:visible().map(v=>({x:v.object.center.x,y:v.object.center.y,r:Math.min(v.object.w,v.object.h)/2}))});
  if(c.kind==="laser"&&solid)playScore(base,[{clip:"laser",at:powers.laser.impact/1000}],since);
+ if(c.kind==="heal"&&solid)playScore(base,[{clip:"heal",at:powers.heal.impact/1000}],since);
  if(chains)playScore(base,[...(solid?[{clip:"open",at:BEATS.burst}]:[]),{clip:"lock",at:powers.bind.impact/1000}],()=>(performance.now()-began)/1000);
  if(!solid)playFX(c.kind,()=>{
   if(!canvas.ready||canvas.scene.id!==d.parent.id||!t.visible)return [];
@@ -659,7 +662,7 @@ function open(t){
  const hp=t.actor.system.attributes.hp,state=mark(t.document);
  const canDismiss=releaseOwner(t.document.parent.tokens.get(state.caster),state,game.user);
  menu=showMenu(()=>canvas.ready&&t.visible&&ready(t.document)?screen(t):null,{hp:hp.value+" / "+hp.max,speed:"60 ft",ac:36},kind=>{
-  close();if(kind==="passage")return beginPassage(t);aim={t,kind};if(kind==="bind")void prepareRifts();if(kind==="laser")void prepareLaser();
+  close();if(kind==="passage")return beginPassage(t);aim={t,kind};if(kind==="bind")void prepareRifts();if(kind==="laser")void prepareLaser();if(kind==="heal")void prepareGlobs();
   if(kind!=="heal")return ui.notifications.info(powers[kind].hint+" Press Escape or right-click to cancel.");
   aim.picker=chooseBubbles({
    lookup(id){
@@ -795,7 +798,7 @@ function paintAim(c,ms,tokens){
   drawAim(c,"heal",[screen(t),{...mouse,r:16}],ms/1000,false,undefined,reachOf(t,kind));
  }
 }
-on("canvasReady",()=>{setTimeout(()=>{if(canvas.ready)floorWorks();},4000);startRifts();if(Array.from(canvas.scene.tokens).some(mark))setTimeout(()=>{void prepareRifts();void prepareLaser();},2500);cancelAnimationFrame(frame);frame=requestAnimationFrame(paint);for(const d of canvas.scene.tokens)cue(d);});
+on("canvasReady",()=>{setTimeout(()=>{if(canvas.ready)floorWorks();},4000);startRifts();if(Array.from(canvas.scene.tokens).some(mark))setTimeout(()=>{void prepareRifts();void prepareLaser();void prepareGlobs();},2500);cancelAnimationFrame(frame);frame=requestAnimationFrame(paint);for(const d of canvas.scene.tokens)cue(d);});
 on("canvasTearDown",()=>{haltRifts();cancelAnimationFrame(frame);hud?.remove();hud=null;close();stopAim();seen.clear();
  for(const cue of cues.values())clearTimeout(cue);
  cues.clear();

@@ -1,7 +1,7 @@
 // All lengths are in feet. The caller supplies scene units per foot.
 export const powers={
  laser:{name:"Space Laser",range:100,width:15,impact:2800,duration:4500,hint:"Aim in any direction and click to fire a fixed 100 × 15 ft beam."},
- heal:{name:"Healing Bubble",range:60,impact:2210,duration:3260,hint:"Choose up to two creatures within 60 ft, or click one twice for double healing."},
+ heal:{name:"Healing Bubble",range:60,impact:1700,duration:3700,hint:"Choose up to two creatures within 60 ft, or click one twice for double healing."},
  bind:{name:"Astral Chains",range:60,radius:20,impact:2100,duration:3600,hint:"Place the 20 ft radius within 60 ft. Everyone inside is chained, including allies."}
 };
 export const distance2D=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
