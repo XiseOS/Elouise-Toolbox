@@ -14,7 +14,7 @@ import {preloadFX,playFX,playScore,drawAura,drawAim,drawBonds,drawBubbleChoices,
 import {adoptNova} from "./adopt.mjs";
 import {regatherSpirit} from "../thralls/system/spirit-form.js";
 import {projectCast} from "./geometry.mjs";
-import {initRifts,prepareRifts,castRifts,struggle,letGo,holdRifts,boundIn3D,startRifts,haltRifts,BEATS,FAIL_HIT,WIN_SNAPS,WIN_BURST} from "./astral-rifts.mjs";
+import {initRifts,prepareRifts,castRifts,struggle,letGo,holdRifts,boundInFull,startRifts,haltRifts,BEATS,FAIL_HIT,WIN_SNAPS,WIN_BURST} from "./astral-rifts.mjs";
 const ID="elouise-toolbox",base="modules/"+ID+"/assets/nova/",portrait=base+"nova.webp";
 // The standalone nova-axiom module does all of this too. While it is on, this copy stays asleep.
 let awake=true;
@@ -415,15 +415,15 @@ on("deleteToken",d=>{if(lead())enqueue(async()=>{
  const summon=novaFor(d);if(summon)await summon.delete();
 });});
 
-// Chains that break, or that Nova lifts. Where a creature's chains are drawn in 3D they end there, each in its own way.
+// Chains that break, or that Nova lifts. Where a creature's chains are drawn in full they end there, each in its own way.
 function freeOf({ids,escape,start},visible){
- const solid=ids.filter(boundIn3D),flat=ids.filter(id=>!solid.includes(id));
+ const solid=ids.filter(boundInFull),flat=ids.filter(id=>!solid.includes(id));
  if(flat.length)playFX("unbind",()=>{const all=visible();return all.length?flat.map(id=>canvas.scene.tokens.get(id)?.object).filter(t=>t?.visible).map(screen):[];},base,Math.max(0,now()-start),solid.length>0);
  if(!solid.length)return;
  if(!escape){for(const id of solid)letGo(id);liftSound();return;}
  for(const id of solid){
   const s=struggle(id,true);if(!s)continue;
-  const snaps=WIN_SNAPS.slice(3-s.cracks,-1).map(at=>({clip:"snap",at,volume:.6}));
+  const snaps=WIN_SNAPS.slice(3-s.chains,-1).map(at=>({clip:"snap",at,volume:.6}));
   playScore(base,[{clip:"strain",at:0,volume:.6},...snaps,{clip:"burst",at:WIN_BURST},{clip:"close",at:WIN_BURST+.78,volume:.55}],s.clock);
  }
 }
@@ -661,7 +661,7 @@ function paint(ms){
   });
  }
  for(const t of canvas.tokens.placeables){
-  if(!held.has(t.id)||boundIn3D(t.id))continue;
+  if(!held.has(t.id)||boundInFull(t.id))continue;
   const p=drawn(t);if(!p||p.alpha<=0)continue;
   drawBonds(c,p,ms/1000,1,p.alpha);
  }
