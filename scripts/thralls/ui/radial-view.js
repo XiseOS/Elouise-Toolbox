@@ -1,26 +1,27 @@
-// Elouise's command wheel: the Braid. Two strands, Vitality gold and Void violet, braid round the token; where they
-// cross hang her actions, each a knot on one of her strings, its name written level beside it.
+// Elouise's command wheel: one ring, two natures. On the first ring her own actions hang on the left and Nova's on the right, each always
+// in the same place; under the wheel one panel says in plain words what is pointed at, what it costs and why it can't be used, with the
+// things that are only switched or watched (Focus, attack penalty, Nova's health and actions) and visible Back, Settings, Hub and Close.
 //
-// How she moves through it (Dec 2026, "one ring"):
+// How she moves through it:
 //   * One flick picks: the pointer anywhere in a knot's direction, or on its name, lights it; a click takes it.
-//   * A group does not open a second ring. The same ring re-braids into the group's knots, in the same place and size,
-//     and the group's first one hangs where the pointer already is (so clicking twice in one spot takes it).
-//   * Back is the token itself, a right-click anywhere, Escape, Backspace or the mouse's back button.
-//   * The mouse wheel walks round the ring. Digits pick, letters find (in a long group).
+//   * A group does not open a second ring. The same ring turns into the group's, in the same place, and the group's first knot hangs where
+//     the pointer already is (so clicking twice in one spot takes it).
+//   * Back is the token itself, the panel's button, a right-click anywhere, Escape, Backspace or the mouse's back button.
+//   * The mouse wheel walks round the ring. The number row picks, letters find (in a long group).
 //   * Held: keep the wheel's key down, nudge the pointer from wherever it is, let go: that knot is taken. A pause on
 //     a group opens it, so one hold can reach anything.
-//   * What is only switched (Focus, damage type, attack penalty) is a row of small buttons under the wheel ("controls").
 //
-// This file is the wheel's behaviour, buttons and layout and knows nothing about Foundry, so design/radial-menu.html
-// can show it with pretend actions; radial-braid.js paints the ring on one canvas; radial-menu.js builds the items from
-// the Command Deck and keeps the wheel on the token. Every knot is a real button (its name is its face), for keys,
-// focus, screen readers and the deck's own click handlers; the pointer is read by direction and handed to them.
+// This file is the wheel's behaviour, buttons and layout and knows nothing about Foundry; radial-ring.js paints it on one canvas;
+// radial-menu.js builds the items from the Command Deck and from Nova, and keeps the wheel on the token. Every knot is a real button (its
+// name is its face), for keys, focus, screen readers and the deck's own click handlers; the pointer is read by direction and handed to them.
 // "Quiet" (and the system's reduce-motion) turns every motion off: the wheel is simply there.
 //
 // An item: { id, label, emblem?, text?, img?, color?, tip?, tone?: "gold"|"lav"|"rose", cls?, data?, dim?, disabled?,
 //            why?, pressed?, group?, recent?, count?, bearing?, target?,
 //            kind?: "action"|"group"|"choice"|"toggle"|"hold", children?, run?(event, button) }
-//   emblem  name of a painted emblem in assets/ui/radial/ (em-<name>.webp), drawn in light
+//   side    "her" or "nova": which half of the first ring it hangs in, and whose ring its group opens (all of the first ring has one, or none)
+//   emblem  name of a painted emblem in assets/ui/radial/ (em-<name>.webp); orb: one of Nova's (orb-<name>.webp), frame and all
+//   acts    how many actions it takes, shown as diamonds; meta: its range and the like; desc: what it does; art: a wide picture for the panel
 //   why     the reason a disabled or dimmed item can't be used now (shown with its name)
 //   group   knots of one ring with the same group sit together, a gap between groups
 //   count   a number written after the name
@@ -29,9 +30,10 @@
 //   toggle  runs and stays; choice too, exclusive within its group; hold must be held to confirm.
 //           run may return { items: { id: { pressed, tip, count } }, controls: { id: {...} } } to refresh what is shown.
 // A control: { id, label, pips: { value, max }, run(i) } (Focus flowers) or { id, label, options: [{ id, text, label, tip?, color?, pressed, run }] }
+//   or { id, label, hp: { value, max }, left: actions left or null, words } (someone's health and actions, only shown)
 
 import { holdToConfirm } from "./deck-motion.js";
-import { Braid, TOK, RING, SERIF, textW } from "./radial-braid.js";
+import { Ring, TOK, RING, WIDE, SERIF, textW, pictureOf } from "./radial-ring.js";
 
 const DECK_ART = new URL("../../../assets/deck/", import.meta.url).href;
 
@@ -45,6 +47,15 @@ const MARGIN = 10;                   // kept clear at the screen's edges
 const HELD_MS = 340;                 // the key held at least this long: letting go takes what is lit
 const FLICK = 30;                    // how far a held flick must go to mean a direction
 const DWELL_MS = 330;                // held, a pause on a group opens it
+const KEYS = "1234567890-=";         // the number row, one key a knot
+const SPREAD = 26.4;                 // the first ring: the angle from one knot to the next in a half
+const ICONS = {                      // the panel's own small signs
+    back: '<path d="M10 3 5 8l5 5M5.5 8H14"/>', close: '<path d="m4 4 8 8m0-8-8 8"/>',
+    settings: '<circle cx="8" cy="8" r="2.3"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M12.4 3.6 11 5M5 11l-1.4 1.4"/>',
+    hub: '<path d="M8 4c-1.4-1-3.2-1.3-5.5-1.2v9.4C4.800 12.100 6.600 12.400 8 13.400c1.400-1 3.200-1.300 5.500-1.200V2.800C11.200 2.700 9.400 3 8 4Zm0 0v9.400"/>'
+};
+const icon = (name) => `<svg viewBox="0 0 16 16" aria-hidden="true">${ICONS[name]}</svg>`;
+const acts = (n) => "<i></i>".repeat(n);
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rad = (deg) => deg * Math.PI / 180;
@@ -55,8 +66,8 @@ const isOff = (btn) => btn.getAttribute("aria-disabled") === "true";
 /** The smallest turn from a to b, in degrees (-180..180). */
 const turn = (a, b) => ((b - a) % 360 + 540) % 360 - 180;
 const angleOf = (dx, dy) => mod(Math.atan2(dx, -dy) * 180 / Math.PI, 360);
-const nameFont = (dense) => `600 ${dense ? 12.5 : 14}px ${SERIF}`;
-const TRACK = { false: 1.5, true: 1 };
+const nameFont = (dense) => `600 ${dense ? 12.5 : 13.5}px ${SERIF}`;
+const TRACK = { false: 1, true: .7 };
 
 export class RadialWheel {
     /**
@@ -68,14 +79,17 @@ export class RadialWheel {
      * @param {{label: string, tip?: string, run: Function}} [o.hub]  what clicking the token does on the first ring
      * @param {{img?: string, hp?: number, hpMax?: number}} [o.subject]  HP round the token; img when the wheel has slid off it
      * @param {{codes: string[], at?: {x: number, y: number}, plain?: boolean}} [o.held]  the key still held down since it opened the wheel; plain: bound without a modifier
+     * @param {"her"|"nova"} [o.side]  whose ring it is, when its knots don't say
+     * @param {boolean} [o.novaAway]  Nova isn't here: her half of the first ring sleeps
+     * @param {object} [o.settings]   a group the panel's Settings button opens
      * @param {boolean} [o.quiet]     no motion at all
      * @param {(levelEl: HTMLElement) => void} [o.onLevelRender]  called with each ring's element as it is made
      * @param {() => void} [o.onClose]  called once the wheel has gone
      */
-    constructor({ title = "", subtitle = "", items = [], controls = [], hub = null, subject = null, held = null, quiet = false, onLevelRender = null, onClose = null } = {}) {
+    constructor({ title = "", subtitle = "", items = [], controls = [], hub = null, subject = null, held = null, side = "her", novaAway = false, settings = null, quiet = false, onLevelRender = null, onClose = null } = {}) {
         // Quiet, or the system asking for less motion: everything is simply there, and nothing waits on an animation.
         quiet = quiet || !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-        Object.assign(this, { title, subtitle, items, controls: controls.filter(Boolean), hub, subject, quiet, onLevelRender, onClose });
+        Object.assign(this, { title, subtitle, items, controls: controls.filter(Boolean), hub, subject, side, novaAway, settings, quiet, onLevelRender, onClose });
         this.root = null;
         this.level = null;       // the ring that is showing: { title, all, items, buttons, el, base, parent, lay, dir, ... }
         this.lit = null;         // the lit button: a knot's, or the hub's
@@ -111,8 +125,7 @@ export class RadialWheel {
 
         // The hub: the token itself. On the first ring it opens the Command Hub; in a group it is the way back.
         const hub = this.hubBtn = el("button", "rw-hub", { type: "button" });
-        hub.setAttribute("aria-keyshortcuts", "0");
-        const sub = this.subject ?? {};
+                const sub = this.subject ?? {};
         if (sub.img) hub.append(el("img", "rw-hub-face", { src: sub.img, alt: "", draggable: false }));   // seen only when the wheel slid off her token
         const words = this.words = el("span", "rw-words");
         words.setAttribute("aria-live", "polite");
@@ -121,9 +134,9 @@ export class RadialWheel {
 
         this._buildCaption();
         parent.append(root);
-        this.braid = new Braid(this);
-        this._enter({ title: this.title, all: this.items, base: 0, parent: null }, { focus: null });
-        this.braid.open();
+        this.paint = new Ring(this);
+        this._enter({ title: this.title, all: this.items, base: 0, parent: null, side: this.items.length && this.items.every(i => i.side) ? "both" : this.side }, { focus: null });
+        this.paint.open();
         this._bindEvents();
 
         this._later(() => {
@@ -174,10 +187,10 @@ export class RadialWheel {
         root.classList.add("is-closing");
         root.classList.remove("is-open");
         // She reels the knots in; the painting says how long that takes.
-        const wait = this.quiet ? 0 : (this.braid?.close() ?? 0) + 20;
+        const wait = this.quiet ? 0 : (this.paint?.close() ?? 0) + 20;
         this.closing = new Promise(resolve => setTimeout(() => {
-            this.braid?.destroy();
-            this.braid = null;
+            this.paint?.destroy();
+            this.paint = null;
             root.remove();
             this.root = this.level = this.lit = null;
             this.onClose?.();
@@ -201,7 +214,7 @@ export class RadialWheel {
         if (controls) for (const c of this.controls) if (controls[c.id]) Object.assign(c, controls[c.id]);
         if (subtitle !== undefined) this.subtitle = subtitle;
         this._drawControls();
-        this.braid?.invalidate();
+        this.paint?.invalidate();
     }
 
     // ---- a ring ----------------------------------------------------------------
@@ -227,6 +240,7 @@ export class RadialWheel {
 
         const box = level.el = el("div", "rw-level", { role: "group" });
         box.setAttribute("aria-label", level.title);
+        box.classList.toggle("is-nova", level.side === "nova");
         level.buttons = level.items.map((item, i) => this._buildKnot(item, i));
         box.append(...level.buttons);
         this.host.append(box);
@@ -240,7 +254,7 @@ export class RadialWheel {
         this._say(level.title, back ? "" : this.subtitle);
         const show = () => { void box.offsetWidth; box.classList.add("is-open"); };
         if (this.quiet || !old) show(); else this._later(show, 40);
-        this.braid?.invalidate();
+        this.paint?.invalidate();
 
         // What is lit now: with the keys, the first (or the group she came back from); else what the pointer is on.
         if (focus !== null) {
@@ -267,14 +281,22 @@ export class RadialWheel {
     _openGroup(btn) {
         const item = btn._rwItem, level = this.level, i = level.buttons.indexOf(btn);
         this._find = "";
-        this._enter({ title: item.label, all: item.children ?? [], base: level.lay.angles[i] ?? 0, parent: level, from: i, item }, { dir: 1 });
+        this._enter({ title: item.label, all: item.children ?? [], base: level.lay.angles[i] ?? 0, parent: level, from: i, item, side: item.side ?? (level.side === "both" ? "her" : level.side) }, { dir: 1 });
+    }
+
+    /** The panel's Settings: a group that hangs on no knot. */
+    _openSettings() {
+        if (!this.settings || this.level.item === this.settings) return;
+        let root = this.level; while (root.parent) root = root.parent;
+        this._find = "";
+        this._enter({ title: this.settings.label, all: this.settings.children, base: 0, parent: root, from: null, item: this.settings, side: "her" }, { dir: 1, focus: this._keys ? "first" : null });
     }
 
     /** One step back: clear a search, return to the ring before, or close the wheel. */
     _back() {
         const level = this.level;
         if (this._find) { this._find = ""; this._applyFind(); }
-        else if (level?.parent) this._enter({ ...level.parent, found: null }, { dir: -1, focus: level.from ?? 0 });
+        else if (level?.parent) this._enter({ ...level.parent, found: null }, { dir: -1, focus: level.from ?? (this._keys ? 0 : null) });
         else this.close();
     }
 
@@ -284,11 +306,12 @@ export class RadialWheel {
         if (item.cls) btn.classList.add(...item.cls.split(" "));
         for (const [k, v] of Object.entries(item.data ?? {})) btn.dataset[k] = v;
         btn._rwItem = item;
+        if (item.side === "nova") btn.classList.add("of-nova");
         btn.style.setProperty("--i", i);
-        if (i < 10) btn.setAttribute("aria-keyshortcuts", String((i + 1) % 10));   // the tenth answers to 0
+        if (KEYS[i]) btn.setAttribute("aria-keyshortcuts", KEYS[i]);
         const name = el("span", "rw-name");
-        if (i < 10) name.append(el("kbd", "rw-num", { textContent: String((i + 1) % 10) }));
-        name.append(el("span", "rw-t", { textContent: item.label }), el("span", "rw-count"), el("span", "rw-on", { textContent: "on" }));
+        if (KEYS[i]) name.append(el("kbd", "rw-num", { textContent: KEYS[i] }));
+        name.append(el("span", "rw-t", { textContent: item.label }), el("span", "rw-acts", { innerHTML: acts(item.acts ?? 0) }), el("span", "rw-count"), el("span", "rw-on", { textContent: "on" }));
         if (kind === "group") name.append(el("span", "rw-open", { textContent: "›" }));
         btn.append(name, el("span", "rw-tip"));
         if (kind === "group") btn.setAttribute("aria-haspopup", "true");
@@ -308,7 +331,7 @@ export class RadialWheel {
     _face(btn, item) {
         const [note, tone] = this._note(item);
         btn.classList.toggle("is-dim", !!(item.dim || item.disabled));
-        btn.setAttribute("aria-label", note ? `${item.label}: ${note}` : item.label);
+        btn.setAttribute("aria-label", [item.label, item.acts ? `${item.acts} action${item.acts > 1 ? "s" : ""}` : "", item.meta, note, item.disabled ? "" : item.desc].filter(Boolean).join(". "));
         if (item.disabled) btn.setAttribute("aria-disabled", "true"); else btn.removeAttribute("aria-disabled");
         if (item.pressed !== undefined) btn.setAttribute("aria-pressed", String(!!item.pressed));
         btn.querySelector(".rw-count").textContent = item.count ? String(item.count) : "";
@@ -352,17 +375,23 @@ export class RadialWheel {
         if (slots > 8 && slots % 2) slots++;             // past eight knots the strands cross once a knot, so they need an even number to meet
         const step = 360 / slots;
         if (placed) { slot = this._byBearing(items.map(i => i.bearing), slots); base = 0; }
-        const angles = slot.map(s => mod(base + s * step, 360));
-
-        const R = g.R + clamp((slots - 10) * 4, 0, 24);
-        const size = clamp(2 * Math.PI * R / slots * .62, 31, 47), dense = used > 10;
-        const ro = R + size * .5 + 21, high = dense ? 20 : 25;
+        let angles = slot.map(s => mod(base + s * step, 360));
+        // The first ring: her half on the left, Nova's on the right, each from the top down.
+        const split = n && items.every(i => i.side);
+        if (split) {
+            const all = { her: items.filter(i => i.side === "her"), nova: items.filter(i => i.side === "nova") };
+            angles = items.map(i => { const k = all[i.side].indexOf(i) - (all[i.side].length - 1) / 2; return i.side === "her" ? 270 - k * SPREAD : 90 + k * SPREAD; });
+            slot = angles.slice(); slots = 12;       // walked clockwise
+        }
+        const R = split ? Math.max(WIDE, g.tok + 88) : g.R + clamp((slots - 10) * 4, 0, 24);
+        const size = split ? 48 : clamp(2 * Math.PI * R / slots * .62, 34, 52), dense = !split && used > 10;
+        const ro = R + size * .5 + 16, high = dense ? 23 : 29;
         const names = items.map((item, i) => {
             const a = rad(angles[i]), sx = Math.sin(a), y = -Math.cos(a) * ro;
             const text = String(item.label).toUpperCase() + (item.count ? ` ${item.count}` : "") + (item.pressed ? "  ON" : "") + (kindOf(item) === "group" ? " ›" : "");
-            const w = textW(text, nameFont(dense), TRACK[dense]) + 6;
+            const w = textW(text, nameFont(dense), TRACK[dense]) + 22 + (item.acts ?? 0) * 10 + (kindOf(item) === "group" ? 5 : 0);
             // straight above or below the ring a name stands in the middle; else it runs outward from its side
-            const side = slots <= 8 && Math.abs(sx) < .05 ? 0 : Math.abs(sx) < .02 ? (y < 0 ? 1 : -1) : Math.sign(sx);
+            const side = split ? (item.side === "her" ? -1 : 1) : slots <= 8 && Math.abs(sx) < .05 ? 0 : Math.abs(sx) < .02 ? (y < 0 ? 1 : -1) : Math.sign(sx);
             return { side, y, want: y, w, x: 0, h: high };
         });
         for (const side of [1, -1]) {
@@ -389,7 +418,7 @@ export class RadialWheel {
             out.l = Math.max(out.l, -q.box[0]); out.r = Math.max(out.r, q.box[2]);
             out.t = Math.max(out.t, -q.box[1] + (q.side ? 0 : 16)); out.b = Math.max(out.b, q.box[3] + (q.side ? 0 : 16));
         }
-        return { angles, step, slots, base, slot, R, ro, size, dense, names, out };
+        return { angles, step: split ? SPREAD : step, slots, base, slot, R, ro, size, dense, names, out };
     }
 
     /** Give each thing the free place nearest its direction, keeping their order round the ring. */
@@ -413,12 +442,13 @@ export class RadialWheel {
 
     /** How far the wheel reaches with any of its rings showing, so it stays in one place whichever is open. */
     _reachOf() {
-        const key = `${this._geom().tok.toFixed(1)}`;
+        const key = this._geom().tok.toFixed(1);
         if (this._most?.key === key) return this._most.ext;
         const ext = { l: 0, r: 0, t: 0, b: 0 }, root = this._layout(this.items, 0);
         const grow = (o) => { for (const k in ext) ext[k] = Math.max(ext[k], o[k]); };
         grow(root.out);
         this.items.forEach((item, i) => { if (item.children?.length) grow(this._layout(item.children.slice(0, MOST), root.angles[i]).out); });
+        if (this.settings) grow(this._layout(this.settings.children.slice(0, MOST), 0).out);
         this._most = { key, ext };
         return ext;
     }
@@ -512,7 +542,7 @@ export class RadialWheel {
         this.tether.style.setProperty("--len", `${dist.toFixed(1)}px`);
         this.tether.style.setProperty("--rot", `${(Math.atan2(dy, dx) * 180 / Math.PI).toFixed(2)}deg`);
         this._thread();
-        this.braid?.invalidate();
+        this.paint?.invalidate();
     }
 
     /** While a knot that stands for something on the map is lit, her thread runs from it to that thing. */
@@ -534,12 +564,32 @@ export class RadialWheel {
 
     _buildCaption() {
         const cap = this.caption = el("div", "rw-caption");
+        const tool = (id, label, words) => { const b = el("button", "rw-tool", { type: "button", innerHTML: icon(id) }); b.dataset.tool = id; b.dataset.words = words; b.dataset.name = label; b.setAttribute("aria-label", label); return b; };
+        const bar = el("div", "rw-bar");
+        this.backBtn = tool("back", "Back", "One step back. A right-click anywhere does the same");
         this.subEl = el("div", "rw-sub");
+        bar.append(this.backBtn, this.subEl);
+        if (this.settings) bar.append(tool("settings", this.settings.label, this.settings.tip ?? ""));
+        if (this.hub) bar.append(tool("hub", this.hub.label, this.hub.tip ?? ""));
+        bar.append(tool("close", "Close", "Fold the wheel away. Escape, or a click beside it, does the same"));
+        this.detailEl = el("div", "rw-detail");
+        this.picEl = el("img", "rw-pic", { alt: "", draggable: false });
+        const words = el("div", "rw-about");
+        this.nameEl = el("div", "rw-about-name"); this.textEl = el("div", "rw-about-text");
+        words.append(this.nameEl, this.textEl);
+        this.detailEl.append(this.picEl, words);
         this.rowEl = el("div", "rw-controls");
-        cap.append(this.subEl, this.rowEl);
+        cap.append(bar, this.detailEl, this.rowEl);
         this.shift.append(cap);
         this._drawControls();
         cap.addEventListener("click", async (e) => {
+            const act = e.target.closest?.(".rw-tool")?.dataset.tool;
+            if (act && this.isOpen && !this._busy) {
+                if (act === "back") return this._back();
+                if (act === "settings") return this._openSettings();
+                this.close();
+                return act === "hub" ? this.hub.run?.(e) : undefined;
+            }
             const btn = e.target.closest?.(".rw-chip");
             if (!btn || !this.isOpen) return;
             const c = this.controls.find(k => k.id === btn.dataset.control);
@@ -550,26 +600,51 @@ export class RadialWheel {
             this.refresh(out ?? {});
             this._chipWords(this.rowEl.querySelector(":hover.rw-chip, .rw-chip:focus"));
         });
-        const words = (e) => this._chipWords(e.target.closest?.(".rw-chip"));
-        cap.addEventListener("pointerover", words);
-        cap.addEventListener("focusin", words);
+        const over = (e) => this._chipWords(e.target.closest?.(".rw-chip, .rw-tool, .rw-status"));
+        cap.addEventListener("pointerover", over);
+        cap.addEventListener("focusin", over);
         cap.addEventListener("pointerleave", () => this._chipWords(null));
     }
 
-    /** The line in the caption: what the pointed switch does, else how to move in this group, else what the wheel is about. One line, so the wheel never shifts. */
+    /** The panel: what the pointed switch does, else what is lit, else where she is and how to go on. Its size never changes, so the wheel never shifts. */
     _chipWords(chip) {
-        const level = this.level, key = (k, what) => `<kbd>${k}</kbd> ${what}`;
+        if (!this.subEl) return;
+        const level = this.level, root = !level?.parent, safe = (x) => String(x ?? "").replace(/[<>&"]/g, c => `&#${c.charCodeAt(0)};`);
         this.root?.classList.toggle("is-finding", !!this._find);
-        if (chip) this.subEl.textContent = chip.dataset.words;
-        else if (this._find) this.subEl.innerHTML = `find <b>${this._find.replace(/[<>&]/g, "")}</b> · ${key("Enter", "use")} · ${key("Esc", "clear")}`;
-        else if (level?.parent) this.subEl.innerHTML = `${key("right-click", "back")}${level.all.length > 8 ? " · type to find" : ""}`;
-        else this.subEl.textContent = this.subtitle || "\u00a0";
+        this.backBtn.disabled = root;
+        this.subEl.innerHTML = this._find ? `Find <b>${safe(this._find)}</b>` : root ? `<b>${safe(this.title)}</b>` : `<span>${safe(level.parent.title)}</span> › <b>${safe(level.title)}</b>`;
+        const say = (name, text, { pic = "", wide = false, cost = 0, meta = "", tone = "" } = {}) => {
+            this.nameEl.innerHTML = `<b>${safe(name)}</b>${cost ? `<span class="rw-acts">${acts(cost)}</span>` : ""}${meta ? `<em>${safe(meta)}</em>` : ""}`;
+            this.textEl.textContent = text;
+            this.textEl.className = `rw-about-text${tone ? ` ${tone}` : ""}`;
+            this.detailEl.classList.toggle("has-pic", !!pic); this.detailEl.classList.toggle("is-wide", wide);
+            if (pic && this.picEl.getAttribute("src") !== pic) this.picEl.src = pic;
+        };
+        const item = this.lit?._rwItem;
+        if (chip) return say(chip.dataset.name || "", chip.dataset.words || "");
+        if (this.lit === this.hubBtn && item) return say(item.label, item.tip ?? "");
+        if (item) {
+            const [note, tone] = this._note(item), blocked = tone === "why" || tone === "warn", more = kindOf(item) === "group" ? "Click to open" : "";
+            const text = blocked ? note : item.desc ? [item.desc, kindOf(item) === "hold" ? "Hold to confirm" : ""].filter(Boolean).join(" ") : note || more;
+            return say(item.label, text.charAt(0).toUpperCase() + text.slice(1), { pic: pictureOf(item), wide: !!item.art, cost: item.acts, meta: item.meta, tone });
+        }
+        if (this._find) return say("Enter uses the lit one", "Esc clears the search");
+        if (!root) return say(level.title, `Click to use · right-click goes back${level.all.length > 8 ? " · type a name to find it" : ""}`, { pic: level.item ? pictureOf({ ...level.item, art: "" }) || "" : "" });
+        say(this.subtitle || this.title, "Point anywhere toward a button, then click");
     }
 
     /** Focus flowers and the small switches. The buttons are kept (and with them the focus), only their state changes. */
     _drawControls() {
         for (const c of this.controls) {
             let box = this.rowEl.querySelector(`[data-box="${c.id}"]`);
+            if (c.hp) {
+                const p = clamp(c.hp.value / (c.hp.max || 1), 0, 1);
+                if (!box) { box = el("div", "rw-control rw-status"); box.dataset.box = c.id; this.rowEl.append(box); }
+                box.dataset.name = c.name ?? c.label; box.dataset.words = c.words ?? "";
+                box.innerHTML = `<span class="rw-label">${c.label}</span><span class="rw-life"><span style="width:${(p * 100).toFixed(1)}%"></span><b>${c.hp.value}/${c.hp.max}</b></span><span class="rw-left">${[1, 2, 3].map(k => `<i class="${c.left == null || k <= c.left ? "on" : ""}"></i>`).join("")}</span>`;
+                box.setAttribute("aria-label", c.words ?? "");
+                continue;
+            }
             const wanted = c.pips ? c.pips.max : c.options.length;
             if (!box || box.querySelectorAll(".rw-chip").length !== wanted) {
                 const fresh = el("div", `rw-control${c.pips ? " is-pips" : ""}`, { role: "group" });
@@ -585,7 +660,7 @@ export class RadialWheel {
                         chip.dataset.option = o.id; chip.textContent = o.text;
                         if (o.color) chip.style.setProperty("--chip", o.color);
                     }
-                    fresh.append(chip);
+                    chip.dataset.name = c.label; fresh.append(chip);
                 }
                 if (box) box.replaceWith(fresh); else this.rowEl.append(fresh);
                 box = fresh;
@@ -602,8 +677,7 @@ export class RadialWheel {
             });
         }
         this.rowEl.hidden = !this.controls.length;
-        this.caption.classList.toggle("is-bare", !this.controls.length && !this.subtitle);
-        if (!this.subEl.textContent || !this.rowEl.querySelector(":hover.rw-chip, .rw-chip:focus")) this._chipWords(null);
+                if (!this.rowEl.querySelector(":hover.rw-chip, .rw-chip:focus")) this._chipWords(null);
     }
 
     /** For screen readers: what this is about now. */
@@ -625,20 +699,13 @@ export class RadialWheel {
         this.root.classList.toggle("has-lit", !!btn && btn !== this.hubBtn);
         if (btn) {
             btn.classList.add("is-lit");
-            if (btn !== this.hubBtn) {
-                // Its tip must not run off the screen.
-                const tip = btn.querySelector(".rw-tip");
-                tip.style.translate = "";
-                const r = tip.getBoundingClientRect(), s = this._centre?.scale || 1;
-                const x = r.left < 6 ? 6 - r.left : r.right > innerWidth - 6 ? innerWidth - 6 - r.right : 0, y = r.bottom > innerHeight - 4 ? innerHeight - 4 - r.bottom : 0;
-                if (r.width && (x || y)) tip.style.translate = `${(x / s).toFixed(1)}px ${(y / s).toFixed(1)}px`;
-            }
             const [note] = this._note(btn._rwItem);
             this._say(btn._rwItem.label, note);
             if (this.held && kindOf(btn._rwItem) === "group" && !isOff(btn)) this._dwell(btn);
         }
+        this._chipWords(null);
         this._thread();
-        this.braid?.invalidate();
+        this.paint?.invalidate();
     }
 
     /** Held: a pause on a group opens it. */
@@ -699,7 +766,7 @@ export class RadialWheel {
         const item = btn._rwItem, kind = kindOf(item);
         if (isOff(btn)) {
             e.preventDefault(); e.stopPropagation();
-            this.braid?.deny(btn);
+            this.paint?.deny(btn);
             return this._say(item.label, this._note(item)[0]);
         }
         if (kind === "hold" && !btn._rwHeld) { e.preventDefault(); e.stopPropagation(); return; }
@@ -711,7 +778,7 @@ export class RadialWheel {
             return this._enter({ ...level, page: (level.page + 1) % level.pages }, { dir: 0 });
         }
         if (kind === "choice" || kind === "toggle") {
-            this.braid?.chosen(btn, false);
+            this.paint?.chosen(btn, false);
             if (kind === "choice") {
                 for (const [i, it] of this.level.items.entries()) if (kindOf(it) === "choice" && (it.group ?? "") === (item.group ?? "")) { it.pressed = it === item; this._face(this.level.buttons[i], it); }
             }
@@ -721,7 +788,7 @@ export class RadialWheel {
         }
         // An action. Buttons bound by the deck's own handlers run after this; the knot answers first, then the wheel folds.
         this._busy = true;
-        this.braid?.chosen(btn, true);
+        this.paint?.chosen(btn, true);
         btn.classList.add("is-chosen");
         this.root.classList.add("has-chosen");
         item.run?.(e, btn);
@@ -892,8 +959,8 @@ export class RadialWheel {
                 if (!this.lit && root.contains(document.activeElement)) { eat(e); this._usingKeys(true); this._light(this.level.buttons[0], { shown: true }); }
                 return;
             }
-            if (/^[0-9]$/.test(e.key) && !e.shiftKey) {
-                const n = Number(e.key), btn = n ? this.level.buttons[n - 1] : this.level.buttons[9] ?? this.hubBtn;
+            if (e.key.length === 1 && KEYS.includes(e.key) && !e.shiftKey) {
+                const btn = this.level.buttons[KEYS.indexOf(e.key)];
                 if (!btn) return;
                 eat(e); this._usingKeys(true);
                 this._light(btn, { shown: true });

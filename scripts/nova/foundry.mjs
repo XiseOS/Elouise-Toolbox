@@ -14,6 +14,7 @@ import {caption,drawAim,drawArrivals,drawBubbleChoices,drawChainChoice,ghost,mar
 import {bubbleShapes,chainShapes,powerShapes,tile,tripShapes} from "./aim-shapes.mjs";
 import {clearFloor,floorWorks,layFloor} from "./aim-floor.mjs";
 
+import {novaLink} from "../shared/nova-link.js";
 import {adoptNova} from "./adopt.mjs";
 import {regatherSpirit} from "../thralls/system/spirit-form.js";
 import {projectCast} from "./geometry.mjs";
@@ -646,11 +647,19 @@ function selectChains(t){
 const wheelOpen=()=>!!document.querySelector(".elouise-radial");
 function open(t){
  if(wheelOpen()||aim||liveOffer||!canvas.ready||!t?.visible||masked.has(t.mesh)||casting(t.document)||!ready(t.document)||!owns(t.document,game.user))return;
+ if(novaLink.steers(t.document.parent.tokens.get(mark(t.document).caster)?.actorId))return;   // whoever has Elouise's wheel finds all of it there
  if(menuToken===t&&menu?.element.isConnected)return;
  close();menuToken=t;
  const hp=t.actor.system.attributes.hp,state=mark(t.document);
  const canDismiss=releaseOwner(t.document.parent.tokens.get(state.caster),state,game.user);
- menu=showMenu(()=>canvas.ready&&t.visible&&ready(t.document)?screen(t):null,{hp:hp.value+" / "+hp.max,speed:"60 ft",ac:36},kind=>{
+ menu=showMenu(()=>canvas.ready&&t.visible&&ready(t.document)?screen(t):null,{hp:hp.value+" / "+hp.max,speed:"60 ft",ac:36},kind=>begin(t,kind),{
+  available:()=>caught(t.document).length,
+  onChains:()=>selectChains(t),
+  onDismiss:canDismiss?()=>dismiss(t.document).catch(err=>warn(err.message)):null
+ });
+}
+/** Aim one of her powers: from her own menu, or from Elouise's wheel. */
+function begin(t,kind){
   close();if(kind==="passage")return beginPassage(t);aim={t,kind};if(kind==="bind"){void prepareRifts();void prepareImpacts();}if(kind==="laser")void prepareLaser();if(kind==="heal")void prepareGlobs();
   if(kind!=="heal")return ui.notifications.info(powers[kind].hint+" Press Escape or right-click to cancel.");
   aim.picker=chooseBubbles({
@@ -666,12 +675,38 @@ function open(t){
    },
    onCancel:stopAim
   });
- },{
-  available:()=>caught(t.document).length,
-  onChains:()=>selectChains(t),
-  onDismiss:canDismiss?()=>dismiss(t.document).catch(err=>warn(err.message)):null
- });
 }
+/* ---- Elouise's command wheel holds her too ---- */
+const costs={laser:3,heal:2,bind:2,passage:2,unbind:1};
+/** Bring her into view first, when she is off the screen. */
+function inView(t){
+ const p=screen(t),m=60;if(p.x>m&&p.y>m&&p.x<innerWidth-m&&p.y<innerHeight-m)return Promise.resolve();
+ return canvas.animatePan({x:t.center.x,y:t.center.y,duration:350});
+}
+novaLink.state=actorId=>{
+ if(!awake||!canvas.ready)return null;
+ const mine=Array.from(canvas.scene.tokens).filter(d=>d.actorId===actorId&&owns(d,game.user)&&!mark(d));if(!mine.length)return null;
+ const d=mine.find(novaFor)??mine[0],nova=novaFor(d);
+ if(!nova){
+  const why=d.actor?.hasCondition("unconscious")?"Elouise must be conscious to summon Nova":!game.users.activeGM?"The GM has to be online":!d.object?.visible?"Elouise is out of sight":"";
+  return {here:false,why,summon:()=>beginSummon(d)};
+ }
+ const t=nova.object,hp=nova.actor?.system?.attributes?.hp,record=actionRecord(nova),left=record?Math.max(0,3-record.spent):null,travelled=!!record&&mark(nova).lastPassage?.turn===record.turn,held=caught(nova).length;
+ const busy=liveOffer?"Finish the current invitation first":leaving(nova)?"Nova is on her way home":!ready(nova)?"Nova is still arriving":casting(nova)?"Nova is still channeling":!t?.visible?"Nova is out of sight":"";
+ const down=hp?.value<=0||nova.actor?.hasCondition?.("unconscious")?"Nova has fallen":"";
+ // off: it would be refused. low: she is short of actions, which the table may still allow.
+ const check=kind=>{
+  const short=left!=null&&costs[kind]>left?(left?"Nova has only "+left+" action"+(left===1?"":"s")+" left this turn":"Nova has no actions left this turn"):"";
+  const off=busy||down||(kind==="unbind"?(!held?"No one is in her chains":short&&!left?short:""):kind==="passage"||travelled?short:"");
+  return {cost:costs[kind],off,low:off?"":short};
+ };
+ return {here:true,token:t,name:nova.name,img:nova.texture?.src??portrait,hp:hp?.value??0,hpMax:hp?.max??0,left,held,busy,
+  powers:Object.fromEntries(Object.keys(costs).map(k=>[k,check(k)])),
+  use:async kind=>{await inView(t);if(kind==="unbind")selectChains(t);else if(t.visible&&ready(nova)&&!casting(nova)){stopAim();begin(t,kind);}},
+  find:()=>{t.control({releaseOthers:true});return canvas.animatePan({x:t.center.x,y:t.center.y,duration:350});},
+  sheet:()=>nova.actor?.sheet?.render(true),
+  dismiss:releaseOwner(d,mark(nova),game.user)?()=>dismiss(nova).catch(err=>warn(err.message)):null};
+};
 on("hoverToken",(t,on)=>{if(on)open(t);});
 on("controlToken",(t,on)=>{if(on)open(t);});
 document.addEventListener("pointermove",e=>{

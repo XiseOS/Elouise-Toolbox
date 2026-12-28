@@ -1,6 +1,6 @@
 // The wheel's painted energy: her two strands as painted silk (assets/ui/radial/braid-gold|void.webp) laid along any
 // line, sliding in two layers at different speeds, plus the painted sprites (nests round the knots, the void veil,
-// the bloom). One small WebGL canvas is shared by every wheel and kept; radial-braid.js draws it into its own canvas. The
+// the bloom). One small WebGL canvas is shared by every wheel and kept; radial-ring.js draws it into its own canvas. The
 // Command Deck (deck-energy.js) uses the same ribbons on a canvas of its own.
 // Without WebGL, ribbons() returns null and the wheel falls back to its drawn strokes.
 

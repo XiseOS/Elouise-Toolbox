@@ -112,6 +112,9 @@ for this module (December 2026) with OpenAI image generation through the Codex C
 `ui/radial/braid-gold|braid-void|nest-gold|nest-void|aura|bloom.webp` (the command wheel's painted energy) are original art made for
 this module (December 2026) with OpenAI image generation through the Codex CLI, then cut, tiled and colour-graded.
 
+`ui/radial/ring-both|ring-her|ring-nova.webp` (the command wheel's painted ring) are original art made for this module (December 2026)
+with OpenAI image generation through the Codex CLI, then cut and shaped. `ui/radial/orb-*.webp` are cut from Nova's own art in `nova/`.
+
 `fx/spirit/puffs.webp` and `ui/radial/em-spirit.webp` (her spirit form and its switch) are original art made for this
 module (December 2026) with OpenAI image generation through the Codex CLI, then cut by `tools/make_spirit.py`.
 

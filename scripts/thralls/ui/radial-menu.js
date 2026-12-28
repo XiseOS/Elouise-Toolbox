@@ -10,7 +10,8 @@
 // the deck's methods (clickFocus, openTool, dismissThrall, selectThrall, releaseAllThralls,
 // clearAllEffects). When the deck is open for her, the wheel uses that deck itself, so the attack penalty
 // and damage choices stay shared. Otherwise it uses a stand-in deck that keeps those and hands them to
-// the deck when it opens. The look and motion are in radial-view.js and styles/radial.css.
+// the deck when it opens. Nova has the right half of her ring: what she can do comes from novaLink (shared/nova-link.js), and nova/ does it.
+// The look and motion are in radial-view.js, radial-ring.js and styles/radial.css.
 
 import { ThrallCommandDeck } from "./command-deck.js";
 import { RadialWheel } from "./radial-view.js";
@@ -20,6 +21,7 @@ import { showFullBody } from "../system/thrall-manager.js";
 import { fadeOf, isSpiritActor, mistOf, setFade, switchMist, toggleSpiritForm } from "../system/spirit-form.js";
 import { isSpiritWalking, toggleSpiritWalk } from "../system/spirit-walk.js";
 import { notifyForce } from "../system/notify.js";
+import { novaLink } from "../../shared/nova-link.js";
 import { registerWheelPin, pinnedActor, isPinnedPlayer, describePin } from "./wheel-pin.js";
 
 const MODULE_ID = "elouise-toolbox";
@@ -111,6 +113,86 @@ function onTheMap(tokenId, from = null) {
     return place;
 }
 
+/** The deck's spell list for a thrall, which comes in groups ("Recent", "Grave spells", "Sacrifice"). */
+function spellGroups(t) {
+    let group = null;
+    const groups = {};
+    for (const s of t.spells) {
+        if (s.group) { group = groups[s.group] = []; continue; }
+        group?.push(s);
+    }
+    return groups;
+}
+
+/** Her grave spells, from her own ring: choose the spell, then the thrall it goes through (with one thrall, that one). */
+function graveFromHer(ctx, deck, token) {
+    const spells = new Map();
+    for (const t of ctx.activeThralls) {
+        const groups = spellGroups(t);
+        for (const [name, rose] of [["Recent", false], ["Grave spells", false], ["Sacrifice", true]]) for (const s of groups[name] ?? []) {
+            const known = spells.get(s.key) ?? { s, recent: false, rose: false, by: new Map() };
+            known.recent ||= name === "Recent"; known.rose ||= rose;
+            known.by.set(t.id, { t, s });
+            spells.set(s.key, known);
+        }
+    }
+    const order = [...spells.values()];
+    return [...order.filter(k => k.recent), ...order.filter(k => !k.recent)].map(({ s, recent, rose, by }) => {
+        const through = [...by.values()].map(({ t, s: own }) => ({
+            id: `cast-${s.key}-${t.id}`, label: t.name, img: t.img, cls: "el-spell", data: { actionKey: s.key, cost: own.cost },
+            // Like the deck: out of range or out of Focus is a warning, only "disabled" blocks.
+            dim: !!(own.far || own.short || own.disabled), disabled: !!own.disabled,
+            why: [own.tip, own.far ? `Beyond ${own.range} ft: ${t.distToMaster} ft away` : ""].filter(Boolean).join(" · "),
+            meta: t.hasMasterDist ? `${t.distToMaster} ft away` : "", desc: `${rose ? "Spend" : "Cast"} ${s.name} ${rose ? "on" : "through"} ${t.name}.${t.hpMax ? ` ${t.hp}/${t.hpMax} HP.` : ""}`,
+            ...onTheMap(t.id, token), run: (e, btn) => ThrallCommandDeck.prototype._runAction.call(deck, e, t.id, btn)
+        }));
+        const meta = [s.cost ? `${s.cost} Focus` : "", s.range ? `${s.range} ft` : ""].filter(Boolean).join(" · ");
+        const face = { id: `grave-${s.key}`, label: s.name, emblem: s.key, tone: rose ? "rose" : "lav", meta, group: rose ? "end" : "known" };
+        if (through.length === 1) return { ...through[0], ...face, desc: `Through ${through[0].label}, your only thrall here.` };
+        const near = through.filter(x => !x.dim).length;
+        return { ...face, dim: !near, why: near ? "" : through.every(x => x.why === through[0].why) ? through[0].why : "No thrall is in reach for it", desc: `${recent ? "Used lately. " : ""}Choose which thrall. ${near} of ${through.length} can do it now.`, children: through };
+    }).sort((a, b) => (a.group === "end") - (b.group === "end"));
+}
+
+// Nova's half. What she can do right now comes from novaLink.state (nova/foundry.mjs); the words live here.
+const NOVA_ART = new URL("../../../assets/nova/", import.meta.url).href;
+const NOVA_POWERS = [
+    ["laser", "Space Laser", "100 × 15 ft", "Crush space into a black hole, then fire it: 12d6 force to everything in the beam. Basic Reflex DC 36."],
+    ["heal", "Healing Bubble", "60 ft", "Heal two creatures for 6d8 + 15 each, or pick one twice to double it."],
+    ["bind", "Astral Chains", "60 ft · 20 ft circle", "Bind everyone in the circle through their next turn. Escape DC 36."],
+    ["passage", "Star Passage", "This map", "Send one or two willing characters to spots you choose."],
+    ["unbind", "Release Chains", "", "Choose who she lets go."]
+];
+const novaFace = (kind, power, held) => ({ disabled: !!power.off, dim: !!(power.off || power.low), why: power.off || power.low, ...(kind === "unbind" ? { count: held || undefined } : {}) });
+
+function novaItems(nova) {
+    if (!nova) return [];
+    const side = "nova";
+    if (!nova.here) return [{ id: "nova-summon", side, big: true, label: "Summon Nova", orb: "nova", disabled: !!nova.why, why: nova.why, meta: "Celestial Axiom", desc: "Call her out of the stars. Choose a tile within 5 ft of Elouise.", run: () => nova.summon() }];
+    return [
+        ...NOVA_POWERS.map(([kind, label, meta, desc]) => ({
+            id: `nova-${kind}`, side, label, orb: kind === "unbind" ? "release" : kind, acts: nova.powers[kind].cost, meta, desc,
+            art: kind === "unbind" ? undefined : `${NOVA_ART}${kind}-card.webp`, ...novaFace(kind, nova.powers[kind], nova.held),
+            run: () => novaLink.state(pinnedActor()?.id)?.use?.(kind)
+        })),
+        {
+            id: "nova", side, label: "Nova", orb: "nova", desc: "Find her, open her sheet, or send her home.",
+            children: [
+                { id: "nova-find", label: "Find Nova", emblem: "centre", desc: "Select her and bring her into view.", run: () => nova.find() },
+                { id: "nova-sheet", label: "Her sheet", emblem: "portfolio", desc: "Open Nova's character sheet.", run: () => nova.sheet() },
+                nova.dismiss && { id: "nova-dismiss", label: "Dismiss Nova", emblem: "dismiss", tone: "rose", desc: "She returns to the stars and Elouise falls unconscious. It asks once more first.", disabled: !!nova.busy, why: nova.busy, run: () => nova.dismiss() }
+            ].filter(Boolean)
+        }
+    ];
+}
+
+/** Nova's health and actions, under the wheel. */
+function novaControl(nova) {
+    if (!nova?.here) return null;
+    const left = nova.left == null ? "Out of combat her actions aren't counted" : `${nova.left} of 3 actions left this turn`;
+    return { id: "nova", label: "Nova", name: "Nova", hp: { value: nova.hp, max: nova.hpMax }, left: nova.left, words: `${nova.hp} of ${nova.hpMax} HP. ${left}${nova.busy ? `. ${nova.busy}` : ""}.` };
+}
+
 function thrallItems(ctx, t, deck, necro) {
     const tokenId = t.id;
     const run = (e, btn) => ThrallCommandDeck.prototype._runAction.call(deck, e, tokenId, btn);
@@ -140,13 +222,7 @@ function thrallItems(ctx, t, deck, necro) {
         mapControl(ctx, deck, () => { penalty = ctx.mapOptions.find(m => m.value === deck.currentMap); return attacks(); })
     ];
 
-    // The deck's spell list comes in groups ("Recent", "Grave spells", "Sacrifice").
-    let group = null;
-    const groups = {};
-    for (const s of t.spells) {
-        if (s.group) { group = groups[s.group] = []; continue; }
-        group?.push(s);
-    }
+    const groups = spellGroups(t);
     const seed = (s, tone) => {
         const why = [s.tip, s.far ? `beyond ${s.range} ft (${t.distToMaster} ft from ${ctx.actorName})` : ""].filter(Boolean).join(" · ");
         return action(s.key, s.name, s.key, {
@@ -189,10 +265,11 @@ function thrallItems(ctx, t, deck, necro) {
     return { items, controls };
 }
 
-function necroItems(ctx, deck, necro, token) {
+function necroItems(ctx, deck, necro, token, nova) {
     // These carry the deck's own button classes; bindHeaderSpellButtons gives them the deck's handlers.
     const tile = (cls, label, emblem, extra = {}) => ({ id: cls + (extra.data?.count ?? ""), label, emblem, cls, ...extra });
-    const raiseOne = tile("spawn-btn", "Raise one", "raise-one", { data: { count: 1 }, tip: `${ctx.raiseOne} · Alt+click: choose who` });
+    const raiseOne = tile("spawn-btn", "Raise one", "raise-one", { data: { count: 1 }, side: "her", meta: ctx.raiseOne, desc: "Call one thrall. Alt+click to choose who." });
+    const grave = graveFromHer(ctx, deck, token);
     const raise = [
         tile("spawn-btn", "Raise two", "raise-two", { data: { count: 2 }, tip: `${ctx.raiseTwo} · Alt+click: choose who` }),
         ctx.hasConglomerateOfLimbs && tile("conjure-conglom-btn", "Conglomerate of Limbs", "conglomerate"),
@@ -219,7 +296,7 @@ function necroItems(ctx, deck, necro, token) {
 
     const thralls = ctx.activeThralls.map(t => ({
         id: `thrall-${t.id}`, label: t.name, img: t.img,
-        tip: [t.hpMax ? `${t.hp}/${t.hpMax} HP` : "", t.hasMasterDist ? `${t.distToMaster} ft away` : "", "its wheel"].filter(Boolean).join(" · "),
+        tip: [t.hpMax ? `${t.hp}/${t.hpMax} HP` : "", t.hasMasterDist ? `${t.distToMaster} ft away` : "", "opens its wheel"].filter(Boolean).join(" · "),
         ...onTheMap(t.id, token),
         run: (e) => {
             const token = deck.selectThrall(t.id, { add: e.shiftKey });
@@ -253,8 +330,9 @@ function necroItems(ctx, deck, necro, token) {
     // Focus flowers, as on the deck: choose one to spend down to it, or the last open one to close it.
     const pips = () => ({ value: game.actors.get(ctx.necroId)?.system?.resources?.focus?.value || 0, max: ctx.maxFocus });
     const controls = [
-        ctx.maxFocus && { id: "focus", label: "Focus", pips: pips(), run: async (i) => { await deck.clickFocus(i); return { controls: { focus: { pips: pips() } } }; } },
-        mapControl(ctx, deck)
+        ctx.maxFocus && { id: "focus", label: "Focus", name: "Focus Points", pips: pips(), run: async (i) => { await deck.clickFocus(i); return { controls: { focus: { pips: pips() } } }; } },
+        mapControl(ctx, deck),
+        novaControl(nova)
     ].filter(Boolean);
 
     const spiritTip = (on) => on ? "on: mist drifts round her" : "off";
@@ -283,20 +361,25 @@ function necroItems(ctx, deck, necro, token) {
         }
     };
     const tool = (which, label, emblem) => ({ id: which, label, emblem, run: () => deck.openTool(which) });
+    const side = "her";
     const items = [
         raiseOne,
-        { id: "raise", label: "Raise more", emblem: "raise", tip: `${raise.length} more ways to call the dead`, children: raise },
-        abilities.length
-            ? { id: "abilities", label: "Abilities", emblem: "abilities", tone: "lav", tip: abilities.filter(a => a.pressed).map(a => `${a.label} active`).join(" · ") || `${abilities.length} known`, children: abilities }
-            : { id: "abilities", label: "Abilities", emblem: "abilities", tone: "lav", disabled: true, why: "No abilities known yet" },
+        { id: "raise", side, label: "Raise more", emblem: "raise", desc: `${raise.length} more ways to call the dead.`, children: raise },
+        grave.length
+            ? { id: "grave", side, label: "Grave spells", emblem: "grave", tone: "lav", meta: `Focus ${ctx.currentFP}/${ctx.maxFocus}`, desc: "Choose a spell, then which thrall it goes through.", children: grave }
+            : { id: "grave", side, label: "Grave spells", emblem: "grave", tone: "lav", disabled: true, why: thralls.length ? "No grave spells known" : "Grave spells need a thrall: raise one first" },
         thralls.length
-            ? { id: "thralls", label: "Her thralls", emblem: "thralls", count: thralls.length, tip: "choose one for its wheel", children: thralls }
-            : { id: "thralls", label: "Her thralls", emblem: "thralls", disabled: true, why: "No one answers her strings yet" },
-        { id: "field", label: "On the field", emblem: "field", tone: "rose", tip: ctx.hasField ? "zones, and releasing everything" : "nothing lingers · release all, clear all", children: field },
-        { id: "tools", label: "Settings", emblem: "atelier", tip: "spirit form and its mist, settings, portfolio, default look",
-          children: [spirit, mist, fade, tool("spirit", "Spirit look and sounds", "spirit"), tool("settings", "Necromancer settings", "settings"), tool("portfolio", "Thrall portfolio", "portfolio"), tool("look", "Default thrall look", "look")] }
+            ? { id: "thralls", side, label: "Thralls", emblem: "thralls", count: thralls.length, desc: "Choose one to Strike, Charge, cast or dismiss.", children: thralls }
+            : { id: "thralls", side, label: "Thralls", emblem: "thralls", disabled: true, why: "No thralls on this scene yet: raise one first" },
+        abilities.length
+            ? { id: "abilities", side, label: "Abilities", emblem: "abilities", tone: "lav", desc: abilities.filter(a => a.pressed).map(a => `${a.label} is active.`).join(" ") || `${abilities.length} known.`, children: abilities }
+            : { id: "abilities", side, label: "Abilities", emblem: "abilities", tone: "lav", disabled: true, why: "No abilities known yet" },
+        { id: "field", side, label: "On the field", emblem: "field", tone: "rose", desc: ctx.hasField ? "Move or end your zones, or release everything." : "Nothing lingers. Release all thralls or clear effects.", children: field },
+        ...novaItems(nova)
     ];
-    return { items, controls };
+    const settings = { id: "tools", label: "Settings", emblem: "atelier", tip: "Spirit form and its mist, sounds, thrall portfolio, default look",
+        children: [spirit, mist, fade, tool("spirit", "Spirit look and sounds", "spirit"), tool("settings", "Necromancer settings", "settings"), tool("portfolio", "Thrall portfolio", "portfolio"), tool("look", "Default thrall look", "look")] };
+    return { items: nova ? items : items.map(({ side: _side, ...item }) => item), controls, settings, novaAway: nova ? !nova.here : false };
 }
 
 // ---- Open, follow, close ------------------------------------------------------
@@ -340,6 +423,20 @@ function unhook() {
     hookIds = [];
 }
 
+/** Nova moved on (her actions, her health, who she holds) while the wheel is open: say so on it. If she came or went, it opens anew. */
+let novaTimer = 0;
+function freshNova() {
+    clearTimeout(novaTimer);
+    novaTimer = setTimeout(() => {
+        const necro = pinnedActor(), w = wheel;
+        if (!w?.isOpen || !necro) return;
+        const nova = novaLink.state(necro.id), had = w.items.some(i => i.id === "nova-laser");
+        if (!!nova?.here !== had) { if (nova || had) openWheelFor(necro, null, { focus: false }); return; }
+        if (!had) return;
+        w.refresh({ items: Object.fromEntries(Object.entries(nova.powers).map(([k, p]) => [`nova-${k}`, novaFace(k, p, nova.held)])), controls: { nova: novaControl(nova) } });
+    }, 80);
+}
+
 /** Close the wheel if it's open. */
 export function closeRadialMenu() {
     unhook();
@@ -353,7 +450,7 @@ export function closeRadialMenu() {
  * Open the wheel for a necromancer: around one of her thralls if `thrallToken` is given and is hers,
  * else around her own token on this scene (or mid-screen if she has none here).
  */
-async function openWheelFor(necro, thrallToken, { focus = true, held = null } = {}) {
+async function openWheelFor(necro, thrallToken, { focus = true, held = null, atNova = false } = {}) {
     if (opening || !necro || !canvas.ready) return;
     opening = true;
     try {
@@ -362,7 +459,10 @@ async function openWheelFor(necro, thrallToken, { focus = true, held = null } = 
         ctx.necroId = necro.id;
 
         const t = thrallToken ? ctx.activeThralls.find(a => a.id === thrallToken.id) : null;
-        const token = t ? thrallToken : (necro.getActiveTokens().find(k => k.document?.parent?.isView) ?? null);
+        const nova = t ? null : novaLink.state(necro.id);
+        const her = necro.getActiveTokens().find(k => k.document?.parent?.isView) ?? null;
+        const onNova = !!(atNova && nova?.here && nova.token);
+        const token = t ? thrallToken : onNova ? nova.token : her;
         let shown, title, subtitle, subject;
         if (t) {
             shown = thrallItems(ctx, t, deck, necro);
@@ -376,10 +476,11 @@ async function openWheelFor(necro, thrallToken, { focus = true, held = null } = 
                 t.nearbyFriendlies ? `${t.nearbyFriendlies} ${t.nearbyFriendlies === 1 ? "ally" : "allies"} within 10 ft` : ""
             ].filter(Boolean).join(" · ");
         } else {
-            shown = necroItems(ctx, deck, necro, token);
-            title = ctx.actorName;
+            shown = necroItems(ctx, deck, necro, token, nova);
+            title = nova?.here ? `${ctx.actorName} & Nova` : ctx.actorName;
             const hp = necro.system?.attributes?.hp;
             subject = { img: token?.document?.texture?.src || necro.img, hp: hp?.value, hpMax: hp?.max };
+            if (onNova) subject = { img: nova.img, hp: nova.hp, hpMax: nova.hpMax, nova: true };
             subtitle = [`Level ${ctx.actorLevel}`, ctx.fatalMethod, `thralls ${ctx.thrallDamage}`, token ? "" : "not on this scene"].filter(Boolean).join(" · ");
         }
         if (!canvas.ready) return;
@@ -388,7 +489,7 @@ async function openWheelFor(necro, thrallToken, { focus = true, held = null } = 
         wheelTokenId = token?.id ?? null;
         const mine = wheel = new RadialWheel({
             title, subtitle, subject, ...shown, held: held && game.keyboard.downKeys.has(held.codes[0]) ? held : null, quiet: quiet(),
-            hub: { label: "Command Hub", tip: "open the full window", run: () => openDeck(necro.id) },
+            hub: { label: "Command Hub", tip: "Open the full window", run: () => openDeck(necro.id) },
             // Her summons, abilities and zones keep the deck's own handlers.
             onLevelRender: (levelEl) => { if (!t) bindHeaderSpellButtons(deck, levelEl); },
             onClose: () => { if (wheel === mine) closeRadialMenu(); }
@@ -400,7 +501,8 @@ async function openWheelFor(necro, thrallToken, { focus = true, held = null } = 
             ["refreshToken", (tok) => { if (tok.id === wheelTokenId) follow(); }],
             ["deleteToken", (doc) => { if (doc.id === wheelTokenId) closeRadialMenu(); }],
             ["updateToken", (doc, changes) => { if (doc.id === wheelTokenId && changes.hidden && !game.user.isGM) closeRadialMenu(); }],
-            ["canvasTearDown", () => closeRadialMenu()]
+            ["canvasTearDown", () => closeRadialMenu()],
+            ...(t ? [] : [["updateToken", freshNova], ["updateActor", freshNova], ["updateCombat", freshNova], ["createItem", freshNova], ["deleteItem", freshNova]])
         ].map(([name, fn]) => [name, Hooks.on(name, fn)]);
     } catch (err) {
         console.error(`${MODULE_ID} | The command wheel failed to open:`, err);
@@ -428,11 +530,13 @@ export function toggleRadialMenu(context = null) {
     }
     // One of her thralls under the pointer or selected: its wheel. Otherwise the key always means hers.
     const hers = (tok) => tok?.document?.getFlag(MODULE_ID, "masterId") === necro.id;
+    const novaToken = novaLink.state(necro.id)?.token ?? null, isNova = (tok) => !!novaToken && tok?.id === novaToken.id;
     const hovered = canvas.tokens?.hover ?? null, herself = hovered?.actor?.id === necro.id;
-    if (wheel && (!(hers(hovered) || herself) || hovered.id === wheelTokenId)) { closeRadialMenu(); return true; }
-    const thrall = hers(hovered) ? hovered : herself ? null : (canvas.tokens?.controlled ?? []).find(hers) ?? null;
+    if (wheel && (!(hers(hovered) || herself || isNova(hovered)) || hovered.id === wheelTokenId)) { closeRadialMenu(); return true; }
+    const thrall = hers(hovered) ? hovered : herself || isNova(hovered) ? null : (canvas.tokens?.controlled ?? []).find(hers) ?? null;
     const held = context?.key ? { codes: [context.key], at: lastPointer, plain: !context.hasModifier } : null;
-    openWheelFor(necro, thrall, { held });
+    const atNova = !thrall && (isNova(hovered) || (!herself && (canvas.tokens?.controlled ?? []).some(isNova)));
+    openWheelFor(necro, thrall, { held, atNova });
     return true;
 }
 
@@ -441,11 +545,27 @@ export function registerRadialMenu() {
     registerWheelPin();
     game.keybindings.register(MODULE_ID, "toggleRadialMenu", {
         name: "Command wheel",
-        hint: "Opens or closes the command wheel around the pinned character's token (or around one of her thralls, if it is selected or under the pointer). Hold it, move the pointer toward a knot and let go to take that knot at once. Only the pinned character's player can use it (the GM, while no player has the character); the GM pins the character in the module settings. (Plain R is Foundry's ruler.)",
+        hint: "Opens or closes the command wheel around the pinned character's token (or around Nova or one of her thralls, if it is selected or under the pointer). Hold it, move the pointer toward a knot and let go to take that knot at once. Only the pinned character's player can use it (the GM, while no player has the character); the GM pins the character in the module settings. (Plain R is Foundry's ruler.)",
         editable: [{ key: "KeyR", modifiers: ["Shift"] }],
         onDown: (context) => toggleRadialMenu(context),
         restricted: false,
         precedence: CONST.KEYBINDING_PRECEDENCE.NORMAL
+    });
+
+    novaLink.steers = (actorId) => { const necro = pinnedActor(); return !!necro && necro.id === actorId && isPinnedPlayer(game.user, necro); };
+
+    // A right-click on Elouise, Nova or a thrall shows Foundry's small buttons round the token: one of them opens the wheel.
+    Hooks.on("renderTokenHUD", (hud, html) => {
+        const necro = pinnedActor(), token = hud.object, root = html?.querySelector ? html : html?.[0];
+        if (!necro || !token || !root || !isPinnedPlayer(game.user, necro)) return;
+        const thrall = token.document?.getFlag(MODULE_ID, "masterId") === necro.id, atNova = novaLink.state(necro.id)?.token?.id === token.id;
+        if (!thrall && !atNova && token.actor?.id !== necro.id) return;
+        root.querySelector(".elouise-wheel-open")?.remove();
+        const btn = document.createElement("button");
+        btn.type = "button"; btn.className = "control-icon elouise-wheel-open"; btn.dataset.tooltip = "Command wheel (Shift+R)"; btn.setAttribute("aria-label", "Command wheel");
+        btn.innerHTML = `<img src="${new URL("../../../assets/ui/radial/ring-both.webp", import.meta.url).href}" alt="">`;
+        btn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); hud.close?.(); closeRadialMenu(); openWheelFor(necro, thrall ? token : null, { atNova }); });
+        (root.querySelector(".col.right") ?? root.querySelector(".col.left") ?? root).append(btn);
     });
 
     // The stand-in decks follow the deck's rules: the attack penalty resets on the necromancer's turn.
