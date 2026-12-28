@@ -1,6 +1,6 @@
 import {gateGM} from "./gate-gm.mjs";
 import {site,traveler,sizeOf} from "./passage-rules.mjs";
-import {chooseArrival,choosePassage,answerPassage,waitingPassage,paintPassage,marker,route} from "./passage.mjs";
+import {chooseArrival,choosePassage,answerPassage,waitingPassage,paintPassage} from "./passage.mjs";
 import {travelMs,travelling,isLanding,isPlaying,poseOf,clockOf,MAX_STOPS,goHome,homeBeats,initTravel,depart} from "./travel.mjs";
 import {powers,planCast,shapeOf,vacant,landingSpots} from "./rules.mjs";
 import {resolve,rollBeam,rollBubbles,expireChains,bonds,ownBonds,releasePlan,actionRecord,spend} from "./actions.mjs";
@@ -9,7 +9,8 @@ import {escapeBonds,escapeState,offerFor,matchOffer} from "./escape.mjs";
 import {escapePanel} from "./escape-ui.mjs";
 import {allocations} from "./healing.mjs";
 import {showMenu,confirmEnd,prepareMenu,chooseBubbles,chooseChains} from "./ui.mjs";
-import {setChainVolume,preloadFX,playFX,playScore,drawAura,drawAim,drawBonds,drawArrival,drawBubbleChoices,drawChainChoice} from "./fx.mjs";
+import {setChainVolume,preloadFX,playFX,playScore,drawAura,drawBonds} from "./fx.mjs";
+import {drawAim,drawArrivals,drawBubbleChoices,drawChainChoice,marker,route} from "./aim-look.mjs";
 
 import {adoptNova} from "./adopt.mjs";
 import {regatherSpirit} from "../thralls/system/spirit-form.js";
@@ -141,8 +142,8 @@ function paintArrival(c,ms){
  if(over)aim.spot=over;                                              // the last one pointed at stays chosen for the button and Enter
  else if(aim.spot)aim.spot=all.find(s=>s.x===aim.spot.x&&s.y===aim.spot.y)??null;
  const pick=aim.spot,low=all.length?Math.max(...all.map(s=>landingMarker(s)).map(p=>p.y+p.h/2)):0;aim.picker.place(low>innerHeight*.72);   // the bar never lies over a space
- for(const s of all)if(s!==pick)drawArrival(c,landingMarker(s),ms/1000,s.free,false);
- if(pick)drawArrival(c,landingMarker(pick),ms/1000,pick.free,true);
+ const shown=all.map(s=>({...landingMarker(s),free:s.free}));
+ drawArrivals(c,screen(aim.t),shown,shown[all.indexOf(pick)]??null,ms/1000);
  if(pick)aim.picker.say(pick.free?"Nova arrives here. Click to summon her.":"Something stands there. Choose a glowing space.",!pick.free,pick.free);
 }
 async function summon(d,user,at){
@@ -323,20 +324,32 @@ function receiveOffer(msg){
   offers.push(e);nextOffer();
  }
 }
+// The picture of a creature, for the ghost of it that stands where it will arrive.
+const faces=new Map();
+function face(d){
+ const src=d?.texture?.src;if(!src||!/\.(webp|png|jpe?g|avif|svg)(\?|$)/i.test(src))return null;
+ let i=faces.get(src);if(!i){if(faces.size>40)faces.clear();i=new Image();i.src=src;faces.set(src,i);}
+ return i;
+}
 function offerPaint(c,ms){
  const {picker,target}=liveOffer;
  if(!target?.object?.visible||target.parent!==canvas.scene)return;
  const a=screen(target.object),b=landingMarker(picker.dest);
- route(c,a,b,0,ms/1000);marker(c,a,0,ms/1000);marker(c,b,0,ms/1000,true);
+ route(c,a,b,0,ms/1000);marker(c,a,0,ms/1000);marker(c,b,0,ms/1000,true,false,face(target));
  if(mouse){
   const at=scenePoint({clientX:mouse.x,clientY:mouse.y});
-  marker(c,landingMarker(picker.preview(at)),1,ms/1000,true,true);
+  marker(c,landingMarker(picker.preview(at)),1,ms/1000,true,true,face(target));
  }
 }
 
+/** Her range on the screen, in pixels. */
+function reachOf(t,kind){
+ const p=shapeOf(t.document),a=project(p),b=project({x:p.x+powers[kind].range*canvas.grid.size/canvas.scene.grid.distance,y:p.y});return Math.hypot(b.x-a.x,b.y-a.y);
+}
 function castPoints(shape,targets){
  const a=project(shape.source),b=project({x:shape.source.x+1,y:shape.source.y});
- return projectCast(shape,targets.map(shapeOf),project,Math.hypot(b.x-a.x,b.y-a.y));
+ const list=projectCast(shape,targets.map(shapeOf),project,Math.hypot(b.x-a.x,b.y-a.y)),first=list.length-targets.length;
+ targets.forEach((d,i)=>{list[first+i].id=d.id;});return list;
 }
 // The same active GM who resolves casts also rolls Escape. Other clients can
 // choose a statistic, never the bonus, die, DC, degree or item to delete.
@@ -688,8 +701,9 @@ function paint(ms){
  const tokens=canvas.tokens.placeables.filter(t=>t.visible&&(ready(t.document)||isPlaying(t.id)));
  if(!tokens.length&&liveOffer?.event.type!=="offer"&&aim?.kind!=="summon"){hud?.remove();hud=null;stopAim();close();return;}
  if(!hud){hud=document.createElement("canvas");hud.style.cssText="position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:5";document.body.append(hud);}
- if(hud.width!==innerWidth||hud.height!==innerHeight){hud.width=innerWidth;hud.height=innerHeight;}
- const c=hud.getContext("2d");c.clearRect(0,0,hud.width,hud.height);
+ const dpr=aim||liveOffer?Math.min(2,Math.max(1,devicePixelRatio||1)):1,W=Math.round(innerWidth*dpr),H=Math.round(innerHeight*dpr);   // sharp while choosing
+ if(hud.width!==W||hud.height!==H){hud.width=W;hud.height=H;}
+ const c=hud.getContext("2d");c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,innerWidth,innerHeight);
  for(const t of tokens){
   if(masked.has(t.mesh))continue;
   const p=drawn(t),doc=t.document,tex=doc.texture;
@@ -714,7 +728,7 @@ function paint(ms){
   const at=mouse&&scenePoint({clientX:mouse.x,clientY:mouse.y});
   paintPassage(c,aim.picker,at&&under(at)?.id,at,id=>{
    const t=canvas.scene.tokens.get(id)?.object;
-   return t?.visible?screen(t):null;
+   return t?.visible?{...screen(t),img:face(t.document)}:null;
   },landingMarker,ms/1000);
   return;
  }
@@ -735,9 +749,9 @@ function paint(ms){
  const {kind,t}=aim;
  const plan=planCast(t.document,kind,kind==="heal"?under(point)?.id:point,visible);
  if(plan){
-  drawAim(c,kind,castPoints(plan.shape,plan.targets),ms/1000,plan.shape.valid,plan.shape.distance);
+  drawAim(c,kind,castPoints(plan.shape,plan.targets),ms/1000,plan.shape.valid,plan.shape.distance,reachOf(t,kind));
  }else if(kind==="heal"){
-  drawAim(c,"heal",[screen(t),{...mouse,r:16}],ms/1000,false);
+  drawAim(c,"heal",[screen(t),{...mouse,r:16}],ms/1000,false,undefined,reachOf(t,kind));
  }
 }
 on("canvasReady",()=>{startRifts();if(Array.from(canvas.scene.tokens).some(mark))setTimeout(()=>void prepareRifts(),2500);cancelAnimationFrame(frame);frame=requestAnimationFrame(paint);for(const d of canvas.scene.tokens)cue(d);});

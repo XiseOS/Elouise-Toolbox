@@ -76,6 +76,7 @@ dialog.nova-ui-release.nova-has-art .nova-choice:focus-visible{outline:2px solid
 }
 @media(prefers-reduced-motion:reduce){.nova-ui-orbit *,.nova-ui-release,.nova-ui-release *{animation:none!important;transition:none!important}}
 
+@property --nova-turn{syntax:"<angle>";inherits:true;initial-value:0deg}
 /* The allocation bar is shared by the tabletop and practice field. */
 .nova-bubbles,.nova-bubbles *{box-sizing:border-box}
 .nova-bubbles{
@@ -148,7 +149,7 @@ dialog.nova-ui-release.nova-has-art .nova-choice:focus-visible{outline:2px solid
 .nova-chains-intro{display:flex;align-items:center;gap:12px;min-width:0;grid-column:1/-1}
 .nova-select-chains .nova-ui-glyph{width:53px;height:53px;flex:none;filter:drop-shadow(0 0 8px #cc73ff5c)}
 .nova-select-chains .nova-cost{font:600 12px/1.35 system-ui;color:#f8cb86;white-space:nowrap}
-.nova-select-chains .nova-cost:before{content:"◆";margin-right:5px;font-size:11px}
+.nova-select-chains .nova-cost:before{content:"\25C6";margin-right:5px;font-size:11px}
 .nova-chain-names{display:flex;align-items:center;gap:7px;flex-wrap:wrap;max-height:23vh;overflow:auto;grid-column:1/-1;padding:3px 1px}
 .nova-select-chains button{
   margin:0;padding:9px 13px;min-height:36px;width:auto;height:auto;
@@ -246,3 +247,66 @@ dialog.nova-ui-release.nova-has-art .nova-choice:focus-visible{outline:2px solid
 .nova-ui-orbit .nova-ui-card.nova-ui-passage .nova-ui-use{background:linear-gradient(120deg,#623397,#342059);border-color:#d2a582}
 .nova-ui-orbit .nova-ui-card.nova-ui-passage .nova-ui-banner{height:auto;aspect-ratio:3/1}
 .nova-ui-orbit .nova-ui-card.nova-ui-passage{width:min(310px,calc(100vw - 10px))}
+
+/* The bars shown while choosing: dark glass with stars behind it and a line of light running round the edge.
+   Each power has its own two colours. */
+.nova-bubbles,.nova-select-chains{--nova-a:#8df6e4;--nova-b:#c9a6ff;--nova-deep:#1c6f96}
+.nova-route{--nova-a:#ffd98a;--nova-b:#d48bff;--nova-deep:#6b2ca8}
+.nova-select-chains{--nova-a:#c79bff;--nova-b:#ff9de0;--nova-deep:#5a2bc0}
+.nova-bubbles,.nova-select-chains,.nova-route.nova-bubbles{
+  position:relative;isolation:isolate;border:1.5px solid transparent;border-radius:20px;padding:12px 18px 12px 14px;color:#f7f1ff;
+  background:
+    linear-gradient(118deg,#1a0f37f5,#0b0820f7 58%,#170d33f5) padding-box,
+    conic-gradient(from var(--nova-turn),var(--nova-a),#ffffff14 14%,var(--nova-b) 34%,#ffffff14 50%,var(--nova-a) 66%,#ffffff14 82%,var(--nova-a)) border-box;
+  animation:nova-edge 9s linear infinite;
+}
+.nova-bubbles.nova-floating,.nova-select-chains.nova-floating{
+  position:fixed;backdrop-filter:blur(7px);
+  box-shadow:0 14px 40px #04010fb8,0 0 34px color-mix(in srgb,var(--nova-a) 26%,transparent),inset 0 1px #ffffff2b;
+}
+.nova-bubbles.nova-floating:not(.nova-select-chains){animation:nova-edge 9s linear infinite,nova-rise .34s cubic-bezier(.2,1.25,.4,1)}
+.nova-select-chains.nova-floating{animation:nova-edge 9s linear infinite,nova-rise .34s cubic-bezier(.2,1.25,.4,1)}
+.nova-bubbles:before,.nova-select-chains:before{
+  content:"";position:absolute;inset:0;z-index:-1;border-radius:18px;pointer-events:none;opacity:.9;
+  background:
+    radial-gradient(1.4px 1.4px at 18% 28%,#fff,transparent),radial-gradient(1px 1px at 31% 74%,#fffc,transparent),
+    radial-gradient(1.2px 1.2px at 47% 18%,#ffd6f5,transparent),radial-gradient(1px 1px at 58% 66%,#fffb,transparent),
+    radial-gradient(1.5px 1.5px at 71% 33%,#cfe8ff,transparent),radial-gradient(1px 1px at 86% 78%,#fff,transparent),
+    radial-gradient(1.2px 1.2px at 93% 22%,#fffc,transparent),
+    radial-gradient(ellipse 34% 130% at 5% 50%,color-mix(in srgb,var(--nova-deep) 70%,transparent),transparent),
+    radial-gradient(ellipse 40% 120% at 88% 110%,color-mix(in srgb,var(--nova-b) 20%,transparent),transparent);
+}
+:is(.nova-bubbles,.nova-select-chains) .nova-ui-glyph{
+  width:58px;height:58px;border-radius:50%;padding:3px;
+  background:conic-gradient(from var(--nova-turn),var(--nova-a),transparent 30%,var(--nova-b) 55%,transparent 82%,var(--nova-a));
+  filter:drop-shadow(0 0 9px color-mix(in srgb,var(--nova-a) 60%,transparent));
+}
+.nova-route .nova-ui-glyph{border:0;object-fit:contain}
+:is(.nova-bubbles,.nova-select-chains) .nova-bubble-title{color:#fff;font-weight:600;letter-spacing:.012em;text-shadow:0 0 16px color-mix(in srgb,var(--nova-a) 75%,transparent)}
+:is(.nova-bubbles,.nova-route.nova-bubbles) .nova-count,.nova-select-chains .nova-cost{
+  padding:2px 10px;border-radius:20px;color:var(--nova-a);font:600 12.5px/1.5 Signika,system-ui,sans-serif;
+  background:color-mix(in srgb,var(--nova-a) 13%,transparent);border:1px solid color-mix(in srgb,var(--nova-a) 42%,transparent);
+}
+:is(.nova-bubbles,.nova-route.nova-bubbles) .nova-count:empty{display:none}
+:is(.nova-bubbles,.nova-select-chains) .nova-bubble-instruction{color:#d9cff0;font-size:14px}
+:is(.nova-bubbles,.nova-select-chains) .nova-bubble-instruction.nova-warning{color:#ffb3bf}
+.nova-bubbles .nova-bubble-actions button,.nova-select-chains .nova-bubble-actions button{
+  border-radius:22px;padding:10px 17px;border:1px solid #ffffff30;color:#efe6ff;
+  background:linear-gradient(180deg,#ffffff1c,#ffffff08);transition:transform .14s,box-shadow .14s,border-color .14s;
+}
+:is(.nova-bubbles,.nova-select-chains) .nova-bubble-actions button:enabled:hover{filter:none;transform:translateY(-1px);border-color:var(--nova-a);box-shadow:0 0 16px color-mix(in srgb,var(--nova-a) 34%,transparent)}
+:is(.nova-bubbles,.nova-route.nova-bubbles) .nova-bubble-actions .nova-heal-go,.nova-select-chains .nova-bubble-actions button.nova-release-go{
+  color:#1a0c33;font-weight:700;border-color:#ffffffb0;
+  background:linear-gradient(135deg,#fff,var(--nova-a) 42%,var(--nova-b));
+  box-shadow:0 0 20px color-mix(in srgb,var(--nova-a) 45%,transparent),inset 0 1px #fff;
+}
+:is(.nova-bubbles,.nova-select-chains) .nova-bubble-actions button:disabled{opacity:.42;box-shadow:none}
+.nova-select-chains .nova-captive{border-radius:22px;border-color:#ffffff2e;background:#ffffff0f;color:#eadfff}
+.nova-select-chains .nova-captive:before{border-color:var(--nova-a)}
+.nova-select-chains .nova-captive[aria-pressed=true]{color:#fff;border-color:#ffd98a;background:linear-gradient(120deg,#ffd98a3d,#ff9de02e);box-shadow:0 0 16px #ffd98a3b}
+.nova-select-chains .nova-captive[aria-pressed=true]:before{background:#ffd98a;border-color:#fff3d2;color:#241034}
+.nova-select-chains .nova-bubble-actions{border-top-color:#ffffff24}
+@keyframes nova-edge{to{--nova-turn:360deg}}
+@keyframes nova-rise{from{opacity:0;translate:0 16px}to{opacity:1;translate:0 0}}
+@media(max-width:740px){:is(.nova-bubbles,.nova-select-chains) .nova-ui-glyph{width:44px;height:44px}.nova-bubbles .nova-bubble-actions button{padding:9px 10px}}
+@media(prefers-reduced-motion:reduce){.nova-bubbles,.nova-select-chains,.nova-route.nova-bubbles,.nova-floating{animation:none!important}}

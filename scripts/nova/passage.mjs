@@ -1,7 +1,6 @@
 // Pick a traveler, then a tile. A second traveler can be selected before or after
 // the first tile. Coordinates are always map points, never viewport pixels.
-const Tau=2*Math.PI;
-const color=i=>i?"#8cf8ff":"#ffda89";
+import {marker,route} from "./aim-look.mjs";
 const elem=(tag,cls,label)=>{
  const node=document.createElement(tag);node.className=cls;
  if(label!=null)node.textContent=label;
@@ -124,46 +123,12 @@ export function waitingPassage({text,onCancel,mount=document.body}){
  bar.say(text);bar.add("Cancel",onCancel);
  return {remove:()=>bar.node.remove()};
 }
-function coin(c,p,i,r){
- const x=p.x,y=p.y-r-11;c.save();c.textAlign="center";c.textBaseline="middle";
- c.beginPath();c.arc(x,y,10.5,0,Tau);c.fillStyle="#130c26";c.fill();
- c.lineWidth=1.5;c.strokeStyle=color(i);c.stroke();c.fillStyle=color(i);
- c.font="bold 14px system-ui";c.fillText(String(i+1),x,y);c.restore();
-}
-export function marker(c,p,i,time,tile=false,ghost=false){
- if(!p||![p.x,p.y,p.r].every(Number.isFinite))return;
- const r=Math.max(11,p.r+3),col=p.error?"#ff879f":color(i);
- c.save();c.translate(p.x,p.y);
- if(tile&&p.w&&p.h){
-  c.strokeStyle=col;c.lineWidth=1.6;c.fillStyle=col+"26";c.fillRect(-p.w/2,-p.h/2,p.w,p.h);c.strokeRect(-p.w/2,-p.h/2,p.w,p.h);
- }
- c.lineWidth=1.6;c.strokeStyle=col;c.beginPath();c.arc(0,0,r,0,Tau);c.stroke();
- c.rotate((i?-.72:.72)*time);c.fillStyle=col;c.shadowBlur=6;c.shadowColor=col;
- for(let j=0;j<4;j++){
-  c.rotate(Tau/4);c.beginPath();c.moveTo(r-5,0);c.lineTo(r,3);c.lineTo(r+6,0);c.lineTo(r,-3);c.fill();
-  c.beginPath();c.arc(0,0,r+4,.22,1.08);c.stroke();
- }
- c.restore();
- if(!ghost)coin(c,p,i,r);
-}
-export function route(c,a,b,i,time){
- if(!a||!b)return;
- c.save();const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),lift=Math.min(110,d*.19)*(i?1:-1);
- c.beginPath();c.moveTo(a.x,a.y);c.quadraticCurveTo(a.x+dx/2,a.y+dy/2+lift*2,b.x,b.y);
- c.setLineDash([2,8]);c.lineDashOffset=-time*19;c.strokeStyle=(b.error?"#ff879f":color(i))+"b8";c.lineWidth=1.65;c.stroke();
- c.fillStyle=color(i);
- for(let j=0;j<4;j++){
-  const u=(time*.49+j/4)%1,x=a.x+dx*u,y=a.y+dy*u+4*u*(1-u)*lift;
-  c.beginPath();c.moveTo(x,y-5);c.lineTo(x+2.9,y);c.lineTo(x,y+5);c.lineTo(x-2.9,y);c.fill();
- }
- c.restore();
-}
 export function paintPassage(c,picker,hover,mouse,source,project,t){
  const {trip}=picker;
  for(const [i,r] of trip.rows.entries()){
   const a=source(r.id),point=r.point?r:i===trip.index&&!hover?picker.preview(mouse):null;
   const b=point?.point&&project(point);
-  if(b){route(c,a,b,i,t);marker(c,b,i,t,true,!r.point)}
+  if(b){route(c,a,b,i,t);marker(c,b,i,t,true,!r.point,a?.img);}
   marker(c,a,i,t);
  }
  if(hover&&trip.rows.length<2&&!trip.rows.some(r=>r.id===hover))marker(c,source(hover),trip.rows.length,t,false,true);
