@@ -93,8 +93,8 @@ function lay(b,room){
  let vx=0,vy=0;for(const o of out){vx-=Math.cos(o.a);vy-=Math.sin(o.a);}
  b.dir=Math.hypot(vx,vy)>.25?Math.atan2(vy,vx):out[0].a+Math.PI/2;
  out.sort((p,q)=>Math.cos(q.a-b.dir)-Math.cos(p.a-b.dir)).forEach((o,j)=>{o.j=j;});
- // All run the same way round, so that together they make one ring.
- const way=b.seed&1?1:-1;for(const o of out){o.dir=way;o.turn=n<2?5.7:Math.min(...out.filter(q=>q!==o).map(q=>((way*(q.a-o.a))%TAU+TAU)%TAU))+Math.min(.42,.2+.12/r);}
+ // Each goes most of the way round by itself and they cross one another, so that together they are a proper binding.
+ for(const o of out){o.dir=o.j%2?-1:1;o.turn=n===3?[3.6,4.0,5.6][o.j]:n===2?[4.2,5.7][o.j]:5.7;}
  b.rifts=out;b.at={x,y};
 }
 const room=()=>SLOTS-[...bonds.values()].reduce((n,b)=>n+b.rifts.length,0);
@@ -195,21 +195,20 @@ function drawRift(s,b,r,m){
 // ring round the body and, for some, across it. The links stay readable in the crack because it never dives straight down.
 function route(s,b,r,t,o){
  const {V3,lerp,sat,ZR,THREE}=S,R=b.r,n=b.rifts.length,P=[],size=linkSize(b);
- const lo=o.loose,D=Math.hypot(r.x-b.px,r.y-b.py),A=Math.atan2(r.y-b.py,r.x-b.px),rr=R*(1.045+.30*lo-.035*o.tight),z0=.16+.04*Math.min(R,2)+lo*.30;
+ const lo=o.loose,D=Math.hypot(r.x-b.px,r.y-b.py),A=Math.atan2(r.y-b.py,r.x-b.px),rr=R*(1.045+.34*lo-.035*o.tight),z0=.13+(.035+.1*Math.min(R,2))*r.j+lo*.32;
  const tg=Math.acos(Math.min(.95,rr/Math.max(D,rr*1.06))),a0=A+r.dir*Math.min(tg,1.25)*(1-.3*lo),ex=b.px+Math.cos(a0)*rr,ey=b.py+Math.sin(a0)*rr;
  const ax=Math.cos(r.rot),ay=Math.sin(r.rot),on=ax*(r.x-ex)+ay*(r.y-ey)>=0?1:-1,L=r.len,cam=s.cam.position,vx=-ay,vy=ax,to=vx*(b.px-r.x)+vy*(b.py-r.y)>=0?1:-1;
  // k: how far along the crack, side: from its middle line (0) to the lip that faces the body (1) and past it, z: depth
  const spot=(k,side,z)=>{const x=k*on,y=s.crack(r.v,x,to*Math.min(1,side))+to*Math.max(0,side-1);return V3(r.x+(ax*x+vx*y)*L+(r.x-cam.x)*z/(ZR-cam.z),r.y+(ay*x+vy*y)*L+(r.y-cam.y)*z/(ZR-cam.z),ZR+z);};
  for(const [k,w,z] of [[.98,0,-1.2],[.68,0,-.84],[.36,.02,-.48],[.06,.22,-.18]]){const q=spot(k,w,z*L),m=.022*L*(-z);q.x+=Math.sin(t*1.5+z*3+r.seed)*m;q.y+=Math.cos(t*1.2+z*3)*m;P.push(q);}
  const c=spot(-.18,.86,0),lip=spot(-.34,1.17,.07+.12*lo);r.lip=c;P.push(c,lip);
- const e=V3(ex,ey,z0+.6*size);for(const k of [.35,.68]){const m=lip.clone().lerp(e,k);m.z+=.12*Math.sin(Math.PI*k)*(1-.75*o.st)*(1-o.tight*.3)+.15*lo;P.push(m);}
- // Its share of the ring reaches just past where the next chain comes in, and slips under it there.
- const turn=r.turn,K=Math.max(4,Math.round(turn/.30));
- for(let k=0;k<=K;k++){const v=k/K,a=a0+r.dir*turn*v,q=rr*(1+.05*lo*Math.sin(k*1.1+t*6));P.push(V3(b.px+Math.cos(a)*q,b.py+Math.sin(a)*q,z0+size*(.6-1.2*v)*(n>1?1:.3)+lo*.10*Math.sin(k*.8+t*5)));}
- if(straps(b,r)){                                              // and over the top of it
-  const a=a0+r.dir*turn,d=a+r.dir*(2.1+.1*r.j),p=V3(Math.cos(a)*rr,Math.sin(a)*rr,0),q=V3(Math.cos(d)*rr,Math.sin(d)*rr,0),top=z0+.10+.18*Math.min(R,2)+size*.9*r.j,g=a+r.dir*.16;
-  P.push(V3(b.px+Math.cos(g)*rr*.95,b.py+Math.sin(g)*rr*.95,z0+size*.2));
-  for(const [k,z] of [[.24,.8],[.42,1],[.6,1],[.8,.85]]){const m=p.clone().lerp(q,k);P.push(V3(b.px+m.x*.98,b.py+m.y*.98,lerp(z0,top+.2*lo,z)));}P.push(V3(b.px+q.x,b.py+q.y,z0+size*.9));
+ const e=V3(ex,ey,z0);for(const k of [.35,.68]){const m=lip.clone().lerp(e,k);m.z+=.12*Math.sin(Math.PI*k)*(1-.75*o.st)*(1-o.tight*.3)+.15*lo;P.push(m);}
+ // Round the body, then over the top of it and down on the other side.
+ const turn=r.turn,K=Math.round(turn/.30);
+ for(let k=0;k<=K;k++){const a=a0+r.dir*turn*k/K,q=rr*(1+.05*lo*Math.sin(k*1.1+t*6));P.push(V3(b.px+Math.cos(a)*q,b.py+Math.sin(a)*q,z0+.04*Math.sin(k*.9+r.seed)+lo*.10*Math.sin(k*.8+t*5)));}
+ if(straps(b,r)){
+  const a=a0+r.dir*turn,d=a+r.dir*(2.35+.3*r.j),p=V3(Math.cos(a)*rr,Math.sin(a)*rr,0),q=V3(Math.cos(d)*rr*.99,Math.sin(d)*rr*.99,0),top=z0+.06+.18*Math.min(R,2)+.06*r.j;
+  for(const [k,z] of [[.12,.75],[.32,1],[.55,1.04],[.78,.95],[.94,.5]]){const m=p.clone().lerp(q,k);P.push(V3(b.px+m.x*.98,b.py+m.y*.98,lerp(z0,top+.2*lo,z)));}P.push(V3(b.px+q.x,b.py+q.y,z0+.02));
  }
  // the taut run hums, the slack one swings
  const X=new THREE.CatmullRomCurve3(P,false,"centripetal").getPoints(P.length*7),nx=-Math.sin(A),ny=Math.cos(A);
