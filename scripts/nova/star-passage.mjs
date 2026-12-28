@@ -34,14 +34,15 @@ export function timeline(squares=5){
 }
 const PAUSE=.13,PULSE=.85;                          // seconds: the held breath at a stop, and how long space rings there
 export const MAX_STOPS=20;
+const settle=a=>a<=0?.09*sm(seg(a,-.35,0)):.09*Math.exp(-4.2*a)*Math.cos(6.4*a)*(1-sm(seg(a,.8,1.25)));
 export function frame(t,T){
-  const fall=seg(t,.5,1.42),shut=inC(seg(t,1.38,1.76)),a=t-T.land;
+  const fall=seg(t,.42,1.42),shut=inC(seg(t,1.38,1.76)),a=t-T.land;
   return {
-    hole:{on:t<1.78,mass:sm(seg(t,.12,1.0))*(1-shut),disc:outC(seg(t,.06,.95))*(1-.97*shut),light:sm(seg(t,.04,.4))*(1+1.6*sm(seg(t,1.3,1.62)))*(1-seg(t,1.71,1.78)),pull:sm(fall)*.35+.65*fall*fall,spin:t*1.0+2.6*inC(seg(t,.5,1.78)),jet:sm(seg(t,1.44,1.54))*(1-sm(seg(t,1.62,1.76)))*.9,shoot:outC(seg(t,1.44,1.62)),fray:0,burst:0,heat:0,time:t,token:fall<1},
+    hole:{on:t<1.78,mass:sm(seg(t,.12,1.0))*(1-shut),disc:outC(seg(t,.06,.95))*(1-.97*shut),light:sm(seg(t,.04,.4))*(1+1.6*sm(seg(t,1.3,1.62)))*(1-seg(t,1.71,1.78)),pull:sm(fall)*.35+.65*fall*fall,spin:t*1.0+2.6*inC(seg(t,.5,1.78)),jet:sm(seg(t,1.44,1.54))*(1-sm(seg(t,1.62,1.76)))*.9,shoot:outC(seg(t,1.44,1.62)),fray:0,burst:0,heat:0,time:t,token:fall<1,size:1-.10*sm(seg(t,.10,.62))},
     rifts:T.legs.map(({start,land})=>({on:t>start-.05&&t<land+.62,head:outC(seg(t,start-.05,land)),tail:sm(seg(t,start+.14,land+.5)),open:sm(seg(t,start-.05,start+.12))*(1-sm(seg(t,land+.18,land+.6))),time:t})),
     pulses:T.legs.slice(0,-1).map(({land})=>{const age=(t-land+.08)/PULSE;return {on:age>0&&age<1,age};}),
     quasar:{on:a>-.12,mass:sm(seg(a,-.12,.16))*(1-sm(seg(a,.42,1.02))),disc:outC(seg(a,-.12,.42))*(1+.42*outC(seg(a,.6,1.9))),light:sm(seg(a,-.12,.02))*(1+1.5*Math.exp(-Math.max(0,a)*5)),pull:1-outC(seg(a,.2,1.0)),spin:-(1.0*a+3.4*(1-Math.exp(-2.2*Math.max(0,a+.12)))),
-      jet:sm(seg(a,.0,.10))*(1-sm(seg(a,.42,.95))),shoot:outC(seg(a,.0,.30)),fray:sm(seg(a,.62,1.75)),burst:Math.max(0,a-.16)/2,heat:1-sm(seg(a,.45,1.55)),time:t+5,token:1}
+      jet:sm(seg(a,.0,.10))*(1-sm(seg(a,.42,.95))),shoot:outC(seg(a,.0,.30)),fray:sm(seg(a,.62,1.75)),burst:Math.max(0,a-.16)/2,heat:1-sm(seg(a,.45,1.55)),time:t+5,token:1,size:1+settle(a-.62)}
   };
 }
 /** The tear's path: nearly straight. n+1 points with normals; a, b in pixels. */
@@ -72,24 +73,25 @@ uniform sampler2D uTok;uniform vec2 uTokScale;
 vec4 tok(vec2 s){vec2 uv=s*uTokScale*.5+.5;return texture2D(uTok,uv)*step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);}
 `;
 export const HOLE_FRAG=COMMON+TOKEN+`varying vec2 vP;
-uniform float uMass,uDisc,uLight,uPull,uSpin,uTime,uPx,uSeed,uToken,uRoll,uJet,uShoot,uFray,uBurst,uHeat;
-const float TILT=.27;
+uniform float uMass,uDisc,uLight,uPull,uSpin,uTime,uPx,uSeed,uToken,uRoll,uJet,uShoot,uFray,uBurst,uHeat,uSize;
+uniform vec4 uOther[6];         // other holes open now: x, y, size, how far open; all in this one's token radii
+const float TILT=-.25;     // below zero: the near side of the disc is the lower one, in front of the token
 // the burning disc at one crossing: r in token radii, an the angle, tow how fast it comes toward you
 vec4 disc(vec2 q,float tow){
-  float r=length(q),o=3.35*uDisc,i=.98;if(r>o*1.15||r<i*.6)return vec4(0.);
+  float r=length(q),o=3.0*uDisc,i=.98;if(r>o*1.15||r<i*.6)return vec4(0.);
   float w=uSpin*(3.4/pow(r,1.2)+.5);vec2 c=rot(w)*(q/r);
   float a=vn3(vec3(c*2.2,r*5.)+uSeed),b=vn3(vec3(c*4.5,r*13.+a*2.)),d=vn3(vec3(c*8.,r*21.));
   float g=a*.5+b*.32+d*.26,dn=smoothstep(.30+.42*uFray,.78+.12*uFray,g+.10*uFray);
   float edge=smoothstep(i*.80,i*1.12,r)*(1.-smoothstep(.45,1.08,r/o+.35*(a-.5)));
   float h=(r-i)/2.3;vec3 hue=mix(vec3(1.,.93,.80),cCore,smoothstep(0.,.14,h));hue=mix(hue,cHeart,smoothstep(.10,.36,h));hue=mix(hue,cArm,smoothstep(.32,.68,h));hue=mix(hue,cEdge,smoothstep(.62,1.05,h));
-  float beam=pow(max(1.+.62*tow,.12),2.2),hot=.62+1.75*exp(-h*4.2);
+  float beam=pow(1.+.24*tow,1.7),hot=.62+1.75*exp(-h*4.2);
   // stars caught in it
   vec2 sg=vec2(log(r)*9.,atan(c.y,c.x)*8.),k=floor(sg),j=h2(k+uSeed);vec2 f=fract(sg)-.2-.6*j;float st=exp(-(f.x*f.x*90.+f.y*f.y*16.))*step(h1(k+4.),.30);
   return vec4(hue*(dn*hot+.10)*beam*edge+mix(hue,vec3(1.),.7)*st*edge*1.5*(.5+.5*beam),clamp(edge*(.18*(1.-uFray)+dn*.85),0.,1.))*(1.-smoothstep(.55,1.,uFray));
 }
 vec4 token(vec2 p){
   if(uToken<.5||uPull>=.999)return vec4(0.);
-  float g=uPull;vec2 q=rot(-uRoll)*p;
+  float g=uPull;p/=uSize;vec2 q=rot(-uRoll)*p;
   // falls down and in; the near side is drawn out along the disc
   float rr=length(q);float tw=g*g*3.6/(rr+.55);vec2 s=rot(-tw)*q;
   s=vec2(s.x/(1.+.9*g*(1.-.5*g)),s.y*(1.+1.9*g*g))/max(1.-.86*g*g,.05);s=rot(uRoll)*s;
@@ -116,7 +118,7 @@ void main(){
     sd=ns;halo+=exp(-abs(ns)*5.5)*exp(-r*1.25)*dt;
     if(T<.02)break;
   }
-  col+=mix(cHeart,cArm,smoothstep(.8,2.6,R))*halo*.55*min(1.,uDisc*1.3)*T;
+  col+=mix(cHeart,cArm,smoothstep(.8,2.6,R))*halo*.55*min(1.,uDisc*1.3)*(1.-smoothstep(0.,.8,uFray))*T;
   // the photon ring: light that went all the way round
   float ring=exp(-pow((R-2.62*rs)/.022,2.))*uMass*step(.02,rs);col+=vec3(1.,.90,.78)*ring*.55*(.6+.4*fbm(p*3.+uTime))*T;
   // stars drawn in from outside
@@ -129,7 +131,7 @@ void main(){
     float core_=exp(-pow(qx/(wd*(.35+.45*n)),2.)),sheath=exp(-pow(qx/(wd*2.6),2.))*pow(n2*1.55,3.),aura=exp(-abs(q.x)/(wd*3.6)),knot=pow(max(0.,sin(f0*1.5+4.*n)),10.)*exp(-pow(qx/(wd*1.5),2.));
     float len=smoothstep(uShoot*4.5,uShoot*4.5-1.3,y)*smoothstep(4.5,2.2,y)*smoothstep(.25,.95,y+.4*(1.-uMass));
     vec3 jc=mix(mix(vec3(1.),cCore,.25),mix(cHeart,cArm,smoothstep(1.5,3.8,y)),smoothstep(.6,3.2,y));
-    float front=q.y>0.?1.:mix(T,1.,smoothstep(1.,1.8,y));
+    float front=q.y<0.?1.:mix(T,1.,smoothstep(1.,1.8,y));
     col+=(jc*core_*(.7+2.*n)+mix(cHeart,cEdge,smoothstep(.8,3.4,y))*sheath*1.0+mix(jc,vec3(1.),.4)*knot*.8+mix(cHeart,cArm,.5)*aura*.30)*len*uJet*front;}
   // embers: thrown out fast, slowing, going out one by one
   if(uBurst>0.){float ea=atan(p.y,p.x);for(int l=0;l<3;l++){float fl=float(l),N=38.+20.*fl,a=(ea/6.28318+.5)*N,c=floor(a),q=fract(a);vec2 j=h2(vec2(c,fl*13.+uSeed));
@@ -144,6 +146,9 @@ void main(){
   vec3 back=vec3(0.);float ba;
   if(uHasMap>.5){back=texture2D(uMap,uMapO+src*uMapS).rgb*(1.-shade);back+=back*uMass*w*exp(-pow((R-E*1.5)/.5,2.))*1.0;ba=smoothstep(4.45,4.1,R)*step(.001,uMass);back*=ba;}
   else ba=shade;
+  // the floor belongs to the nearest hole: this one must not paint its picture of the map over a neighbour
+  float mine=1.;for(int i=0;i<6;i++){vec4 q=uOther[i];if(q.z>0.)mine*=mix(1.,smoothstep(-.35,.35,length(p-q.xy)/q.z-R),q.w);}
+  back*=mine;ba*=mine;
   if(caught>.5){back=cVoid;ba=1.;}
   col+=back*(1.-al);al=al+ba*(1.-al);
   gl_FragColor=vec4(min(col,vec3(1.)),al);
@@ -370,11 +375,11 @@ class Jump{
     const p=programsFor(quality),r=this.radius,h=r*REACH,e=REACH,none=PIXI.Texture.EMPTY;
     const hole=(at,roll,sd)=>{
       const m=mesh(p.hole,{...colours(),uTok:this.art?.texture??none,uTokScale:[this.art?.scale??1,this.art?.scale??1],uMap:this.backdrop.texture,uMapO:[0,0],uMapS:[0,0],uHasMap:0,uRoll:roll,uSeed:sd,uPx:1/DESIGN,
-        uMass:0,uDisc:0,uLight:0,uPull:0,uSpin:0,uTime:0,uToken:0,uJet:0,uShoot:0,uFray:0,uBurst:0,uHeat:0},[at.x-h,at.y-h,at.x+h,at.y-h,at.x-h,at.y+h,at.x+h,at.y+h],[-e,-e,e,-e,-e,e,e,e],PIXI.DRAW_MODES.TRIANGLE_STRIP);
+        uMass:0,uDisc:0,uLight:0,uPull:0,uSpin:0,uTime:0,uToken:0,uJet:0,uShoot:0,uFray:0,uBurst:0,uHeat:0,uSize:1,uOther:new Float32Array(24)},[at.x-h,at.y-h,at.x+h,at.y-h,at.x-h,at.y+h,at.x+h,at.y+h],[-e,-e,e,-e,-e,e,e,e],PIXI.DRAW_MODES.TRIANGLE_STRIP);
       const draw=m._render;m._render=renderer=>{renderer.batch.flush();Object.assign(m.shader.uniforms,this.backdrop.view);
         const z=Math.hypot(m.worldTransform.a,m.worldTransform.b)*r;m.shader.uniforms.uPx=clamp(1/z,1/130,1/42);draw.call(m,renderer);};
       return m;};
-    this.out=hole(from,-.30,3.7+seed);this.in_=hole(to,.34,8.2+seed);
+    this.out=hole(from,-.17,3.7+seed);this.in_=hole(to,.17,8.2+seed);
     this.pulses=via.map((at,i)=>{
       const b=new Backdrop(),m=mesh(p.pulse,{...colours(),uMap:b.texture,uMapO:[0,0],uMapS:[0,0],uHasMap:0,uAge:0,uBend:1,uSeed:seed+i*3.1},[at.x-h,at.y-h,at.x+h,at.y-h,at.x-h,at.y+h,at.x+h,at.y+h],[-e,-e,e,-e,-e,e,e,e],PIXI.DRAW_MODES.TRIANGLE_STRIP);
       const draw=m._render;m._render=renderer=>{renderer.batch.flush();Object.assign(m.shader.uniforms,b.view);draw.call(m,renderer);};
@@ -385,7 +390,12 @@ class Jump{
     this.layer.addChild(this.out,this.in_,...this.pulses.map(p=>p.mesh),...this.rifts);
     (canvas.interface??canvas.stage).addChild(this.layer);
   }
-  hide(){const t=this.token;if(t.destroyed)return;if(this.art&&t.mesh&&!t.mesh.destroyed)t.mesh.alpha=0;t.alpha=0;}
+  /** Its picture is drawn here instead. Name and bars fade out as it leaves, and in again once it stands at the other end. */
+  hide(s=0){
+    const t=this.token;if(t.destroyed)return;if(this.art&&t.mesh&&!t.mesh.destroyed)t.mesh.alpha=0;
+    const c=t.center,near=p=>Math.hypot(c.x-p.x,c.y-p.y)<this.radius*.5,a=s-this.time.land;
+    t.alpha=!this.art?0:this.tokenAlpha*(a>0?(near(this.to)?sm(seg(a,1.0,1.6)):0):near(this.from)?1-sm(seg(s,0,.3)):0);
+  }
   /** Both ends are drawn only for someone who could see the token there. */
   seen(point){
     const t=this.token;if(t.destroyed||t.document.hidden&&!game.user.isGM)return false;
@@ -405,18 +415,18 @@ class Jump{
    *  It follows token() in the shader: it winds round the hole and shrinks into it, crosses as a point of light, then unwinds. */
   pose(now){
     const f=frame(this.clock(now),this.time),r=this.radius;
-    const near=(at,g)=>({x:at.x,y:at.y,r:r*(1-.86*g*g),angle:-2.3*g*g,alpha:1-sm(seg(g,.5,.97)),face:1-sm(seg(g,.04,.3))});
-    if(this.in_.visible&&f.quasar.pull<.97)return near(this.to,f.quasar.pull);
+    const near=(at,g,size)=>({x:at.x,y:at.y,r:r*size*(1-.86*g*g),angle:-2.3*g*g,alpha:1-sm(seg(g,.5,.97)),face:1-sm(seg(g,.04,.3))});
+    if(this.in_.visible&&f.quasar.pull<.97)return near(this.to,f.quasar.pull,f.quasar.size);
     const i=f.rifts.findIndex((o,n)=>this.rifts[n].visible&&o.head>0&&o.head<.995);                  // between two legs it is out of sight
     if(i>=0){const path=this.paths[i],p=path[Math.round(f.rifts[i].head*(path.length-1))];return {x:p.x,y:p.y,r:r*.34,angle:0,alpha:.85,face:0};}
-    if(this.out.visible&&f.hole.token)return near(this.from,f.hole.pull);
+    if(this.out.visible&&f.hole.token)return near(this.from,f.hole.pull,f.hole.size);
     return null;
   }
   tick(now){
     if(this.token.destroyed)return this.end();
     this.start=startOf(this,now);const t=(now-this.start)/1000,T=this.time;if(t>=T.end)return this.end();
     const f=frame(t,T),set=(m,o,on)=>{m.visible=on;if(on)Object.assign(m.shader.uniforms,o);};
-    const hole=o=>({uMass:o.mass,uDisc:o.disc,uLight:o.light,uPull:o.pull,uSpin:o.spin,uTime:o.time,uToken:o.token&&this.art?1:0,uJet:o.jet,uShoot:o.shoot,uFray:o.fray,uBurst:o.burst,uHeat:o.heat});
+    const hole=o=>({uMass:o.mass,uDisc:o.disc,uLight:o.light,uPull:o.pull,uSpin:o.spin,uTime:o.time,uToken:o.token&&this.art?1:0,uJet:o.jet,uShoot:o.shoot,uFray:o.fray,uBurst:o.burst,uHeat:o.heat,uSize:o.size});
     if(f.hole.on)this.sawOut=this.sawOut??this.seen(this.from);
     if(f.quasar.on)this.sawIn=this.sawIn??this.seen(this.to);
     if(f.quasar.on&&!this.in_.visible)this.backdrop.at=-Infinity;                                   // the second hole needs its own picture at once
@@ -427,7 +437,7 @@ class Jump{
       const a=i?this.pulses[i-1]:null,b=this.pulses[i]??null;
       const both=o.on&&(a?(a.saw??=this.seen(a.at)):this.sawOut)&&(b?(b.saw??=this.seen(b.at)):(this.sawIn??=this.seen(this.to)));
       set(this.rifts[i],{uHead:o.head,uTail:o.tail,uOpen:o.open,uTime:o.time},!!both);});
-    this.hide();
+    this.hide(t);
   }
   end(){
     if(this.ended)return;this.ended=true;active.delete(this.id);const t=this.token;
@@ -506,9 +516,18 @@ class Home{
   }
 }
 
+/** Tell every open hole where the others are. */
+function neighbours(){
+  const open=[];for(const j of active.values())if(j instanceof Jump&&!j.ended)for(const [m,at] of [[j.out,j.from],[j.in_,j.to]])if(m.visible)open.push({m,at,r:j.radius});
+  for(const a of open){
+    const list=a.m.shader.uniforms.uOther.fill(0),far=b=>Math.hypot(b.at.x-a.at.x,b.at.y-a.at.y);
+    open.filter(b=>b!==a&&far(b)>1&&far(b)<(a.r+b.r)*REACH).sort((b,c)=>far(b)-far(c)).slice(0,6).forEach((b,i)=>list.set([(b.at.x-a.at.x)/a.r,(b.at.y-a.at.y)/a.r,b.r/a.r,clamp(b.m.shader.uniforms.uMass*4)],i*4));
+  }
+}
 function tick(){
   const now=performance.now();
   for(const j of [...active.values()])try{j.tick(now);}catch(e){console.error("Star Passage |",e);j.end();}
+  neighbours();
   photograph(now);
   if(!active.size&&ticking){canvas.app.ticker.remove(tick);ticking=false;}
 }
@@ -561,7 +580,7 @@ export function initStarPassage({moduleId,setting=true,quality="high"}={}){
 function warmUp(){
   const q=level();if(!QUALITY[q]||!canvas?.ready||warmUp.done===q)return;warmUp.done=q;
   try{const p=programsFor(q),box=new PIXI.Container(),target=PIXI.RenderTexture.create({width:4,height:4}),tex=PIXI.Texture.EMPTY;
-    for(const prog of [p.hole,p.rift,p.pulse,p.dive,p.sink]){const m=mesh(prog,{...colours(),uTok:tex,uMap:tex,uTokScale:[1,1],uMapO:[0,0],uMapS:[0,0]},[0,0,4,0,0,4,4,4],[9,9,9,9,9,9,9,9],PIXI.DRAW_MODES.TRIANGLE_STRIP);m.visible=true;box.addChild(m);}
+    for(const prog of [p.hole,p.rift,p.pulse,p.dive,p.sink]){const m=mesh(prog,{...colours(),uTok:tex,uMap:tex,uTokScale:[1,1],uMapO:[0,0],uMapS:[0,0],uOther:new Float32Array(24)},[0,0,4,0,0,4,4,4],[9,9,9,9,9,9,9,9],PIXI.DRAW_MODES.TRIANGLE_STRIP);m.visible=true;box.addChild(m);}
     canvas.app.renderer.render(box,{renderTexture:target,clear:true});box.destroy({children:true});target.destroy(true);
   }catch(e){console.warn("Star Passage |",e);}
 }
