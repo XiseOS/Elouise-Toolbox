@@ -1,7 +1,6 @@
 """Makes the sounds of Astral Chains: python3 tools/make_chain_sounds.py  (needs numpy and ffmpeg)
 
-These are chains of gravity: deep swells, thumps and hums, with only a trace of metal, cut from chain-links.ogg and
-chain-release.ogg. Everything else is synthesized.
+The metal is cut from chain-links.ogg and chain-release.ogg. Glass, creaks, thumps and echoes are synthesized.
 Each clip has one instant that must meet the picture, given here as HIT and in scripts/nova/fx.mjs as `hits`.
 """
 import subprocess
@@ -71,14 +70,7 @@ def space(y, wet=.22, s=1.1, tone=3800):
     return out
 
 
-def carry(x):
-    """Weight that small speakers can still play: less below hearing, more in the middle."""
-    f = np.fft.rfftfreq(len(x), 1 / SR)
-    return np.fft.irfft(np.fft.rfft(x) * np.interp(np.log(np.maximum(f, 20)), np.log([20, 45, 90, 180, 400, 1200, 4000, 12000]), [.15, .4, .8, 1.5, 2.8, 3.4, 3.0, 2.0]), len(x))
-
-
-def save(name, y, peak=.86):
-    y = np.stack([carry(y[:, 0]), carry(y[:, 1])], 1)
+def save(name, y, peak=.93):
     n = int(.06 * SR); y[-n:] *= np.linspace(1, 0, n)[:, None] ** 1.5
     y = np.tanh(y / np.abs(y).max() * 1.5) / np.tanh(1.5) * peak
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", "-c:a", "libvorbis", "-q:a", "4", "-map_metadata", "-1", str(OUT / name)], input=y.astype("<f4").tobytes(), check=True)
@@ -88,58 +80,37 @@ def swell(s, lo, hi, power=3):
     t = T(s); return band(rng.normal(size=len(t)), lo, hi) * (t / s) ** power
 
 
-def hum(freqs, s, bend=lambda t: 1.0, beat=.7):
-    """A low chord whose voices drift against one another: the sound of something heavy hanging in space."""
-    t = T(s); b = np.broadcast_to(bend(t), t.shape)
-    return sum(np.sin(2 * np.pi * np.cumsum(f * d * b) / SR + rng.uniform(0, 6.28)) / (1 + i * .5) for i, f in enumerate(freqs) for d in (1, 1 + beat / f)) / len(freqs) ** .5
-
-
-def edge(s, up=.02, down=.2):
-    """In and out without a click."""
-    t = T(s); return np.minimum(1, t / up) * np.minimum(1, (s - t) / down)
-
-
-def whoosh(s, at, lo, hi, width=.12):
-    """Something large going past at a given moment."""
-    t = T(s); return band(rng.normal(size=len(t)), lo, hi) * np.exp(-((t - at) / width) ** 2)
-
-
 links, loose = read("chain-links.ogg"), read("chain-release.ogg")
-dull = band(links, 90, 1500)                                        # the metal, as if heard through a wall
-snap = dull[int(.835 * SR):int(1.5 * SR)]
+rattle, snap = links[:int(.80 * SR)], links[int(.835 * SR):int(1.5 * SR)]
 
-# space draws a breath, gives way, and the tears open one after another. HIT .38
-cuts = [(.40 + .05 * i, .34 - .04 * i, (-.7, .6, -.3, .8)[i], glass(.25, 9, 1000, 4200)) for i in range(4)]
-save("rift-open.ogg", space(mix(2.4, (0, .32, 0, swell(.38, 60, 900)), (0, .4, 0, hum([41, 62], .38, lambda t: 1 + 1.6 * (t / .38) ** 2) * (T(.38) / .38) ** 2),
-                                (.38, 1.5, 0, thump(130, 30, 1.6, .5)), (.38, .75, 0, glass(.4, 18, 1100, 5200)), (.383, .6, .1, band(rng.normal(size=int(.6 * SR)), 70, 900) * np.exp(-T(.6) / .12)),
-                                (.38, .5, 0, hum([55, 82.4, 110, 164.8], 1.7, lambda t: 1 - .10 * np.exp(-t * 3)) * np.exp(-T(1.7) / .6) * edge(1.7)), *cuts), .42, 1.7, 2600))
+# space draws a breath, shatters, and seven cracks tear open after it. HIT .38
+cuts = [(.38 + .28 + .045 * i, .62 - .03 * i, (-.7, .6, -.3, .8, -.8, .35, 0)[i], glass(.3, 12, 1400, 7000)) for i in range(7)]
+save("rift-open.ogg", space(mix(2.3, (0, .55, 0, swell(.38, 250, 2600)), (.0, .5, 0, swell(.38, 40, 160, 2) * 2), (.38, 1.9, 0, glass(.6, 40)), (.38, .8, 0, thump(150, 38, 1.1, .32)),
+                                (.383, .5, .1, band(rng.normal(size=int(.4 * SR)), 200, 1800) * np.exp(-T(.4) / .07)), *cuts, (.62, .35, 0, thump(90, 34, 1.0, .3))), .34, 1.5))
 
-# gravity takes hold: three turns sweep round, each tighter, and close with a deep blow. HIT .875
-save("chain-lock.ogg", space(mix(2.6, (0, .55, -.6, whoosh(.6, .20, 110, 1100)), (.18, .65, .6, whoosh(.6, .22, 130, 1500, .10)), (.42, .5, 0, whoosh(.455, .38, 150, 2100, .09)),
-                                 (0, .3, 0, hum([49, 73.4, 98], .875, lambda t: 1 + .9 * (t / .875) ** 3) * (T(.875) / .875) ** 1.5), (0, .16, -.25, dull[:int(.875 * SR)]),
-                                 (.875, 1.7, 0, thump(125, 33, 1.4, .36)), (.875, .30, 0, snap), (.875, .55, 0, hum([65.4, 98, 130.8, 196], 1.5, lambda t: 1 + .05 * np.exp(-t * 5)) * np.exp(-T(1.5) / .45) * edge(1.5, .004)),
-                                 (.875, .16, .1, ring([392, 587, 784], .4, 1.4))), .30, 1.3, 2600))
+# chains pour out, whip round and lock. HIT .875
+save("chain-lock.ogg", space(mix(2.5, (0, .8, -.25, links), (.05, .42, .5, pitch(links, .94)[:int(1.2 * SR)]), (.25, .30, -.6, pitch(rattle, 1.18)), (.875, 1.0, 0, thump(120, 46, .9, .2)),
+                                 (.875, .55, .1, ring([196, 311, 523, 830, 1322, 2110], .34, 1.4)), (.70, .30, 0, swell(.175, 400, 3000, 2))), .2, 1.0))
 
-# pulled to its limit: a hum that rises and shakes harder. HIT 0, and 1.42 s to the end of it
+# iron under load: it sticks and slips, faster as it nears its limit. HIT 0, and 1.42 s to the end of it
 t = T(1.5); grow = np.clip(t / 1.35, 0, 1); beat = np.interp(t, [0, .2, .36, .58, .74, 1, 1.34, 1.46, 1.5], [.1, .7, .3, .85, .45, .9, 1, .6, 0])
-shake = .62 + .38 * np.sin(2 * np.pi * np.cumsum(11 + 17 * grow) / SR)
-groan = hum([55, 82.4, 110, 165], 1.5, lambda t: 1 + .62 * np.clip(t / 1.35, 0, 1) ** 1.6 + .02 * np.sin(2 * np.pi * 5 * t), 2.4)
-save("chain-strain.ogg", space(mix(1.62, (0, 1.0, 0, groan * beat * shake), (0, .55, -.3, band(rng.normal(size=len(t)), 90, 700) * beat * shake), (0, .22, .4, band(rng.normal(size=len(t)), 700, 2400) * beat ** 2 * shake * grow),
-                                   (0, .10, .1, np.resize(dull[:int(.8 * SR)], len(t)) * beat ** 1.5)), .18, .8, 2600), .7)
+phase = np.cumsum(16 + 46 * grow ** 2 + 6 * np.sin(2 * np.pi * 2.3 * t)) / SR
+slips = (np.diff(np.floor(phase), prepend=0) > 0) * rng.uniform(.5, 1, len(t))
+creak = lambda f, d: np.fft.irfft(np.fft.rfft(slips, 1 << 18) * np.fft.rfft(ring(f, d, .4), 1 << 18), 1 << 18)[:len(t)]
+groan = np.sin(2 * np.pi * np.cumsum(58 + 34 * grow) / SR + 1.5 * np.sin(2 * np.pi * 29 * t))
+bed = np.resize(pitch(rattle, .8), len(t))
+save("chain-strain.ogg", space(mix(1.62, (0, 1.0, -.2, creak([410, 655, 1130, 1790, 2900], .05) * beat), (0, .7, .35, creak([290, 505, 930, 2300], .07) * beat), (0, .42, 0, groan * beat), (0, .55, .1, bed * beat ** 1.5)), .14, .7), .8)
 
-# dragged back: a rush, and a blow with weight behind it. HIT .06
-save("chain-yank.ogg", space(mix(1.8, (0, .6, 0, swell(.06, 120, 2200, 2)), (.06, 1.8, 0, thump(150, 32, 1.3, .32)), (.06, .5, 0, band(rng.normal(size=int(.4 * SR)), 80, 1100) * np.exp(-T(.4) / .07)), (.05, .28, -.15, snap),
-                                 (.06, .5, 0, hum([58.3, 87.3, 116.5], 1.3, lambda t: 1 + .25 * np.exp(-t * 7)) * np.exp(-T(1.3) / .35) * edge(1.3, .004))), .28, 1.1, 2400))
+# yanked back, and the chains bite. HIT .06
+save("chain-yank.ogg", space(mix(1.5, (0, .5, 0, swell(.06, 500, 6000, 2)), (.035, 1.0, -.15, snap), (.06, .6, .35, pitch(snap, .82)), (.06, 1.15, 0, thump(140, 44, .8, .2)), (.06, .5, 0, ring([164, 262, 440, 698, 1108], .3, 1.0))), .2, .8))
 
-# one chain parting: a string of space let go, falling. HIT .03
-w = T(.6); twang = np.sin(2 * np.pi * np.cumsum(110 + 520 * np.exp(-w * 13)) / SR) * np.exp(-w / .11)
-save("chain-snap.ogg", space(mix(1.05, (.03, .9, 0, twang), (.03, .42, 0, glass(.10, 7, 1300, 5000)), (.03, 1.0, 0, thump(190, 52, .5, .12)), (.03, .4, .2, band(rng.normal(size=int(.3 * SR)), 200, 2400) * np.exp(-T(.3) / .045))), .24, .8, 3000), .74)
+# one chain parting: a bright crack and a string let go. HIT .03
+w = T(.5); twang = np.sin(2 * np.pi * np.cumsum(520 + 900 * np.exp(-w * 16)) / SR) * np.exp(-w / .07)
+save("chain-snap.ogg", space(mix(.95, (.03, 1.0, 0, glass(.12, 10, 2400, 8000)), (.03, .7, -.2, pitch(snap, 1.35)), (.03, .45, .2, twang), (.03, .6, 0, thump(210, 80, .3, .07)), (.03, .5, .2, ring([880, 1410, 2230, 3560], .12, .6))), .16, .6), .85)
 
-# the last one goes: everything held in is let out, and falls away. HIT .05
-rain = [(.16 + rng.uniform(0, 1) ** 1.3 * 1.1, rng.uniform(.04, .11), rng.uniform(-.9, .9), ring(sorted(rng.uniform(700, 2600, 3)), .07, .3)) for _ in range(20)]
-save("chain-burst.ogg", space(mix(2.8, (0, .5, 0, swell(.05, 150, 3000, 2)), (.05, 1.9, 0, thump(170, 27, 1.9, .5)), (.05, .40, 0, glass(.55, 22, 1100, 5200)), (.05, 1.6, 0, band(rng.normal(size=int(1.2 * SR)), 60, 1000) * np.exp(-T(1.2) / .22)),
-                                  (.08, .16, .3, band(loose, 90, 1700)), (.05, 1.1, 0, hum([49, 73.4, 98, 147], 1.8, lambda t: 1.5 - .5 * np.clip(t / .8, 0, 1)) * np.exp(-T(1.8) / .5) * edge(1.8, .004)), *rain), .40, 1.7, 2800))
+# the last one goes and everything bursts: the links fly, and rain down. HIT .05
+rain = [(.18 + rng.uniform(0, 1) ** 1.4 * 1.15, rng.uniform(.10, .3), rng.uniform(-.9, .9), ring(sorted(rng.uniform(900, 5200, 4)), .05, .3)) for _ in range(38)]
+save("chain-burst.ogg", space(mix(2.6, (0, .5, 0, swell(.05, 300, 5000, 2)), (.05, 1.3, 0, thump(170, 32, 1.4, .36)), (.05, .9, 0, glass(.7, 40, 1500, 8000)), (.04, .8, -.3, pitch(loose, .9)), (.08, .6, .45, loose), (.05, .45, 0, band(rng.normal(size=int(.6 * SR)), 120, 1500) * np.exp(-T(.6) / .12)), *rain), .32, 1.5))
 
-# a crack drawing shut: a rush inwards, and a soft, deep knock. HIT .34
-save("rift-close.ogg", space(mix(1.6, (0, .5, -.3, swell(.34, 120, 1800, 3.2)), (0, .4, .3, swell(.34, 70, 800, 2.5)), (0, .3, 0, hum([55, 82.4], .34, lambda t: 1.8 - .8 * t / .34) * (T(.34) / .34) ** 2), (.34, 1.2, 0, thump(105, 36, .9, .22)),
-                                 (.34, .20, .2, glass(.15, 6, 1500, 5000)), (.34, .18, 0, ring([392, 587, 880], .45, 1.0))), .36, 1.2, 2600), .62)
+# a crack drawing shut: a rush inwards, and a soft knock. HIT .34
+save("rift-close.ogg", space(mix(1.5, (0, .8, -.3, swell(.34, 300, 3400, 3.5)), (0, .6, .3, swell(.34, 180, 1500, 2.5)), (.34, .7, 0, thump(110, 42, .7, .16)), (.34, .55, .2, glass(.18, 10, 2600, 9000)), (.34, .22, 0, ring([523, 784, 1175, 1760], .4, 1.0))), .34, 1.1), .72)

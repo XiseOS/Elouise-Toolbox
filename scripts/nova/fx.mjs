@@ -5,6 +5,11 @@ export const clips=Object.freeze({
  leave:"star-leave.ogg",stop1:"star-stop-1.ogg",stop2:"star-stop-2.ogg",stop3:"star-stop-3.ogg",arrive:"star-arrive.ogg",
  open:"rift-open.ogg",lock:"chain-lock.ogg",strain:"chain-strain.ogg",yank:"chain-yank.ogg",snap:"chain-snap.ogg",burst:"chain-burst.ogg",close:"rift-close.ogg"
 });
+const CHAINS=new Set(["bind","unbind","open","lock","strain","yank","snap","burst","close"]);
+let chainVolume=()=>1;
+/** The chains have a volume of their own. */
+export const setChainVolume=f=>{chainVolume=f;};
+const loud=clip=>CHAINS.has(clip)?chainVolume():1;
 const lengths = {wake:3.8,unbind:1.10,...Object.fromEntries(Object.entries(powers).map(([id,p])=>[id,p.duration/1000]))};
 const images = new Map(), audioSamples = new Map();
 const TAU = Math.PI * 2;
@@ -30,16 +35,16 @@ export function preloadFX(base){
  for(const name of ["companion.webp","nova.webp","leap.webp","jaws.webp","sky.webp"])bitmap(url(base,name));
  for(const name of Object.values(clips))sample(url(base,"sounds/"+name));
 }
-async function sound(src,elapsed){
+async function sound(src,elapsed,volume=.68){
  try{
   const since=performance.now()-elapsed,manager=globalThis.game?.audio;
   if(manager){
    if(manager.locked)await manager.awaitFirstGesture();
    const clip=manager.create({src,context:manager.interface,singleton:false});await clip.load();
    const offset=(performance.now()-since)/1000;
-   if(offset<clip.duration)await clip.play({offset,volume:.68});
+   if(offset<clip.duration)await clip.play({offset,volume});
   }else{
-   const clip=sample(src).cloneNode();clip.volume=.68;clip.currentTime=elapsed/1000;await clip.play();
+   const clip=sample(src).cloneNode();clip.volume=volume;clip.currentTime=elapsed/1000;await clip.play();
   }
  }catch(e){if(e.name!=="NotAllowedError")console.warn("Nova audio",e);}
 }
@@ -58,7 +63,7 @@ function prepare(src){
 /** Sounds that keep time with a picture. notes: [{clip, at, volume}], at: the second in the picture at which the hit must be heard.
  *  clock(): the second the picture is at now, or null for a note that has no picture to go with. Returns a function that calls off the rest. */
 export function playScore(base,notes,clock){
- const left=notes.map(n=>({volume:.68,...n,start:n.at-hits[n.clip],sound:prepare(url(base,"sounds/"+clips[n.clip]))}));
+ const left=notes.filter(n=>loud(n.clip)>0).map(n=>({...n,volume:(n.volume??.68)*loud(n.clip),start:n.at-hits[n.clip],sound:prepare(url(base,"sounds/"+clips[n.clip]))}));
  const step=()=>{
   for(const n of [...left]){
    const t=clock(n);if(t===null)continue;
@@ -608,7 +613,7 @@ export function drawAim(c,kind,points,t,valid=true,distance){
 const effect = {wake,laser,heal,bind,unbind};
 export function playFX(kind,getPoints,base,elapsedMs=0,mute=false){
  if(!Object.hasOwn(effect,kind)||elapsedMs>=lengths[kind]*1000)return;
- preloadFX(base);const since=performance.now()-Math.max(0,elapsedMs);if(!mute)void sound(url(base,"sounds/"+clips[kind]),Math.max(0,elapsedMs));
+ preloadFX(base);const since=performance.now()-Math.max(0,elapsedMs);if(!mute&&loud(kind)>0)void sound(url(base,"sounds/"+clips[kind]),Math.max(0,elapsedMs),.68*loud(kind));
  const layer=document.createElement("canvas");layer.setAttribute("aria-hidden","true");layer.style.cssText="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:"+(kind==="wake"?2147483600:85);
  document.body.append(layer);const c=layer.getContext("2d");let id,closed=false;
  const stop=()=>{closed=true;cancelAnimationFrame(id);layer.remove();};

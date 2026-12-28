@@ -9,12 +9,12 @@ import {escapeBonds,escapeState,offerFor,matchOffer} from "./escape.mjs";
 import {escapePanel} from "./escape-ui.mjs";
 import {allocations} from "./healing.mjs";
 import {showMenu,confirmEnd,prepareMenu,chooseBubbles,chooseChains} from "./ui.mjs";
-import {preloadFX,playFX,playScore,drawAura,drawAim,drawBonds,drawBubbleChoices,drawChainChoice} from "./fx.mjs";
+import {setChainVolume,preloadFX,playFX,playScore,drawAura,drawAim,drawBonds,drawBubbleChoices,drawChainChoice} from "./fx.mjs";
 
 import {adoptNova} from "./adopt.mjs";
 import {regatherSpirit} from "../thralls/system/spirit-form.js";
 import {projectCast} from "./geometry.mjs";
-import {initRifts,prepareRifts,castRifts,struggle,letGo,holdRifts,boundInFull,startRifts,haltRifts,BEATS,FAIL_HIT,WIN_SNAPS,WIN_BURST} from "./astral-rifts.mjs";
+import {initRifts,prepareRifts,castRifts,struggle,letGo,holdRifts,boundInFull,startRifts,haltRifts,BEATS,FAIL_HIT,winSnaps,WIN_BURST,chainVolume} from "./astral-rifts.mjs";
 const ID="elouise-toolbox",base="modules/"+ID+"/assets/nova/",portrait=base+"nova.webp";
 // The standalone nova-axiom module does all of this too. While it is on, this copy stays asleep.
 let awake=true;
@@ -372,7 +372,7 @@ Hooks.once("init",()=>{
  awake=!game.modules.get("nova-axiom")?.active;
  if(!awake)return;
  game.modules.get(ID).nova={activate,escape:escapeSelected};
- initTravel(onTravel,regatherSpirit);initRifts(ID);
+ initTravel(onTravel,regatherSpirit);initRifts(ID);setChainVolume(chainVolume);
 });
 Hooks.once("ready",async()=>{
  if(!awake)return;
@@ -423,7 +423,7 @@ function freeOf({ids,escape,start},visible){
  if(!escape){for(const id of solid)letGo(id);liftSound();return;}
  for(const id of solid){
   const s=struggle(id,true);if(!s)continue;
-  const snaps=WIN_SNAPS.slice(3-s.chains,-1).map(at=>({clip:"snap",at,volume:.6}));
+  const snaps=winSnaps().slice(3-s.chains,-1).map(at=>({clip:"snap",at,volume:.6}));
   playScore(base,[{clip:"strain",at:0,volume:.6},...snaps,{clip:"burst",at:WIN_BURST},{clip:"close",at:WIN_BURST+.78,volume:.55}],s.clock);
  }
 }

@@ -133,6 +133,6 @@ Path of the Heroes). `star-leave.ogg` and `star-arrive.ogg` are the two halves o
 module's `star-passage.ogg`; `star-stop-1.ogg` to `star-stop-3.ogg` were synthesized for this module. Her teleport animation, `scripts/nova/star-passage.mjs`, is drawn in code and uses no image files.
 
 `rift-open.ogg`, `rift-close.ogg`, `chain-lock.ogg`, `chain-strain.ogg`, `chain-yank.ogg`, `chain-snap.ogg` and
-`chain-burst.ogg` are synthesized by `tools/make_chain_sounds.py`, with a trace of metal cut from the standalone module's
-`chain-links.ogg` and `chain-release.ogg`. The cracks and chains of Astral Chains (`scripts/nova/astral-rifts.mjs`,
-`chain-stage.mjs`, `chain-shaders.mjs`) are drawn in code and use no image files or libraries.
+`chain-burst.ogg` are made by `tools/make_chain_sounds.py`. Their metal is cut from the standalone module's `chain-links.ogg`
+and `chain-release.ogg`; the rest is synthesized. The cracks and chains of Astral Chains are drawn in code and use no
+image files. The original style uses three.js (`scripts/nova/vendor/three.mjs`, MIT, © three.js authors; `licenses/three-MIT.txt`).
