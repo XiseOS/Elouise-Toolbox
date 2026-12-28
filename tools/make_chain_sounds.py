@@ -104,14 +104,19 @@ swirl, sweep, spiral = read("wrap1"), read("wrap2"), read("wrap3")
 hold, bite, clasp = warm(read("lock1")), warm(read("lock2")), warm(read("lock3"))
 strain, cord = warm(read("strain2"), 1.3), band(read("snap3"), 60, 1600)
 
-# space cracks: a breath, one deep crack, and smaller ones running out from it over a deep bloom. HIT .38
-split, first, knit = read("crack-open"), read("old-open"), read("crack-close")
-at = lambda k, hit: .38 - hit / k                                        # when to start a sound played at k so that its crack lands on the instant
+def calm(x, hold=.25, ease=.035):
+    """Takes the peaks down to the level of what is around them, so that nothing stabs."""
+    n = int(ease * SR); w = np.hanning(n); w /= w.sum()
+    level = np.sqrt(np.convolve(x ** 2, w, "same")) + 1e-6; top = hold * level.max()
+    return np.tanh(x * np.minimum(1, (top / level) ** .6) / (2.2 * top)) * 2.2 * top
+
+
+# space cracks: the first sound of the cracks, a third lower, its peaks smoothed, over a wide deep bloom. HIT .38
+first, shut, split = read("old-open"), read("old-close"), read("crack-open")[int(.345 * SR):]
 low = lambda x, k, hi: band(pitch(x, k), 60, hi)
-main = int(.345 * SR)                                                        # where the big crack of the recording begins
-save("rift-open.ogg", space(mix(2.6, (at(.5, .38), 1.3, 0, band(low(first, .5, 3600), 170, 9000)), (.38, 2.6, 0, low(split[main:], .72, 4200)), (.385, 1.1, 0, low(split[main:], .45, 1800)),
-                                     (.60, 1.0, -.6, low(split[main:], .9, 3000)), (.86, .65, .65, low(split[main:], .8, 2600)),
-                                     (.372, .55, 0, knock(130, 44, .20)), (-.27, .28, 0, opening), (.10, .22, 0, chord(.5, 2.4, .5, .7))), .34, 1.6), -18, 5200)
+at = lambda k, hit, now: now - hit / k                                       # when to start a sound played at k so that its crack lands on the instant
+save("rift-open.ogg", space(mix(2.8, (at(.66, .38, .38), 2.1, -.12, calm(low(first, .66, 2700))), (at(.5, .38, .38), 1.1, .2, calm(low(first, .5, 2000))),
+                                     (.38, .35, 0, calm(low(split, .6, 1800))), (-.27, .35, 0, opening), (.05, .30, -.3, chord(.5, 2.6, .45, .8)), (.38, .22, .35, chord(.75, 2.3, .12, .7))), .55, 2.2, 2600), -18.5, 3600)
 
 # the bands go round, closer each time, and lock. HIT .875
 lock = space(mix(2.6, (-.24, .45, -.7, spiral), (-.02, .50, .7, swirl), (.23, .40, -.3, pitch(sweep, 1.15)), (.868, 1.25, 0, knock(170, 62, .13)), (.855, .6, 0, clasp), (.835, .4, 0, hold), (.86, .42, 0, chord(.75, 1.7, .03, .5)), (.86, .22, 0, chord(.375, 1.7, .05, .7))))
@@ -131,10 +136,9 @@ save("chain-snap.ogg", space(mix(1.0, (.03, .8, 0, cord), (.03, .5, .15, chord(1
 # free: a warm wave outward, and the chord rises. HIT .05
 save("chain-burst.ogg", space(mix(3.0, (.043, .8, 0, knock(150, 50, .2)), (-.01, .9, 0, burst), (-.48, .6, -.4, sweep), (-.30, .4, .5, pitch(sweep, .75)), (.05, .30, 0, chord(.75, 2.5, .05, .6)), (.17, .28, -.3, chord(1.0, 2.4, .08, .6)), (.30, .22, .35, chord(1.125, 2.4, .10, .6)))), -17)
 
-# space knits: splinters run back together, faster, and it cracks shut. HIT .34
-back = pitch(knit[int(.10 * SR):int(.42 * SR)], .85)[::-1]
-save("rift-close.ogg", space(mix(1.7, (.34 - len(back) / SR, 1.5, -.25, shape(band(back, 90, 3200), [(0, 0), (.3, 1)])), (-.665, .5, 0, closing), (.34, 2.6, .1, low(split[main:main + int(.42 * SR)], .62, 3400) * np.linspace(1, 0, len(low(split[main:main + int(.42 * SR)], .62, 3400))) ** 1.5),
-                                      (.332, .5, 0, knock(140, 52, .12)), (.30, .13, 0, chord(.375, 1.3, .05, .35))), .32, 1.3), -20, 4800)
+# space knits: the first closing sound, lower and smoothed: a rush inward, and it cracks shut. HIT .34
+save("rift-close.ogg", space(mix(1.9, (at(.7, .34, .34), 1.5, 0, calm(low(shut, .7, 2600))), (at(.6, .38, .34), .8, .15, shape(calm(low(first, .6, 2200)), [(0, .3), (.63, 1), (1.0, .35), (1.5, 0)])),
+                                      (-.665, .4, 0, closing), (.28, .20, -.2, chord(.5, 1.5, .08, .4))), .5, 1.8, 2600), -21, 3600)
 
 # Nova lifts them: a gentle sigh. HIT .13
 save("chain-release.ogg", space(mix(1.7, (-.46, .6, -.2, sweep), (-.2, .35, .4, pitch(swirl, .85)), (.05, .34, 0, chord(.75, 1.5, .08, .4)), (.16, .22, .2, chord(1.0, 1.4, .08, .4)))), -20)
