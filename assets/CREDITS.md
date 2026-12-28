@@ -112,8 +112,10 @@ for this module (December 2026) with OpenAI image generation through the Codex C
 `ui/radial/braid-gold|braid-void|nest-gold|nest-void|aura|bloom.webp` (the command wheel's painted energy) are original art made for
 this module (December 2026) with OpenAI image generation through the Codex CLI, then cut, tiled and colour-graded.
 
-`ui/radial/ring-both|loom-*|bit-*.webp` (the command wheel's ring: its thread, silk, flowers and moons) are original art made for this module (December 2026)
-with OpenAI image generation through the Codex CLI, then cut and shaped. `ui/radial/orb-*.webp` are cut from Nova's own art in `nova/`.
+`ui/radial/halves|wheel-sign|answer-*|face-nova|sign-*.webp` (the command wheel's two halves, what opens round a power, and its small signs) are original art
+made for this module (December 2026) with OpenAI image generation through the Codex CLI, then cut and shaped. `ui/radial/orb-*.webp` are cut from Nova's own art in `nova/`.
+`ui/radial/marcellus.woff2` and `ui/radial/alegreya-sans*.woff2` are the Latin letters of Marcellus and Alegreya Sans (SIL Open Font License,
+`licenses/marcellus-OFL.txt`, `licenses/alegreyasans-OFL.txt`).
 
 `fx/spirit/puffs.webp` and `ui/radial/em-spirit.webp` (her spirit form and its switch) are original art made for this
 module (December 2026) with OpenAI image generation through the Codex CLI, then cut by `tools/make_spirit.py`.

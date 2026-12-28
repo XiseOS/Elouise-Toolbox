@@ -1,18 +1,21 @@
-/* Elouise Toolbox: her command wheel, one ring for Elouise and Nova. Shared tokens: elouise-tokens.css.
+/* Elouise Toolbox: her command wheel, a half for Elouise and a half for Nova. Shared tokens: elouise-tokens.css.
    Behaviour and layout: scripts/thralls/ui/radial-view.js. The painting: scripts/thralls/ui/radial-ring.js, one canvas
    sized to the wheel. Foundry glue: scripts/thralls/ui/radial-menu.js.
-   The ring and its knots are on the canvas. In HTML: each knot's name (the knot's own button, for keys, focus, screen
-   readers and the deck's handlers), the panel under the wheel, and the threads to things on the map. */
+   The arcs and the powers are on the canvas. In HTML: each power's name (its own button, for keys, focus, screen
+   readers and the deck's handlers), the words and numbers under the wheel, and the threads to things on the map. */
+
+@font-face { font-family: "Elouise Marcellus"; src: url("../assets/ui/radial/marcellus.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Elouise Alegreya"; src: url("../assets/ui/radial/alegreya-sans.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Elouise Alegreya"; src: url("../assets/ui/radial/alegreya-sans-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
 
 .elouise-radial {
   --gold: var(--el-vital, #e9c987);
   --gold-hi: var(--el-vital-hi, #fff1cc);
-  --bone: #e4dccb;
-  --text-dim: #aaa3bb;
-  --sans: "Signika", "Segoe UI", system-ui, sans-serif;
+  --sans: "Elouise Alegreya", "Signika", "Segoe UI", system-ui, sans-serif;
   --ease: cubic-bezier(.3, 0, .15, 1);
-  --hole: 50px;   /* the token: the hub */
-  --serif: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --hole: 50px;   /* the token */
+  --serif: "Elouise Marcellus", "Palatino Linotype", Palatino, Georgia, serif;
+  --dusk: 0 1px 2px #06030f, 0 0 5px #06030f, 0 0 13px #06030f, 0 0 22px #06030f;   /* so that letters read on any map */
 
   position: fixed; left: 0; top: 0; width: 0; height: 0;
   z-index: calc(var(--z-index-app, 30) + 1); /* over the map, under Foundry's windows */
@@ -26,6 +29,14 @@
 
 /* The painting: one canvas, only as large as the wheel (the view places and sizes it). */
 .elouise-radial .rw-canvas { position: fixed; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; }
+
+/* A dusk behind each half, so that it reads on any map; the token between them stays as it is. */
+.elouise-radial .rw-dusk {
+  position: absolute; width: 860px; height: 540px; left: -430px; top: -270px; transform: scale(calc(var(--grow, 1) * .92)); pointer-events: none; opacity: 0; transition: opacity 200ms linear, transform 420ms var(--ease);
+  background: radial-gradient(circle 268px at 300px 270px, rgba(9, 4, 24, .74), rgba(9, 4, 24, .56) 45%, rgba(9, 4, 24, .2) 78%, rgba(9, 4, 24, 0)), radial-gradient(circle 268px at 560px 270px, rgba(9, 4, 24, .74), rgba(9, 4, 24, .56) 45%, rgba(9, 4, 24, .2) 78%, rgba(9, 4, 24, 0));
+  mask: radial-gradient(circle at center, transparent calc(var(--hole) / var(--grow, 1) - 1px), #000 calc(var(--hole) / var(--grow, 1) + 9px));
+}
+.elouise-radial.is-open .rw-dusk { opacity: 1; transform: scale(var(--grow, 1)); transition: opacity 360ms linear, transform 700ms var(--ease); }
 
 /* A thread back to her token when the wheel had to slide off it. */
 .elouise-radial .rw-tether {
@@ -54,59 +65,44 @@
 .elouise-radial.is-open .rw-catch { pointer-events: auto; }
 .elouise-radial.has-lit .rw-catch { cursor: pointer; }
 
-/* ---- The knots' names ---- */
-.elouise-radial .rw-levels { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 1; }   /* a lit tip lies over the caption */
-.elouise-radial .rw-level { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 110ms linear; }
-.elouise-radial.is-open .rw-level.is-open { opacity: 1; transition: opacity 200ms var(--ease); }
+/* ---- The powers' names: the painting carries them (translate, opacity) ---- */
+.elouise-radial .rw-levels { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 1; }
+.elouise-radial .rw-level { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 130ms linear; }
+.elouise-radial .rw-level.is-open { opacity: 1; }
 .elouise-radial .rw-knot {
-  --edge: 233, 201, 135; --pill: 26, 17, 36; --words: #f6ead2;
-  position: absolute; left: 0; top: 0; width: max-content; height: var(--row, 29px); display: flex; align-items: center;
-  pointer-events: none; cursor: pointer; outline: none; transition: opacity 120ms linear;
-  font: 600 13.5px / 1 var(--serif); letter-spacing: 1px; text-transform: uppercase; white-space: nowrap; color: var(--words);
+  --lit: #ffdf9c;
+  position: absolute; left: 0; top: 0; width: max-content; height: 28px; display: flex; align-items: center; pointer-events: none; cursor: pointer; outline: none;
+  font: 400 16.5px / 1 var(--serif); white-space: nowrap; color: #fff; text-shadow: var(--dusk); transition: color 160ms linear;
 }
-.elouise-radial .is-nova .rw-knot, .elouise-radial .rw-knot.of-nova { --edge: 214, 140, 255; --pill: 38, 12, 66; --words: #f7e6ff; }
-.elouise-radial .rw-knot.tone-rose { --edge: 255, 140, 160; --words: #ffd9dd; }
-.elouise-radial .rw-name {
-  display: flex; align-items: center; height: calc(100% - 4px); padding: 1px 9px 0; border-radius: 999px;
-  background: rgba(var(--pill), .84); border: 1px solid rgba(var(--edge), .34); box-shadow: 0 1px 5px rgba(4, 1, 8, .5);
-  transition: background 120ms linear, border-color 120ms linear, box-shadow 120ms linear;
-}
-.elouise-radial .is-dense .rw-knot { font-size: 12.5px; letter-spacing: .7px; }
-/* the names slide out from the ring, one after another as the weave comes down to them */
-.elouise-radial .rw-knot { --from: -14px; }
-.elouise-radial .rw-knot.side-l { --from: 14px; }
-.elouise-radial .rw-knot.side-t, .elouise-radial .rw-knot.side-b { --from: 0px; }
-.elouise-radial .rw-level.is-open .rw-name { animation: rw-name 340ms var(--el-ease-out, ease-out) calc(60ms + var(--when, 0) * 1ms) backwards; }
-@keyframes rw-name { from { opacity: 0; transform: translateX(var(--from)) scale(.86); } }
-.elouise-radial .rw-level.is-open .rw-knot { pointer-events: auto; }
+.elouise-radial .rw-knot.of-nova { --lit: #dcb6ff; }
+.elouise-radial .rw-knot.tone-rose { --lit: #ffb3c0; }
+.elouise-radial .rw-name { display: flex; align-items: center; height: 100%; }
+.elouise-radial .rw-t { max-width: 206px; padding: 4px 0; overflow: hidden; text-overflow: ellipsis; }
+.elouise-radial.is-open .rw-level.is-open .rw-knot { pointer-events: auto; }
 .elouise-radial .rw-knot.side-r { transform: translate(var(--x), var(--y)) translateY(-50%); }
 .elouise-radial .rw-knot.side-l { transform: translate(var(--x), var(--y)) translate(-100%, -50%); }
-.elouise-radial .rw-knot.side-t, .elouise-radial .rw-knot.side-b { transform: translate(var(--x), var(--y)) translate(-50%, -50%); }
-.elouise-radial .rw-count { margin-left: 6px; color: rgb(var(--edge)); }
+.elouise-radial .rw-count { margin-left: 7px; color: var(--lit); }
 .elouise-radial .rw-count:empty { display: none; }
-.elouise-radial .rw-open { margin: -3px 0 0 5px; color: rgb(var(--edge)); font-size: 1.4em; line-height: .7; letter-spacing: 0; }
-.elouise-radial .rw-acts { display: inline-flex; gap: 3px; margin-left: 6px; }
+.elouise-radial .rw-acts { display: inline-flex; gap: 5.5px; margin: 2px 0 0 10px; }
 .elouise-radial .rw-acts:empty { display: none; }
-.elouise-radial .rw-acts i { width: 6px; height: 6px; transform: rotate(45deg); background: #ffdd93; box-shadow: 0 0 4px rgba(255, 205, 120, .7); }
-.elouise-radial .rw-on { display: none; margin-left: 6px; padding: 1.5px 5px 1px; border-radius: 999px; font: 600 9.5px / 1.1 var(--sans); letter-spacing: .4px; color: #2a1c08; background: var(--gold); }
+.elouise-radial .rw-acts i { width: 6.5px; height: 6.5px; transform: rotate(45deg); background: #d7a8ff; box-shadow: 0 0 5px #06030f, 0 0 6px rgba(190, 120, 255, .8); }
+.elouise-radial .rw-on { display: none; margin-left: 8px; padding: 2px 6px 1px; border-radius: 999px; font: 500 11px / 1.1 var(--sans); color: #23143d; background: #f1d28c; text-shadow: none; }
 .elouise-radial .rw-knot[aria-pressed="true"] .rw-on { display: inline-block; }
-.elouise-radial .rw-num {
-  display: none; min-width: 15px; margin-right: 6px; padding: 0 3px; border-radius: 4px; text-align: center; font: 600 10px / 14px var(--sans); letter-spacing: 0;
-  color: var(--bone); background: rgba(8, 4, 16, .9); border: 1px solid rgba(228, 220, 203, .3); box-shadow: none;
-}
+.elouise-radial .rw-num { all: unset; display: none; min-width: 11px; margin-right: 8px; text-align: center; font: 500 13px / 16px var(--sans); color: var(--lit); }
+.elouise-radial .rw-num:empty { display: none !important; }
 .elouise-radial.is-keys .rw-num { display: inline-block; }
-.elouise-radial .rw-knot.is-dim .rw-name { border-style: dashed; }
+.elouise-radial .rw-knot.is-dim { color: #e3d6c6; }
 .elouise-radial .rw-knot.is-dim .rw-acts i { background: #ff9c9c; box-shadow: none; }
-.elouise-radial .rw-knot[aria-disabled="true"] { --edge: 150, 158, 176; --words: #a5abba; cursor: not-allowed; }
-.elouise-radial .rw-knot[aria-disabled="true"] .rw-acts i { background: #8b91a0; }
-/* The lit one */
-.elouise-radial .rw-knot.is-lit { z-index: 2; color: #fff; }
-.elouise-radial .rw-knot.is-lit .rw-name { border-color: rgb(var(--edge)); background: linear-gradient(rgba(var(--edge), .34), rgba(var(--edge), .16)), rgb(var(--pill)); box-shadow: 0 0 12px rgba(var(--edge), .5), 0 1px 5px rgba(4, 1, 8, .5); }
-.elouise-radial.has-chosen .rw-knot:not(.is-chosen) { opacity: 0; }
-/* The panel under the wheel says it, large; here it is for screen readers. */
+.elouise-radial .rw-knot[aria-disabled="true"] { color: #958da6; cursor: not-allowed; }
+.elouise-radial .rw-knot[aria-disabled="true"] .rw-acts i { background: #7e7790; box-shadow: none; }
+.elouise-radial .rw-knot.is-lit { z-index: 2; color: var(--lit); }
+.elouise-radial .rw-knot[aria-disabled="true"].is-lit { color: #c4bcd4; }
+/* a narrow screen: the words under the wheel say the lit one's name */
+.elouise-radial.is-compact .rw-knot { width: 1px; height: 1px; overflow: hidden; pointer-events: none !important; clip-path: inset(50%); }
+/* The words under the wheel say it, large; here it is for screen readers. */
 .elouise-radial .rw-tip { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-/* ---- The hub: the token itself (the Command Hub; in a group, back) ---- */
+/* ---- The hub: the token itself (the way back, or out) ---- */
 .elouise-radial .rw-hub {
   position: absolute; left: calc(-1 * var(--hole)); top: calc(-1 * var(--hole)); width: calc(2 * var(--hole)); height: calc(2 * var(--hole));
   border-radius: 50%; overflow: hidden; cursor: pointer; pointer-events: none; outline: none;
@@ -121,71 +117,53 @@
 /* The words are for screen readers; the canvas says them. */
 .elouise-radial .rw-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* ---- The panel under the wheel: where she is, what is lit, and what needs no ring. Its size never changes. ---- */
+/* ---- Under the wheel: what is lit, and the numbers. Nothing here ever moves. ---- */
 .elouise-radial .rw-caption {
-  position: absolute; left: 0; top: 0; width: 476px; transform: translate(-50%, var(--cap-y, 190px));
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; padding: 8px 12px 9px; border-radius: 14px; pointer-events: none;
-  background: linear-gradient(90deg, rgba(38, 27, 34, .95), rgba(24, 14, 38, .95) 50%, rgba(44, 14, 72, .95));
-  border: 1px solid transparent; background-clip: padding-box; box-shadow: 0 4px 18px rgba(4, 1, 10, .55); opacity: 0; transition: opacity 160ms linear, clip-path 200ms var(--ease); clip-path: inset(-6px 46% -30px 46% round 16px);
+  position: absolute; left: 0; top: 0; width: 660px; transform: translate(-50%, var(--cap-y, 202px)); text-align: center; pointer-events: none;
+  color: #dcd3ec; text-shadow: var(--dusk); opacity: 0; transition: opacity 160ms linear;
 }
-.elouise-radial .rw-caption::before {     /* its edge runs from her gold into Nova's violet */
-  content: ""; position: absolute; inset: -1px; border-radius: 15px; padding: 1.4px; pointer-events: none; background: linear-gradient(90deg, #e9c987, #a98660 40%, #a04fd6 62%, #e58cff);
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+.elouise-radial .rw-caption::before {     /* a dusk behind it, with no edge */
+  content: ""; position: absolute; z-index: -1; inset: -14px 0 -22px; background: radial-gradient(closest-side, rgba(9, 4, 24, .74), rgba(9, 4, 24, .5) 55%, rgba(9, 4, 24, 0));
 }
-.elouise-radial.is-open .rw-caption { opacity: 1; pointer-events: auto; clip-path: inset(-6px -30px -30px -30px round 16px); transition: opacity 200ms linear 160ms, clip-path 520ms var(--el-ease-out, ease-out) 160ms; }
-.elouise-radial .rw-bar { display: flex; align-items: center; gap: 5px; }
-.elouise-radial .rw-sub { flex: 1; min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px / 1.2 var(--serif); color: #b9aecb; letter-spacing: .3px; }
-.elouise-radial .rw-sub b { color: var(--gold-hi); font-weight: 600; }
-.elouise-radial .rw-tool {
-  width: 27px; height: 27px; display: grid; place-items: center; border-radius: 50%; cursor: pointer; color: #dccfea; background: rgba(150, 110, 210, .16); border: 1px solid rgba(190, 150, 240, .3);
-  transition: background 120ms linear, color 120ms linear, border-color 120ms linear;
-}
-.elouise-radial .rw-tool svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.elouise-radial .rw-tool:hover { color: #2a1636; background: linear-gradient(#ffe6ae, #dcb0ee); border-color: #ffe9bd; }
-.elouise-radial .rw-tool:disabled { opacity: .3; pointer-events: none; }
-.elouise-radial.is-keys .rw-tool:focus { outline: 2px solid var(--gold-hi); outline-offset: 1px; }
-.elouise-radial .rw-detail { height: 66px; display: flex; align-items: center; gap: 11px; padding: 5px 8px; border-radius: 9px; background: rgba(8, 3, 16, .5); }
-.elouise-radial .rw-pic { display: none !important; flex: none; width: 54px; height: 54px; object-fit: contain; }
-.elouise-radial .has-pic .rw-pic { display: block !important; }
-.elouise-radial .is-wide .rw-pic { width: 84px; object-fit: cover; border-radius: 7px; border: 1px solid rgba(229, 140, 255, .5); }
-.elouise-radial .rw-about { min-width: 0; flex: 1; }
-.elouise-radial .rw-about-name { display: flex; align-items: center; gap: 2px; white-space: nowrap; font: 600 15.5px / 1.2 var(--serif); color: #fff3d6; }
-.elouise-radial .rw-about-name b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-.elouise-radial .rw-about-name em { margin-left: auto; padding-left: 10px; font: 500 12px / 1.2 var(--sans); color: #d9b9f2; }
-.elouise-radial .rw-about-text { margin-top: 2px; font: 400 12.5px / 1.28 var(--sans); color: #ddd4ea; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.elouise-radial .rw-about-text.why { color: #ffb09c; }
+.elouise-radial.is-open .rw-caption { opacity: 1; transition: opacity 320ms linear 260ms; }
+.elouise-radial .rw-about-name { height: 30px; font: 400 25px / 30px var(--serif); letter-spacing: .5px; color: #fff; white-space: nowrap; }
+.elouise-radial .rw-about-name b { font-weight: 400; }
+.elouise-radial .rw-about-name em { margin-left: 12px; font: 500 15px / 1 var(--sans); letter-spacing: 0; color: #cdb6ea; }
+.elouise-radial .rw-about-text { height: 26px; display: flex; align-items: center; justify-content: center; font: 400 17px / 1.2 var(--sans); }
+.elouise-radial .rw-about-text.is-long { font-size: 14.5px; line-height: 1; }
+.elouise-radial .rw-about-text.why { color: #ffb9a8; }
 .elouise-radial .rw-about-text.warn { color: #ffdf9c; }
-.elouise-radial .rw-controls { min-height: 24px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.elouise-radial .rw-controls[hidden] { display: none; }
-.elouise-radial .rw-control { display: flex; align-items: center; gap: 3px; }
-.elouise-radial .rw-control + .rw-control { padding-left: 9px; border-left: 1px solid rgba(233, 201, 135, .18); }
-.elouise-radial .rw-label { margin-right: 4px; font: 600 10.5px / 1 var(--serif); letter-spacing: .8px; text-transform: uppercase; color: #a99fbe; }
+.elouise-radial .rw-controls { height: 28px; margin-top: 5px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; font: 500 15px / 1 var(--sans); color: #c3b7da; white-space: nowrap; }
+.elouise-radial .rw-hers, .elouise-radial .rw-novas, .elouise-radial .rw-tools { display: flex; align-items: center; }
+.elouise-radial .rw-hers { justify-content: flex-end; }
+.elouise-radial .rw-tools { gap: 4px; margin: 0 16px; }
+.elouise-radial .rw-controls.is-one { display: flex; justify-content: center; }
+.elouise-radial .rw-control { display: flex; align-items: center; }
+.elouise-radial .rw-control + .rw-control { margin-left: 18px; }
+.elouise-radial .rw-label { margin-right: 6px; }
 .elouise-radial .rw-chip {
-  min-width: 27px; height: 24px; padding: 0 6px; display: grid; place-items: center; border-radius: 7px; cursor: pointer; text-align: center;
-  font: 600 12.5px / 1 var(--serif); color: var(--chip, #cdbfe2); background: rgba(120, 90, 170, .14); border: 1px solid rgba(172, 132, 232, .28);
-  transition: background 120ms linear, border-color 120ms linear, color 120ms linear;
+  min-width: 27px; height: 24px; margin-left: 2px; padding: 0 5px; display: grid; place-items: center; border-radius: 12px; cursor: pointer; pointer-events: none; color: var(--chip, #dcd3ec);
+  transition: background 120ms linear, color 120ms linear;
 }
-.elouise-radial .rw-chip:hover { background: rgba(172, 132, 232, .3); border-color: rgba(233, 201, 135, .6); }
-.elouise-radial .rw-chip[aria-pressed="true"] { color: #2a1c08; background: linear-gradient(#f3dca8, #d9b26a); border-color: #f3dca8; }
-.elouise-radial .is-pips .rw-chip, .elouise-radial .is-pips .rw-chip[aria-pressed="true"] { min-width: 24px; padding: 0; background: none; border-color: transparent; }
-.elouise-radial .is-pips .rw-chip:hover { border-color: rgba(233, 201, 135, .55); }
-.elouise-radial .rw-chip img { width: 19px; height: 19px; opacity: .55; }
-.elouise-radial .rw-chip[aria-pressed="true"] img { opacity: 1; filter: drop-shadow(0 0 3px rgba(255, 236, 190, .6)); }
-.elouise-radial.is-keys .rw-chip:focus { outline: 2px solid var(--gold-hi); outline-offset: 1px; }
-/* Nova, at a glance: her health, and a star for each action she has left */
-.elouise-radial .rw-life { position: relative; width: 74px; height: 15px; border-radius: 999px; overflow: hidden; background: rgba(8, 3, 16, .8); border: 1px solid rgba(214, 140, 255, .5); }
-.elouise-radial .rw-life span { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#d97bff, #8b3fd4); }
-.elouise-radial .rw-life b { position: absolute; inset: 0; text-align: center; font: 600 10.5px / 13px var(--sans); color: #fff; text-shadow: 0 0 3px #2a0a4a, 0 1px 1px #2a0a4a; }
-.elouise-radial .rw-left { display: inline-flex; gap: 2px; margin-left: 5px; }
-.elouise-radial .rw-left i { width: 13px; height: 13px; background: #5d4a78; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); }
-.elouise-radial .rw-left i.on { background: #ffdd93; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .elouise-radial:not(.rw-quiet) .rw-left i.on { animation: rw-star 3.4s ease-in-out infinite; }
-  .elouise-radial:not(.rw-quiet) .rw-left i.on:nth-child(2) { animation-delay: .35s; }
-  .elouise-radial:not(.rw-quiet) .rw-left i.on:nth-child(3) { animation-delay: .7s; }
-}
-@keyframes rw-star { 0%, 70%, 100% { transform: none; } 82% { transform: scale(1.28) rotate(45deg); filter: brightness(1.3); } }
+.elouise-radial.is-open .rw-chip, .elouise-radial.is-open .rw-tool, .elouise-radial.is-open .rw-status { pointer-events: auto; }
+.elouise-radial .rw-chip:hover { background: rgba(214, 180, 255, .24); }
+.elouise-radial .rw-chip[aria-pressed="true"] { background: #f1d28c; color: #23143d; text-shadow: none; }
+.elouise-radial .is-pips .rw-chip, .elouise-radial .is-pips .rw-chip[aria-pressed="true"] { min-width: 20px; margin: 0; padding: 0; background: none; }
+.elouise-radial .is-pips .rw-chip i { width: 9.5px; height: 9.5px; transform: rotate(45deg); border: 1.3px solid #ffdf9c; box-shadow: 0 0 5px #06030f; transition: scale 120ms ease-out; }
+.elouise-radial .is-pips .rw-chip[aria-pressed="true"] i { background: #ffdf9c; box-shadow: 0 0 7px rgba(255, 206, 120, .7); }
+.elouise-radial .is-pips .rw-chip:hover i { scale: 1.35; }
+.elouise-radial .rw-tool { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; cursor: pointer; pointer-events: none; color: #c3b7da; transition: background 120ms linear, color 120ms linear; }
+.elouise-radial .rw-tool svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 3px #06030f); }
+.elouise-radial .rw-tool:hover { color: #fff; background: rgba(214, 180, 255, .24); }
+.elouise-radial.is-keys :is(.rw-chip, .rw-tool):focus { outline: 1.5px solid #ffdf9c; outline-offset: 1px; }
+/* Nova, at a glance: an amethyst for each action she has left, and her health */
+.elouise-radial .rw-left { display: inline-flex; gap: 9px; margin: 0 18px 0 4px; }
+.elouise-radial .rw-left i { width: 9.5px; height: 9.5px; transform: rotate(45deg); border: 1.3px solid #a878dc; box-shadow: 0 0 5px #06030f; }
+.elouise-radial .rw-left i.on { background: #cf9bff; border-color: #cf9bff; box-shadow: 0 0 7px rgba(190, 120, 255, .8); }
+.elouise-radial .rw-life { color: #cf9bff; }
+.elouise-radial .is-low .rw-life { color: #ff9db1; }
+.elouise-radial.is-compact .rw-caption { width: 400px; }
+.elouise-radial.is-compact .rw-controls { height: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 0; }
 
 /* The wheel's button among a token's own (a right-click on it) */
 .elouise-wheel-open img { width: 100%; height: 100%; object-fit: contain; border: 0; }
