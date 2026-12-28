@@ -25,6 +25,7 @@ in vec2 g;out vec4 o;uniform int uCount;uniform vec4 A[N],B[N],C1[N],C2[N];unifo
 float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 vec2 h2(vec2 p){float n=h1(p);return vec2(n,h1(p+n+3.1));}
 float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
+float ring(float a,float f,float y,float o){return mix(ns(vec2(a*f+o,y)),ns(vec2((a-6.2831853)*f+o,y)),smoothstep(2.3,3.1415,a));}   // noise round a circle, without a seam
 float fb(vec2 p){return ns(p)*.5+ns(p*2.03+7.)*.3+ns(p*4.1+3.)*.2;}
 vec2 vor(vec2 p){vec2 n=floor(p),f=fract(p),mg,mr;float md=8.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 c=vec2(i,j),r=c+h2(n+c)-f;float d=dot(r,r);if(d<md){md=d;mr=r;mg=c;}}float e=8.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 c=mg+vec2(i,j),r=c+h2(n+c)-f;if(dot(mr-r,mr-r)>.0001)e=min(e,dot(.5*(mr+r),normalize(r-mr)));}return vec2(e,h1(n+mg+9.));}
 float box(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
@@ -58,7 +59,7 @@ void main(){PP=vec2(1./dFdx(g.x),1./dFdy(g.y));
    glow+=c*exp(-max(d,0.)*3.4)*(1.-in_)*1.7*k*(1.+dot(slope,-n)*5.);glow+=c*in_*rim*dot(slope,n)*7.*k;
    off+=n*in_*exp(d*2.6)*.055*k-n*(1.-in_)*exp(-max(d,0.)*5.)*.05*k;if(kind<2.5)off+=n*in_*(pulse-.4)*.016*k;
    // the tear along the edge: it narrows, widens and stops
-   float tw=ns(vec2(along*1.15,float(i)*3.+1.)),wd=(kind>2.5?.030:.066)*smoothstep(.22,.72,tw)*(1.+.7*ns(vec2(along*6.,2.)))+.006;wd=mix(wd,wd*.8,full);
+   float an0=atan(p.y,p.x),tw=kind<1.5?ring(an0,r*1.15,float(i)*3.+1.,0.):ns(vec2(along*1.15,float(i)*3.+1.)),fine=kind<1.5?ring(an0,r*6.,2.,0.):ns(vec2(along*6.,2.)),wd=(kind>2.5?.030:.066)*smoothstep(.22,.72,tw)*(1.+.7*fine)+.006;wd=mix(wd,wd*.8,full);
    float jag=(ns(g*11.)-.5)*.05,t=e+jag-wd;shade*=1.-.55*smoothstep(.16,.0,t)*k;
    burn+=hot*(smoothstep(max(.017,px*1.5),.0,abs(t-.008))*1.6)*k+c*exp(-max(t,0.)*17.)*.75*k;
    float in2=smoothstep(px,-px,t)*k;hole=mix(hole,space(g*1.5+n*wd,c1,c2)*1.5+c*1.1*exp(min(t,0.)*60.),in2);open=max(open,in2);
@@ -68,7 +69,7 @@ void main(){PP=vec2(1./dFdx(g.x),1./dFdy(g.y));
   }else if(kind<4.5){                                                // the ground round a creature
    float l=length(p+J*.4),d=l-r*1.10;float beat=.8+.2*sin(uT*3.2);vec2 n=p/max(length(p),.01);
    float pool=exp(-max(d,0.)*3.6)*smoothstep(1.15,.7,d);glow+=c*pool*2.6*beat*k*(1.+dot(slope,-n)*4.);burn+=c*seam*exp(-max(d,0.)*3.)*smoothstep(1.15,.6,d)*1.7*k;
-   float an=atan(p.y,p.x);for(int m=0;m<2;m++){if(m==1&&mod(state,2.)<.5)break;float dd=abs(d-.03-float(m)*.15)+(ns(g*12.)-.5)*.035,brk=smoothstep(.28,.42,ns(vec2(an*2.2+uT*.25*(m==0?1.:-1.),float(m)*5.+float(i))));float w=.022*brk;burn+=hot*smoothstep(max(.024,px*1.7),0.,abs(dd-w))*brk*1.5*k+c*exp(-dd*16.)*.55*brk*k;float in2=smoothstep(px,-px,dd-w)*brk*k;hole=mix(hole,space(g*2.,c1,c2)*2.+c*.3,in2);open=max(open,in2);}
+   float an=atan(p.y,p.x);for(int m=0;m<2;m++){if(m==1&&mod(state,2.)<.5)break;float dd=abs(d-.03-float(m)*.15)+(ns(g*12.)-.5)*.035,brk=smoothstep(.28,.42,ring(an,2.2,float(m)*5.+float(i),uT*.25*(m==0?1.:-1.)));float w=.022*brk;burn+=hot*smoothstep(max(.024,px*1.7),0.,abs(dd-w))*brk*1.5*k+c*exp(-dd*16.)*.55*brk*k;float in2=smoothstep(px,-px,dd-w)*brk*k;hole=mix(hole,space(g*2.,c1,c2)*2.+c*.3,in2);open=max(open,in2);}
    if(state>1.5){for(int m=0;m<3;m++){float th=float(m)*2.0944+h1(a.xy+.37)*6.283;vec2 u=vec2(cos(th),sin(th)),z=p-u*(r*1.10+.34+.06*r);float s1=h1(a.xy+float(m)),tl=s1*1.2-.6+1.5708;vec2 v=vec2(u.x*cos(tl)-u.y*sin(tl),u.x*sin(tl)+u.y*cos(tl)),y=vec2(dot(z,v),dot(z,vec2(-v.y,v.x)));float ln=.30+.10*r,x=y.x/ln;float grow=.75+.25*sin(uT*2.1+s1*20.);float w=(1.-x*x)*.075*grow*(.6+.8*ns(vec2(y.x*13.,s1*9.)));float bend=(ns(vec2(y.x*7.,s1*30.))-.5)*.11;float t=abs(y.y+bend)-max(w,0.);if(abs(x)<1.25){float fd=smoothstep(1.25,.95,abs(x));shade*=1.-.55*smoothstep(.13,0.,t)*fd*k;burn+=hot*smoothstep(max(.022,px*1.7),0.,abs(t))*1.4*fd*k+c*exp(-max(t,0.)*15.)*.6*fd*k;float in2=smoothstep(px,-px,t)*step(abs(x),1.)*k;hole=mix(hole,space(g*2.,c1,c2)*1.8,in2);open=max(open,in2);}}}
   }else if(kind<5.5){                                                // a vein from one place to another
    vec2 v=b.xy-a.xy;float L=max(length(v),.01);v/=L;float x=dot(p,v),y=dot(p,vec2(-v.y,v.x)),u=clamp(x/L,0.,1.);float bend=(ns(vec2(x*1.1,float(i)*7.))-.5)*.55*sin(3.14159*u)+(ns(vec2(x*5.,4.))-.5)*.13;float d=abs(y-bend)+max(max(-x,x-L),0.)*2.;
@@ -76,7 +77,7 @@ void main(){PP=vec2(1./dFdx(g.x),1./dFdy(g.y));
    burn+=c*shard*exp(-d*7.)*step(.5,V.y)*1.1*k;
   }else{                                                            // how far one can reach
    float an=atan(p.y,p.x)/6.2831853;an=fract(an+1.);float R=1e3,l=length(p);R=reach(atan(p.y,p.x),b.x);float cover=0.;for(int j=0;j<N;j++){if(j>=uCount)break;if(j==i||B[j].z<5.5)continue;vec2 z=g-A[j].xy;float ro=reach(atan(z.y,z.x),B[j].x);cover=max(cover,step(length(z),ro));}
-   float d=l-R+J.x*.5;if(cover>.5)d=min(d,-3.);vec2 n=p/max(l,.01);float in_=smoothstep(.02,-.04,d),rim=exp(-abs(d)*1.9),tw=smoothstep(.30,.62,ns(vec2(an*R*7.5,uT*.06)));float along=an*max(1.,floor(R*.55)),run=pow(max(0.,1.-abs(fract(along-uT*.11)-.5)*4.),2.);
+   float d=l-R+J.x*.5;if(cover>.5)d=min(d,-3.);vec2 n=p/max(l,.01);float in_=smoothstep(.02,-.04,d),rim=exp(-abs(d)*1.9),tw=smoothstep(.30,.62,ring(atan(p.y,p.x),R*1.19,uT*.06,0.));float along=an*8.,run=pow(max(0.,1.-abs(fract(along-uT*.11)-.5)*4.),2.);
    glow+=c*(in_*rim*1.7+in_*.03+exp(-max(d,0.)*5.)*(1.-in_)*.7+rim*run*1.6)*k;burn+=c*seam*in_*(rim*.9+.05)*k;float e=abs(d);burn+=hot*smoothstep(max(.020,px*1.6),0.,abs(e-.012*tw))*(.35+.65*tw+run)*k+c*exp(-e*14.)*(.25+.6*run)*k;shade*=1.-.40*smoothstep(.10,0.,e)*k;burn+=c*shard*smoothstep(.40,.05,e)*step(.66,V.y)*tw*.8*k;}
  }
  if(uShine>0.){                                                       // above the tokens, only the light, and never on a creature
@@ -141,7 +142,7 @@ function tick(){
 /** Put these shapes on the floor under this name, in place of the ones that were there. */
 export function layFloor(name,{shapes,colour="nova"}){
  if(failed||!canvas.ready||!shapes?.length)return clearFloor(name);
- if(!laid.size){canvas.app.ticker.remove(tick);canvas.app.ticker.add(tick);}
+ if(!laid.size){canvas.app.ticker.remove(tick);canvas.app.ticker.add(tick,undefined,-10);}   // after whoever moves something, before the picture is drawn
  const old=laid.get(name);laid.set(name,{shapes,colour,at:old&&!old.ends?old.at:now(),ends:0});
 }
 export function clearFloor(name){const e=laid.get(name);if(e&&!e.ends){if(calm())laid.delete(name);else e.ends=now();}}
