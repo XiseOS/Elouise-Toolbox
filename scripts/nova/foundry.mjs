@@ -14,6 +14,7 @@ import {preloadFX,playFX,playScore,drawAura,drawAim,drawBonds,drawBubbleChoices,
 import {adoptNova} from "./adopt.mjs";
 import {regatherSpirit} from "../thralls/system/spirit-form.js";
 import {projectCast} from "./geometry.mjs";
+import {initRifts,prepareRifts,castRifts,struggle,letGo,holdRifts,boundIn3D,startRifts,haltRifts,BEATS,FAIL_HIT,WIN_SNAPS,WIN_BURST} from "./astral-rifts.mjs";
 const ID="elouise-toolbox",base="modules/"+ID+"/assets/nova/",portrait=base+"nova.webp";
 // The standalone nova-axiom module does all of this too. While it is on, this copy stays asleep.
 let awake=true;
@@ -371,7 +372,7 @@ Hooks.once("init",()=>{
  awake=!game.modules.get("nova-axiom")?.active;
  if(!awake)return;
  game.modules.get(ID).nova={activate,escape:escapeSelected};
- initTravel(onTravel,regatherSpirit);
+ initTravel(onTravel,regatherSpirit);initRifts(ID);
 });
 Hooks.once("ready",async()=>{
  if(!awake)return;
@@ -396,7 +397,7 @@ on("createChatMessage",m=>{
  if(released&&m.author?.isGM&&canvas.ready&&canvas.scene.id===released.scene&&now()-released.start<1100){
   const visible=()=>canvas.ready&&canvas.scene.id===released.scene?
     released.ids.map(id=>canvas.scene.tokens.get(id)?.object).filter(t=>t?.visible).map(screen):[];
-  if(visible().length)playFX("unbind",visible,base,Math.max(0,now()-released.start));
+  if(visible().length)freeOf(released,visible);
  }
  const event=m.getFlag(ID,"novaEntrance");
  if(event&&m.author?.isGM&&canvas.ready&&canvas.scene.id!==event.scene&&now()-event.born<3800)playFX("wake",()=>[],base,Math.max(0,now()-event.born));
@@ -414,6 +415,33 @@ on("deleteToken",d=>{if(lead())enqueue(async()=>{
  const summon=novaFor(d);if(summon)await summon.delete();
 });});
 
+// Chains that break, or that Nova lifts. Where a creature's chains are drawn in 3D they end there, each in its own way.
+function freeOf({ids,escape,start},visible){
+ const solid=ids.filter(boundIn3D),flat=ids.filter(id=>!solid.includes(id));
+ if(flat.length)playFX("unbind",()=>{const all=visible();return all.length?flat.map(id=>canvas.scene.tokens.get(id)?.object).filter(t=>t?.visible).map(screen):[];},base,Math.max(0,now()-start),solid.length>0);
+ if(!solid.length)return;
+ if(!escape){for(const id of solid)letGo(id);liftSound();return;}
+ for(const id of solid){
+  const s=struggle(id,true);if(!s)continue;
+  const snaps=WIN_SNAPS.slice(3-s.cracks,-1).map(at=>({clip:"snap",at,volume:.6}));
+  playScore(base,[{clip:"strain",at:0,volume:.6},...snaps,{clip:"burst",at:WIN_BURST},{clip:"close",at:WIN_BURST+.78,volume:.55}],s.clock);
+ }
+}
+let lifted=-1e9;
+function liftSound(volume=.68){
+ const t=performance.now();if(t-lifted<600)return;lifted=t;       // many at once still make one sound
+ playScore(base,[{clip:"unbind",at:.14,volume},{clip:"close",at:.88,volume:volume*.8}],()=>(performance.now()-t)/1000);
+}
+// A failed Escape: everyone who can see the creature sees it try, and sees the chains win.
+on("updateItem",(item,changes)=>{
+ if(!changes?.flags?.[ID]?.novaChain?.attempt||!canvas.ready)return;
+ const last=item.getFlag(ID,"novaChain")?.attempt;if(!last||last.grade>=2)return;
+ for(const t of canvas.tokens.placeables){
+  if(!t.visible||!t.actor||t.actor.uuid!==item.parent?.uuid)continue;
+  const s=struggle(t.id,false);
+  if(s)playScore(base,[{clip:"strain",at:0,volume:.6},{clip:"yank",at:FAIL_HIT}],s.clock);
+ }
+});
 function mask(t,ms){
  if(!t?.mesh||ms<=0)return;const mesh=t.mesh,old=masked.get(mesh);
  if(old)clearTimeout(old.timer);
@@ -432,6 +460,7 @@ function cue(d){
  }
  const old=age(bornKey(d),s.born),key="wake"+d.uuid+s.born;
  if(old<3800&&!seen.has(key)){
+  void prepareRifts();
   seen.add(key);mask(t,3540-old);playFX("wake",()=>t.visible?[screen(t)]:[],base,old);
  }
  const c=s.cast;
@@ -439,11 +468,13 @@ function cue(d){
  const visible=()=>c.ids.map(id=>d.parent.tokens.get(id)).filter(v=>v?.object?.visible);
  if(c.kind==="heal"&&!visible().length)return;
  seen.add(c.id);
- playFX(c.kind,()=>{
+ const chains=c.kind==="bind",began=performance.now()-age(c.id,c.start),solid=chains&&castRifts({id:c.id,shape:c.shape,ids:c.ids,nova:d.id,age:(performance.now()-began)/1000});
+ if(chains)playScore(base,[...(solid?[{clip:"open",at:BEATS.burst}]:[]),{clip:"lock",at:powers.bind.impact/1000}],()=>(performance.now()-began)/1000);
+ if(!solid)playFX(c.kind,()=>{
   if(!canvas.ready||canvas.scene.id!==d.parent.id||!t.visible)return [];
   const targets=visible();
   return c.kind==="heal"&&!targets.length?[]:castPoints(c.shape,targets);
- },base,age(c.id,c.start));
+ },base,age(c.id,c.start),chains);
 }
 on("drawToken",t=>cue(t.document));
 on("refreshToken",t=>{if(mark(t.document)&&!seen.has("wake"+t.document.uuid+mark(t.document).born)&&age(bornKey(t.document),mark(t.document).born)<3800)cue(t.document);});
@@ -563,7 +594,7 @@ function open(t){
  const hp=t.actor.system.attributes.hp,state=mark(t.document);
  const canDismiss=releaseOwner(t.document.parent.tokens.get(state.caster),state,game.user);
  menu=showMenu(()=>canvas.ready&&t.visible&&ready(t.document)?screen(t):null,{hp:hp.value+" / "+hp.max,speed:"60 ft",ac:36},kind=>{
-  close();if(kind==="passage")return beginPassage(t);aim={t,kind};
+  close();if(kind==="passage")return beginPassage(t);aim={t,kind};if(kind==="bind")void prepareRifts();
   if(kind!=="heal")return ui.notifications.info(powers[kind].hint+" Press Escape or right-click to cancel.");
   aim.picker=chooseBubbles({
    lookup(id){
@@ -610,6 +641,10 @@ document.addEventListener("contextmenu",e=>{if(aim||liveOffer){if(liveOffer)answ
 function paint(ms){
  frame=requestAnimationFrame(paint);if(!canvas.ready)return;
  if(menu&&wheelOpen())close();
+ const held=new Set();
+ for(const t of canvas.tokens.placeables)if(t.visible&&t.actor?.itemTypes?.condition?.some(i=>i.getFlag(ID,"novaChain")))held.add(t.id);
+ if(held.size)void prepareRifts();
+ if(holdRifts(held))liftSound(.4);
  const tokens=canvas.tokens.placeables.filter(t=>t.visible&&(ready(t.document)||isPlaying(t.id)));
  if(!tokens.length&&liveOffer?.event.type!=="offer"){hud?.remove();hud=null;stopAim();close();return;}
  if(!hud){hud=document.createElement("canvas");hud.style.cssText="position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:5";document.body.append(hud);}
@@ -626,10 +661,9 @@ function paint(ms){
   });
  }
  for(const t of canvas.tokens.placeables){
-  if(t.visible&&t.actor?.itemTypes?.condition?.some(i=>i.getFlag(ID,"novaChain"))){
-   const p=drawn(t);if(!p||p.alpha<=0)continue;
-   drawBonds(c,p,ms/1000,1,p.alpha);
-  }
+  if(!held.has(t.id)||boundIn3D(t.id))continue;
+  const p=drawn(t);if(!p||p.alpha<=0)continue;
+  drawBonds(c,p,ms/1000,1,p.alpha);
  }
  if(liveOffer?.event.type==="offer"){offerPaint(c,ms);return;}
  if(!aim)return;
@@ -665,8 +699,8 @@ function paint(ms){
   drawAim(c,"heal",[screen(t),{...mouse,r:16}],ms/1000,false);
  }
 }
-on("canvasReady",()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(paint);for(const d of canvas.scene.tokens)cue(d);});
-on("canvasTearDown",()=>{cancelAnimationFrame(frame);hud?.remove();hud=null;close();stopAim();seen.clear();
+on("canvasReady",()=>{startRifts();if(Array.from(canvas.scene.tokens).some(mark))setTimeout(()=>void prepareRifts(),2500);cancelAnimationFrame(frame);frame=requestAnimationFrame(paint);for(const d of canvas.scene.tokens)cue(d);});
+on("canvasTearDown",()=>{haltRifts();cancelAnimationFrame(frame);hud?.remove();hud=null;close();stopAim();seen.clear();
  for(const cue of cues.values())clearTimeout(cue);
  cues.clear();
  if(liveOffer){const cancel=liveOffer.event.type==="waiting";offers=[];answer(cancel?{cancel:true}:{point:null});}});

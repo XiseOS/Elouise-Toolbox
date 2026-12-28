@@ -131,3 +131,8 @@ then cut by [`design/sheet-art.py`](../design/sheet-art.py). The ink stains (`dr
 `nova/*.webp` and `nova/sounds/*.ogg` came with the standalone “Elouise’s Axiom · Nova” module (author listed there as
 Path of the Heroes). `star-leave.ogg` and `star-arrive.ogg` are the two halves of that
 module's `star-passage.ogg`; `star-stop-1.ogg` to `star-stop-3.ogg` were synthesized for this module. Her teleport animation, `scripts/nova/star-passage.mjs`, is drawn in code and uses no image files.
+
+`rift-open.ogg`, `rift-close.ogg`, `chain-lock.ogg`, `chain-strain.ogg`, `chain-yank.ogg`, `chain-snap.ogg` and
+`chain-burst.ogg` are made by `tools/make_chain_sounds.py`. Their metal is cut from the standalone module's `chain-links.ogg`
+and `chain-release.ogg`; the rest is synthesized. The cracks and chains of Astral Chains (`scripts/nova/astral-rifts.mjs`)
+are drawn in code with three.js (`scripts/nova/vendor/three.mjs`, MIT, © three.js authors; `licenses/three-MIT.txt`).

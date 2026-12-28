@@ -5,7 +5,7 @@ PART OF ELOUISE TOOLBOX
 Nova is built into Elouise Toolbox. Turn the standalone “Elouise’s Axiom · Nova” module off. Use a scene measured in feet and keep an active GM connected for shared effects and automatic resolution.
 
 SOUND AND STARS
-Healing Bubble uses only bubbles and pops. Astral Chains rattles as the links close and snaps tight on impact. Nova’s teleport and Star Passage share a deep spatial rush that breaks into a sharp arrival as the token lands, and a fading tail. Both travelers use a single cue. The entrance and Space Laser retain their original effects. Comets, showers of stars and animated eyes follow Nova's token. Turning on reduced motion in the operating system stills the new idle animation.
+Healing Bubble uses only bubbles and pops. Astral Chains opens with breaking glass, then the chains rattle out and lock. They creak under a struggle, clang when they pull a creature back, and snap one after another when it gets free. Nova’s teleport and Star Passage share a deep spatial rush that breaks into a sharp arrival as the token lands, and a fading tail. Both travelers use a single cue. The entrance and Space Laser retain their original effects. Comets, showers of stars and animated eyes follow Nova's token. Turning on reduced motion in the operating system stills the new idle animation.
 
 SUMMON
 Select Elouise and run the shared Chat macro “Summon Nova” or send /nova-axiom in chat. The GM client creates the macro on first load. The command works without a Script macro. Leave an empty adjacent square. Elouise keeps her actor, HP and artwork. Nova gets a separate player-owned level-15 body with 218 HP, AC 36 and a power DC of 36.
@@ -36,12 +36,16 @@ The GM rolls 6d8 + 15 once for the cast. Each bubble restores that amount on arr
 ASTRAL CHAINS  ·  2 actions  ·  60 ft placement, 20 ft radius
 Choose the center of the circle within 60 ft of Nova. Everyone caught is restrained automatically (off-guard, immobilized, and unable to use attack or manipulate actions except to Escape or Force Open), including allies and Nova if she overlaps it. There is no initial save. Each binding ends separately at the end of that creature’s next turn. Outside initiative, bonds expire after six seconds of Foundry world time. Dismissing Nova clears her bonds.
 
+Space breaks open around each creature and chains come out of the cracks. The cracks stay where they are for as long as the creature is held. The chains lock, and the condition is applied, about two seconds after the click.
+
+The cracks and chains are drawn in 3D over the map. If that is too much for a computer, set Astral Chains animation to Medium, Low or Simple in the module settings. Each person chooses for their own screen. The module lowers the detail by itself when the picture stutters, and uses the simple drawing if that is not enough. Reduced motion in the operating system and Foundry’s photosensitive mode also use the simple drawing.
+
 ESCAPE  ·  1 action by the captive  ·  Attack  ·  DC 36
 When a cast catches creatures, the GM sees a Roll Escape button for each one in the Astral Chains chat message. Use it on the captive’s turn. The control lists Athletics, Acrobatics and any available unarmed attack bonus. It starts with the highest prepared bonus and shows the d20 result needed. For example, Athletics +24 needs a 12 or higher before situational adjustments. Select a different check if desired.
 
 Choose the multiple attack penalty (MAP) before rolling. Use 0 for the first attack of the turn, −5 for the second and −10 for later attacks. A failed Escape suggests the next penalty in the same combat turn. Account for other attacks and track the creature’s actions at the table. No Nova action is spent.
 
-The active GM resolves the check. Success and critical success remove this binding automatically and play the chain-break effect. A critical success also allows an optional 5 ft Stride, which you move yourself. Failure leaves the chains in place. A critical failure in combat blocks further Escape attempts until the creature’s next turn. Other creatures, separate bindings and unrelated conditions are unaffected.
+The active GM resolves the check. Everyone who can see the creature sees it pull against its chains. Success and critical success remove this binding automatically, and the chains snap. A critical success also allows an optional 5 ft Stride, which you move yourself. On a failure the chains drag it back and stay in place. A critical failure in combat blocks further Escape attempts until the creature’s next turn. Other creatures, separate bindings and unrelated conditions are unaffected.
 
 For a shortcut, select a single captive and type /nova-escape. It uses the best available bonus on the first Nova binding. To choose the check and penalty, use /nova-escape athletics 0, /nova-escape acrobatics 5 or /nova-escape unarmed 10. Either the GM or the creature’s owner can use the command. The roll details go to the GMs and the requester. Unrelated sheet rolls do not remove chains. Old bindings from earlier versions can use the command. New chat controls appear on new casts.
 

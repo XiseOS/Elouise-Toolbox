@@ -2,7 +2,7 @@
   "id": "elouise-toolbox",
   "title": "Elouise Toolbox",
   "description": "Elouise's Puppeteer necromancer tools for Pathfinder 2e. Manage thralls and grave spells, summon her companion Nova, and resolve saves and damage for area effects.",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "socket": true,
   "authors": [
     {

@@ -2,7 +2,8 @@ import {powers} from "./geometry.mjs";
 export {drawAura} from "./constellation.mjs";
 export const clips=Object.freeze({
  wake:"wake.ogg",laser:"laser.ogg",heal:"bubbles.ogg",bind:"chain-links.ogg",unbind:"chain-release.ogg",
- leave:"star-leave.ogg",stop1:"star-stop-1.ogg",stop2:"star-stop-2.ogg",stop3:"star-stop-3.ogg",arrive:"star-arrive.ogg"
+ leave:"star-leave.ogg",stop1:"star-stop-1.ogg",stop2:"star-stop-2.ogg",stop3:"star-stop-3.ogg",arrive:"star-arrive.ogg",
+ open:"rift-open.ogg",lock:"chain-lock.ogg",strain:"chain-strain.ogg",yank:"chain-yank.ogg",snap:"chain-snap.ogg",burst:"chain-burst.ogg",close:"rift-close.ogg"
 });
 const lengths = {wake:3.8,unbind:1.10,...Object.fromEntries(Object.entries(powers).map(([id,p])=>[id,p.duration/1000]))};
 const images = new Map(), audioSamples = new Map();
@@ -42,8 +43,9 @@ async function sound(src,elapsed){
   }
  }catch(e){if(e.name!=="NotAllowedError")console.warn("Nova audio",e);}
 }
-// Where the hit lies in each travel sound, in seconds: the crest of the rush, the knock of a stop, the arrival.
-const hits={leave:.39,stop1:.10,stop2:.10,stop3:.10,arrive:.04};
+// Where the hit lies in each of these sounds, in seconds: the crest of the rush, the knock of a stop, the arrival,
+// the shatter, the lock, the first creak, the bite, the snap, the burst, the last knock.
+const hits={leave:.39,stop1:.10,stop2:.10,stop3:.10,arrive:.04,open:.38,lock:.875,strain:0,yank:.06,snap:.03,burst:.05,close:.34,unbind:.13};
 // Every sound is fetched and decoded before its moment, so its first instant is never lost.
 function prepare(src){
  const manager=globalThis.game?.audio;
@@ -53,7 +55,7 @@ function prepare(src){
  return {get delay(){const d=manager.interface?.outputLatency;return Number.isFinite(d)?Math.min(.3,Math.max(0,d)):0;},   // speakers and headsets answer late
   async play(offset,volume){const due=performance.now();await loaded;const at=offset+(performance.now()-due)/1000;if(at<clip.duration)await clip.play({offset:at,volume});}};
 }
-/** Sounds of one journey. notes: [{clip, at, volume}], at: the second in the journey at which the hit must be heard.
+/** Sounds that keep time with a picture. notes: [{clip, at, volume}], at: the second in the picture at which the hit must be heard.
  *  clock(): the second the picture is at now, or null for a note that has no picture to go with. Returns a function that calls off the rest. */
 export function playScore(base,notes,clock){
  const left=notes.map(n=>({volume:.68,...n,start:n.at-hits[n.clip],sound:prepare(url(base,"sounds/"+clips[n.clip]))}));
@@ -62,7 +64,7 @@ export function playScore(base,notes,clock){
    const t=clock(n);if(t===null)continue;
    const late=t+n.sound.delay-n.start;if(late<-.006)continue;
    left.splice(left.indexOf(n),1);
-   if(late<.6)n.sound.play(late>.03?late:0,n.volume).catch(e=>{if(e.name!=="NotAllowedError")console.warn("Nova audio",e);});
+   if(late<Math.max(.6,hits[n.clip]+.3))n.sound.play(late>.03?late:0,n.volume).catch(e=>{if(e.name!=="NotAllowedError")console.warn("Nova audio",e);});
   }
   if(!left.length||performance.now()-began>3e4)clearInterval(timer);
  };
@@ -537,7 +539,9 @@ function unbind(c,points,t){
  }
  c.restore();
 }
-function bind(c,points,t){
+// The simple drawing. It was made for a lock at .86 s; the chains now lock at powers.bind.impact.
+function bind(c,points,since){
+ const lock=powers.bind.impact/1000,t=since<lock?since*.86/lock:.86+since-lock;
  if(points.length<2)return;
  const [,d,...hits]=points,fade=1-phase(1.38,2.31,t),rise=phase(0,.37,t);
  c.save();c.globalAlpha=rise*fade;
@@ -602,9 +606,9 @@ export function drawAim(c,kind,points,t,valid=true,distance){
  c.restore();
 }
 const effect = {wake,laser,heal,bind,unbind};
-export function playFX(kind,getPoints,base,elapsedMs=0){
+export function playFX(kind,getPoints,base,elapsedMs=0,mute=false){
  if(!Object.hasOwn(effect,kind)||elapsedMs>=lengths[kind]*1000)return;
- preloadFX(base);const since=performance.now()-Math.max(0,elapsedMs);void sound(url(base,"sounds/"+clips[kind]),Math.max(0,elapsedMs));
+ preloadFX(base);const since=performance.now()-Math.max(0,elapsedMs);if(!mute)void sound(url(base,"sounds/"+clips[kind]),Math.max(0,elapsedMs));
  const layer=document.createElement("canvas");layer.setAttribute("aria-hidden","true");layer.style.cssText="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:"+(kind==="wake"?2147483600:85);
  document.body.append(layer);const c=layer.getContext("2d");let id,closed=false;
  const stop=()=>{closed=true;cancelAnimationFrame(id);layer.remove();};

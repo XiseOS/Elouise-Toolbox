@@ -2,7 +2,7 @@
 export const powers={
  laser:{name:"Space Laser",range:100,width:15,impact:1040,duration:3250,hint:"Aim in any direction and click to fire a fixed 100 × 15 ft beam."},
  heal:{name:"Healing Bubble",range:60,impact:2210,duration:3260,hint:"Choose up to two creatures within 60 ft, or click one twice for double healing."},
- bind:{name:"Astral Chains",range:60,radius:20,impact:860,duration:2360,hint:"Place the 20 ft radius within 60 ft. Everyone inside is chained, including allies."}
+ bind:{name:"Astral Chains",range:60,radius:20,impact:2100,duration:3600,hint:"Place the 20 ft radius within 60 ft. Everyone inside is chained, including allies."}
 };
 export const distance2D=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
 export const finitePoint=p=>Number.isFinite(p?.x)&&Number.isFinite(p.y);
