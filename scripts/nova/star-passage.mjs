@@ -392,6 +392,7 @@ class Jump{
     if(game.user.isGM||t.isOwner||!canvas.scene?.tokenVision)return true;
     try{return canvas.visibility.testVisibility(point,{tolerance:this.radius,object:t});}catch{return t.visible;}
   }
+  clock(now){return this.start===null?0:Math.max(0,now-this.start)/1000;}
   /** Where a hole is open now, if one is. The two are never open together, so they share one picture. */
   hole(){return this.out.visible?this.from:this.in_.visible?this.to:null;}
   /** Every picture of the map that is wanted now. A pulse is over so soon that one will do. */
@@ -403,7 +404,7 @@ class Jump{
   /** Where the token's picture is at this moment and what has become of it, for effects of your own that belong to the token.
    *  It follows token() in the shader: it winds round the hole and shrinks into it, crosses as a point of light, then unwinds. */
   pose(now){
-    const f=frame(this.start===null?0:Math.max(0,now-this.start)/1000,this.time),r=this.radius;
+    const f=frame(this.clock(now),this.time),r=this.radius;
     const near=(at,g)=>({x:at.x,y:at.y,r:r*(1-.86*g*g),angle:-2.3*g*g,alpha:1-sm(seg(g,.5,.97)),face:1-sm(seg(g,.04,.3))});
     if(this.in_.visible&&f.quasar.pull<.97)return near(this.to,f.quasar.pull);
     const i=f.rifts.findIndex((o,n)=>this.rifts[n].visible&&o.head>0&&o.head<.995);                  // between two legs it is out of sight
@@ -523,6 +524,7 @@ class Fade{
     this.start=startOf(this,now);const s=(now-this.start)/1000-this.moveAt;if(s>=.65)return this.end();
     this.show(Math.max(1-seg(s,-.40,-.05),seg(s,.30,.65)));
   }
+  clock(now){return this.start===null?0:Math.max(0,now-this.start)/1000;}
   pose(){const t=this.token,c=t.center;return {x:c.x,y:c.y,r:Math.max(t.w,t.h)/2,angle:0,alpha:this.shown??1,face:1};}
   show(a){this.shown=a;const t=this.token;if(t.destroyed)return;t.alpha=this.tokenAlpha*a;if(t.mesh&&!t.mesh.destroyed)t.mesh.alpha=this.meshAlpha*a;}
   end(){if(this.ended)return;this.ended=true;active.delete(this.id);this.show(1);this.finish();}
@@ -629,4 +631,6 @@ async function moveToken({token,x,y}){
 export function isPlaying(tokenId){return active.has(tokenId);}
 /** Where a travelling token is drawn right now: {x, y, r, angle, alpha, face}, on the scene. null: nowhere to be seen. */
 export function poseOf(tokenId){return active.get(tokenId)?.pose(performance.now())??null;}
+/** The second its animation is at on this screen, and how many stops it shows. null: it is not playing here. For sound that must keep time. */
+export function clockOf(tokenId){const j=active.get(tokenId);return j?{t:j.clock(performance.now()),stops:j.pulses?.length??0}:null;}
 export function stopAll(){for(const j of [...active.values()])j.end();}

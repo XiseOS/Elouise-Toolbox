@@ -129,4 +129,5 @@ then cut by [`design/sheet-art.py`](../design/sheet-art.py). The ink stains (`dr
 ## `nova/` — Nova
 
 `nova/*.webp` and `nova/sounds/*.ogg` came with the standalone “Elouise’s Axiom · Nova” module (author listed there as
-Path of the Heroes). Her teleport animation, `scripts/nova/star-passage.mjs`, is drawn in code and uses no image files.
+Path of the Heroes). `star-leave.ogg` and `star-arrive.ogg` are the two halves of that
+module's `star-passage.ogg`; `star-stop-1.ogg` to `star-stop-3.ogg` were synthesized for this module. Her teleport animation, `scripts/nova/star-passage.mjs`, is drawn in code and uses no image files.

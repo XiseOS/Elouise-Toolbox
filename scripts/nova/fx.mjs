@@ -1,7 +1,8 @@
 import {powers} from "./geometry.mjs";
 export {drawAura} from "./constellation.mjs";
 export const clips=Object.freeze({
- wake:"wake.ogg",laser:"laser.ogg",heal:"bubbles.ogg",bind:"chain-links.ogg",unbind:"chain-release.ogg",teleport:"star-passage.ogg"
+ wake:"wake.ogg",laser:"laser.ogg",heal:"bubbles.ogg",bind:"chain-links.ogg",unbind:"chain-release.ogg",
+ leave:"star-leave.ogg",stop1:"star-stop-1.ogg",stop2:"star-stop-2.ogg",stop3:"star-stop-3.ogg",arrive:"star-arrive.ogg"
 });
 const lengths = {wake:3.8,unbind:1.10,...Object.fromEntries(Object.entries(powers).map(([id,p])=>[id,p.duration/1000]))};
 const images = new Map(), audioSamples = new Map();
@@ -41,9 +42,32 @@ async function sound(src,elapsed){
   }
  }catch(e){if(e.name!=="NotAllowedError")console.warn("Nova audio",e);}
 }
-// The travel cue peaks 0.75 s in. Line that peak up with the landing.
-export function travelCue(base,landMs){
- return setTimeout(()=>void sound(url(base,"sounds/"+clips.teleport),0),Math.max(0,landMs-750));
+// Where the hit lies in each travel sound, in seconds: the crest of the rush, the knock of a stop, the arrival.
+const hits={leave:.39,stop1:.10,stop2:.10,stop3:.10,arrive:.04};
+// Every sound is fetched and decoded before its moment, so its first instant is never lost.
+function prepare(src){
+ const manager=globalThis.game?.audio;
+ if(!manager){const clip=sample(src).cloneNode();return {delay:0,play(offset,volume){clip.volume=volume;clip.currentTime=offset;return clip.play();}};}
+ const clip=manager.create({src,context:manager.interface,singleton:false}),loaded=(async()=>{if(manager.locked)await manager.awaitFirstGesture();await clip.load();})();
+ loaded.catch(()=>{});
+ return {get delay(){const d=manager.interface?.outputLatency;return Number.isFinite(d)?Math.min(.3,Math.max(0,d)):0;},   // speakers and headsets answer late
+  async play(offset,volume){const due=performance.now();await loaded;const at=offset+(performance.now()-due)/1000;if(at<clip.duration)await clip.play({offset:at,volume});}};
+}
+/** Sounds of one journey. notes: [{clip, at, volume}], at: the second in the journey at which the hit must be heard.
+ *  clock(): the second the picture is at now, or null for a note that has no picture to go with. Returns a function that calls off the rest. */
+export function playScore(base,notes,clock){
+ const left=notes.map(n=>({volume:.68,...n,start:n.at-hits[n.clip],sound:prepare(url(base,"sounds/"+clips[n.clip]))}));
+ const step=()=>{
+  for(const n of [...left]){
+   const t=clock(n);if(t===null)continue;
+   const late=t+n.sound.delay-n.start;if(late<-.006)continue;
+   left.splice(left.indexOf(n),1);
+   if(late<.6)n.sound.play(late>.03?late:0,n.volume).catch(e=>{if(e.name!=="NotAllowedError")console.warn("Nova audio",e);});
+  }
+  if(!left.length||performance.now()-began>3e4)clearInterval(timer);
+ };
+ const began=performance.now(),timer=setInterval(step,8);
+ return ()=>{left.length=0;clearInterval(timer);};
 }
 function halo(c,x,y,r,color,alpha){
  if(r<.1||alpha<=0)return;

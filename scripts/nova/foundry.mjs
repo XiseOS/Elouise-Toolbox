@@ -1,7 +1,7 @@
 import {gateGM} from "./gate-gm.mjs";
 import {site,traveler,sizeOf} from "./passage-rules.mjs";
 import {choosePassage,answerPassage,waitingPassage,paintPassage,marker,route} from "./passage.mjs";
-import {travelMs,travelling,isLanding,isPlaying,poseOf,MAX_STOPS,goHome,homeBeats,initTravel,depart} from "./travel.mjs";
+import {travelMs,travelling,isLanding,isPlaying,poseOf,clockOf,MAX_STOPS,goHome,homeBeats,initTravel,depart} from "./travel.mjs";
 import {powers,planCast,shapeOf,vacant,landing} from "./rules.mjs";
 import {resolve,rollBeam,rollBubbles,expireChains,bonds,ownBonds,releasePlan,actionRecord,spend} from "./actions.mjs";
 import {escapeDC,penalties,resultLine,outcome} from "./chain-check.mjs";
@@ -9,7 +9,7 @@ import {escapeBonds,escapeState,offerFor,matchOffer} from "./escape.mjs";
 import {escapePanel} from "./escape-ui.mjs";
 import {allocations} from "./healing.mjs";
 import {showMenu,confirmEnd,prepareMenu,chooseBubbles,chooseChains} from "./ui.mjs";
-import {preloadFX,playFX,travelCue,drawAura,drawAim,drawBonds,drawBubbleChoices,drawChainChoice} from "./fx.mjs";
+import {preloadFX,playFX,playScore,drawAura,drawAim,drawBonds,drawBubbleChoices,drawChainChoice} from "./fx.mjs";
 
 import {adoptNova} from "./adopt.mjs";
 import {regatherSpirit} from "../thralls/system/spirit-form.js";
@@ -426,9 +426,9 @@ function cue(d){
   const caster=d.parent.tokens.get(s.caster),key=endKey(d);
   if(seen.has(key)||!caster?.object)return;
   seen.add(key);if(menuToken===t)close();if(aim?.t===t)stopAim();
-  const gone=age(key,s.ending),{land}=homeBeats(d,caster);
-  if(gone<land)travelCue(base,land-gone);
-  goHome(t,caster.object,gone/1000);return;
+  const gone=age(key,s.ending),{leap,land}=homeBeats(d,caster);
+  goHome(t,caster.object,gone/1000);
+  playScore(base,[{clip:"leave",at:leap/1000+.08},{clip:"arrive",at:land/1000}].filter(n=>n.at*1000>gone),inTime(d.id,gone/1000));return;
  }
  const old=age(bornKey(d),s.born),key="wake"+d.uuid+s.born;
  if(old<3800&&!seen.has(key)){
@@ -499,18 +499,30 @@ function canSee(t,p){
 }
 // Runs once per journey on every client, as it starts.
 const cues=new Map();
-function onTravel({scene,rows,land,cancelled,ids}){
- if(cancelled){for(const id of ids){clearTimeout(cues.get(id));cues.delete(id);}return;}
+// The time a sound goes by: that of the animation on this screen, or the plain clock where none is playing.
+function inTime(id,from=0){
+ const began=performance.now()-from*1000;
+ return n=>{
+  const c=clockOf(id);
+  if(n.stop&&!c?.stops)return null;                 // no ripple here, no sound for it
+  return c?c.t:(performance.now()-began)/1000;
+ };
+}
+function onTravel({scene,rows,beats,cancelled,ids}){
+ if(cancelled){for(const id of ids){cues.get(id)?.();cues.delete(id);}return;}
  if(liveOffer&&liveOffer.event.scene===scene.id&&!rows.some(r=>r.t.id===liveOffer.event.token)&&
    (liveOffer.event.type==="waiting"||rows.some(r=>r.t.id===liveOffer.event.traveler))){finishOffer();nextOffer();}
  if(!canvas.ready||canvas.scene!==scene)return;
  if(rows.some(r=>menuToken===r.t.object))close();
  if(rows.some(r=>aim?.t===r.t.object))stopAim();
- const heard=rows.some(({t,x,y,via=[]})=>{
-  const {w,h}=sizeOf(t);
-  return [{x:t.x,y:t.y},...via,{x,y}].some(p=>canSee(t.object,{x:p.x+w/2,y:p.y+h/2}));
- });
- if(heard){const cue=travelCue(base,land);for(const r of rows)cues.set(r.t.id,cue);}
+ const sees=({t},p)=>{const {w,h}=sizeOf(t);return canSee(t.object,{x:p.x+w/2,y:p.y+h/2});};
+ if(!rows.some(r=>[{x:r.t.x,y:r.t.y},...(r.via??[]),r].some(p=>sees(r,p))))return;
+ // One set of sounds for the whole group. The last to land gives the time.
+ const last=beats.reduce((a,b,i)=>b.land>beats[a].land?i:a,0),{legs,land}=beats[last],lead=rows[last];
+ const notes=[{clip:"leave",at:legs[0].start+.02},{clip:"arrive",at:land}];
+ (lead.via??[]).forEach((p,i)=>{if(sees(lead,p))notes.push({clip:"stop"+(i%3+1),at:legs[i].land,volume:.6,stop:true});});
+ const cue=playScore(base,notes,inTime(lead.t.id));
+ for(const r of rows)cues.set(r.t.id,cue);
 }
 function stopAim(){aim?.picker?.remove();aim=null;}
 function close(){menu?.remove();menu=null;menuToken=null;}
