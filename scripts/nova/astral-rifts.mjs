@@ -29,7 +29,7 @@ export function initRifts(moduleId){
  ID=moduleId;
  game.settings.register(ID,SETTING,{name:"Astral Chains animation",hint:"How finely the cracks in space and their chains are drawn on this computer. Choose a lower level if it struggles. Simple is the flat version.",scope:"client",config:true,type:String,default:"high",
   choices:{high:"High",medium:"Medium",low:"Low",simple:"Simple"},onChange:()=>{refused=false;lower=0;shut();if(level()!=="simple")void prepareRifts();}});
- initLook(ID,()=>{if(stage)stage.prepare(chainLook().kind).catch(e=>give(e.message));});
+ initLook(ID,()=>{if(stage)stage.prepare(chainLook()).catch(e=>give(e.message));});
 }
 export function level(){
  if(refused)return "simple";
@@ -48,7 +48,7 @@ export function prepareRifts(){
   let made=null;
   try{
    const mod=await import("./chain-stage.mjs"),quality=level();if(quality==="simple"||!canvas.app?.renderer)return;
-   made=mod.createStage(canvas.app.renderer,{quality});await made.warm(chainLook().kind);
+   made=mod.createStage(canvas.app.renderer,{quality});await made.warm(chainLook());
    if(level()!==quality||made.lost){made.dispose();return;}
    strip();stage?.dispose();stage=made;                             // whatever is on screen goes on with the new one
   }catch(e){made?.dispose();if(stage)return;refused=true;console.warn("Astral Chains | the full drawing is not available here; using the simple one.",e);}
@@ -66,33 +66,33 @@ const grid=()=>canvas.dimensions?.size??canvas.grid.size;
 const centre=t=>{const g=grid();return {x:t.center.x/g,y:t.center.y/g,r:Math.max(t.w,t.h)/2/g};};
 const number=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return h%997;};
 // The tears stand close about the creature: where, how long, how far off the tangent. One chain runs from the first through
-// to the second; a second chain comes out of the third and closes behind its back. In a crowd there are only the first two.
+// to the second; a second chain comes out of the third and closes behind its back.
 const TEARS=[[-.44,1.75,.5],[Math.PI-.44,1.75,.5],[-1.86,1.6,-.35]],GAP=.95,HAUL=.45;
 const SIZE=.46,WELL=.66;
 /** Tears round one creature, turned so that they keep clear of other creatures and of other tears. */
-function lay(b,few){
- const rs=b.rs=Math.max(.2,b.r)**.6,others=canvas.tokens.placeables.filter(t=>t.id!==b.id&&t.visible).map(centre),list=few?TEARS.slice(0,2):TEARS;
+function lay(b){
+ const rs=b.rs=Math.max(.2,b.r)**.6,others=canvas.tokens.placeables.filter(t=>t.id!==b.id&&t.visible).map(centre);
  const near=[...bonds.values()].filter(o=>o!==b).flatMap(o=>o.rifts.map(r=>({x:o.x+r.x,y:o.y+r.y,len:r.len})));
  const area=canvas.dimensions?.rect,g=grid();let best=null;
  for(const f of [1,.8])for(let k=0;k<24;k++){
   const turn=(k%2?-1:1)*Math.ceil(k/2)*TAU/24,d=b.r+GAP*rs*lerp(.8,1,(f-.8)/.2);let cost=.10*Math.abs(turn)+1.5*(1-f);
-  const L=list.map(([a,len,tilt],i)=>({x:Math.cos(a+turn)*d,y:Math.sin(a+turn)*d,len:len*rs*f,rot:a+turn+Math.PI/2+tilt+.7*(hash(b.seed+i*5)-.5)}));
+  const L=TEARS.map(([a,len,tilt],i)=>({x:Math.cos(a+turn)*d,y:Math.sin(a+turn)*d,len:len*rs*f,rot:a+turn+Math.PI/2+tilt+.7*(hash(b.seed+i*5)-.5)}));
   for(const r of L)for(const e of [-.33,0,.33]){                   // along the whole of it, not only its middle
    const x=b.x+r.x+Math.cos(r.rot)*r.len*e,y=b.y+r.y+Math.sin(r.rot)*r.len*e;
    for(const o of others)cost+=.9*Math.max(0,1-(V(x-o.x,y-o.y)-o.r*.8)/(.45*rs+.1));
-   for(const o of near)cost+=.6*Math.max(0,1-V(x-o.x,y-o.y)/((r.len+o.len)*.45));
+   for(const o of near)cost+=1.1*Math.max(0,1-V(x-o.x,y-o.y)/((r.len+o.len)*.45));
    if(area&&(x*g<area.x||y*g<area.y||x*g>area.x+area.width||y*g>area.y+area.height))cost+=.3;
   }
   if(!best||cost<best.cost)best={cost,L,turn};
  }
- b.near=.62*rs;b.rifts=best.L.map((r,i)=>({...r,seed:i*3.7+13+b.seed%41}));b.lines=few?[[0,1]]:[[0,1],[2,-1]];
+ b.near=.62*rs;b.rifts=best.L.map((r,i)=>({...r,seed:i*3.7+13+b.seed%41}));b.lines=[[0,1],[2,-1]];
  b.dir=best.turn+1.1;b.half=Math.max(...b.rifts.map(r=>V(r.x,r.y)+r.len*.5))+1.5*b.near+.25;b.at={x:b.x,y:b.y};
 }
 const LIMIT=16,room=()=>LIMIT-bonds.size;
-function bind(id,beats,born,loud,few=false){
+function bind(id,beats,born,loud){
  const t=canvas.tokens.get(id);if(!t||room()<1)return null;
  const b={id,token:t,...centre(t),seed:number(id),beats,born,loud,act:null,rifts:[],since:seconds(),view:null};
- lay(b,few||bonds.size>5);bonds.set(id,b);return b;
+ lay(b);bonds.set(id,b);return b;
 }
 
 /* ---- what the module tells it ---- */
@@ -102,7 +102,7 @@ export function castRifts({id,shape,ids,nova,age=0}){
  const g=grid(),born=seconds()-age,targets=ids.filter(i=>canvas.tokens.get(i)&&!bonds.has(i));
  for(const i of ids)if(bonds.has(i)){const b=bonds.get(i);b.act={kind:"renew",at:born+BEATS.lock-b.born};}
  casts.set(id,{id,born,ids,nova,view:null,x:shape.end.x/g,y:shape.end.y/g,r:shape.r/g,from:{x:shape.source.x/g,y:shape.source.y/g}});
- targets.forEach(i=>bind(i,BEATS,born,true,targets.length+bonds.size>2));
+ targets.forEach(i=>bind(i,BEATS,born,true));
  return true;
 }
 /** An Escape check has been rolled. Returns how many chains hold it and the clock its sounds go by, or null when it is not drawn here. */
@@ -132,7 +132,7 @@ export function holdRifts(held){
    const p=centre(b.token);if(!b.act&&age>b.beats.lock+.5&&Math.hypot(p.x-b.at.x,p.y-b.at.y)>.55){letGo(b.id);}
   }else if(!b.act&&(b.last?t-b.last>.7:age>b.beats.lock+4)){ended||=!!b.last&&seenHere(b);letGo(b.id);}   // time for the message that says how it ended
  }
- for(const id of held)if(!bonds.has(id))bind(id,QUIET,t,false,held.size>2);
+ for(const id of held)if(!bonds.has(id))bind(id,QUIET,t,false);
  for(const c of [...casts.values()])if(t-c.born>4){c.view?.destroy();casts.delete(c.id);}
  return ended;
 }
@@ -225,7 +225,7 @@ function casting(c,t){
  if(n?.visible&&cs<1)for(let i=0;i<14;i++){const u=ph(0,1,sat(cs*1.35-i*.025)),x=lerp(fx,0,u),y=lerp(fy,0,u)-Math.sin(Math.PI*u)*up,a=Math.atan2(-fy-up*Math.PI*Math.cos(Math.PI*u),-fx);lights.push(i?[x,y+.05*Math.sin(i*4+u*12),a,1,.26,0,.03*(1-i/15),0,0,.05+i*.06,1,0]:[x,y,0,1,.42,0,0,0,1,.05,1,0]);}
  strike(lights,0,0,lin(burst,burst+.7,t),30,2.6,.3,Math.max(.5,k));
  const w=lin(burst,burst+1,t),v=lin(burst+.12,burst+1.2,t);if(w>0&&w<1)wells.push([0,0,.3+c.r*1.15*out(w,1.6),.30*(1-w)**1.2]);if(v>0&&v<1)wells.push([0,0,.2+c.r*.8*out(v,1.6),.16*(1-v)**1.2]);
- return {rA:new Float32Array(16),rB:new Float32Array(16),links:[],lights,wells,T:[0,0,0,0],dim:0,rs:1,near:1,half:c.r*1.3+1,body:[0,0,.01]};
+ return {rA:new Float32Array(16),rB:new Float32Array(16),links:[],lights,wells,pane:[c.r,c.r*1.3*out(w,2),chainLook().style===2?1-ph(BEATS.lock-.6,BEATS.lock,t):0,0],T:[0,0,0,0],dim:0,rs:1,near:1,half:c.r*1.3+1,body:[0,0,.01]};
 }
 const seenHere=b=>!b.token.destroyed&&b.token.visible;
 const darkness=()=>sat(canvas.environment?.darknessLevel??canvas.darknessLevel??canvas.scene?.environment?.darknessLevel??0);
@@ -287,4 +287,4 @@ export function startRifts(){
  ticker.add(first,null,PIXI.UPDATE_PRIORITY.LOW+.25);ticker.add(then,null,PIXI.UPDATE_PRIORITY.UTILITY-1);
 }
 export function haltRifts(){ticker?.remove(first);ticker?.remove(then);ticker=null;stopRifts();}
-export const riftState=()=>({ready:riftsReady(),level:level(),frame:Math.round(now_),usual:Math.round(usual),bends:stage?.bends()??false,look:(({colour,cracks})=>colour+"/"+cracks)(chainLook()),bonds:[...bonds.values()].map(b=>({id:b.id,t:+(seconds()-b.born).toFixed(2),act:b.act?.kind??null,rifts:b.rifts.length})),links:stage?.links()??0});
+export const riftState=()=>({ready:riftsReady(),level:level(),frame:Math.round(now_),usual:Math.round(usual),bends:stage?.bends()??false,look:(({colour,cracks,chains})=>[colour,cracks,chains].join("/"))(chainLook()),bonds:[...bonds.values()].map(b=>({id:b.id,t:+(seconds()-b.born).toFixed(2),act:b.act?.kind??null,rifts:b.rifts.length})),links:stage?.links()??0});

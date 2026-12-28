@@ -28,7 +28,8 @@ export function createStage(renderer,{quality="high"}={}){
  const program=(key,vert,frag)=>{if(!cache.has(key))cache.set(key,PIXI.Program.from(vert,frag,"astral-chains-"+key));return cache.get(key);};
  const floorKey=kind=>`floor-${level.detail}-${kind}`;
  const floorProgram=kind=>program(floorKey(kind),QUAD,floor(level.detail,kind));
- const P={warp:()=>program("warp",MANY,warp()),body:()=>program("body",MANY,body()),shade:()=>program("shade",MANY,shade()),spark:()=>program("spark",MANY,spark())};
+ const P={warp:()=>program("warp",MANY,warp()),shade:()=>program("shade",MANY,shade()),spark:()=>program("spark",MANY,spark())};
+ const bodyProgram=style=>program("body-"+style,MANY,body(style));
  // one copy of the floor, used by one drawing after another
  const copy=PIXI.RenderTexture.create({width:8,height:8,resolution:1,scaleMode:PIXI.SCALE_MODES.LINEAR}),blank=PIXI.RenderTexture.create({width:4,height:4,resolution:1});
  renderer.renderTexture.bind(blank);renderer.renderTexture.clear([0,0,0,0]);renderer.renderTexture.bind(null);
@@ -77,14 +78,15 @@ export function createStage(renderer,{quality="high"}={}){
  class View{
   constructor(){
    this.back=still(new PIXI.Container());this.front=still(new PIXI.Container());
-   this.all=canWarp?swarm():null;this.behind=swarm();this.before=swarm();this.lights=swarm();this.kind=-1;
-   const pal=new Float32Array(21),slip=new Float32Array(2),tok=new Float32Array(3);
-   this.u={uT:0,pal,uW:blank,uF:copy,uFull:new Float32Array(2),uRect:new Float32Array(4),uBox:new Float32Array(4),rA:new Float32Array(16),rB:new Float32Array(16),wl:new Float32Array(32),T:new Float32Array(4),uBody:new Float32Array(48),uKeep:new Float32Array(48),uDim:0,uGlow:0,uHasFloor:1,uRS:1,uS:1};
+   this.all=canWarp?swarm():null;this.behind=swarm();this.before=swarm();this.lights=swarm();this.kind=this.style=-1;
+   const pal=new Float32Array(21),slip=new Float32Array(2),tok=new Float32Array(4);
+   this.u={uT:0,pal,uW:blank,uF:copy,uFull:new Float32Array(2),uRect:new Float32Array(4),uPane:new Float32Array(4),uBox:new Float32Array(4),rA:new Float32Array(16),rB:new Float32Array(16),wl:new Float32Array(32),T:new Float32Array(4),uBody:new Float32Array(48),uKeep:new Float32Array(80),uDim:0,uGlow:0,uHasFloor:1,uRS:1,uS:1};
    const one=(extra={})=>({uT:0,pal,uSlip:slip,...extra});
    if(canWarp){this.warpTo=PIXI.RenderTexture.create({width:16,height:16,resolution:1,type:PIXI.TYPES.HALF_FLOAT,format:PIXI.FORMATS.RGBA,scaleMode:PIXI.SCALE_MODES.LINEAR});this.warp=mesh(this.all.geometry,P.warp(),one());this.warp.blendMode=PIXI.BLEND_MODES.ADD;}
-   this.rear=mesh(this.behind.geometry,P.body(),one());
+   const start=[...ready].find(k=>k.startsWith("body-"))?.slice(5)|0;
+   this.rear=mesh(this.behind.geometry,bodyProgram(start),one());
    this.shadow=mesh(this.before.geometry,P.shade(),one({uSlip:new Float32Array(2),uTok:tok}));
-   this.fore=mesh(this.before.geometry,P.body(),one());this.shine=mesh(this.lights.geometry,P.spark(),one());
+   this.fore=mesh(this.before.geometry,bodyProgram(start),one());this.shine=mesh(this.lights.geometry,P.spark(),one());
    this.back.addChild(this.rear);this.front.addChild(this.shadow,this.fore,this.shine);
    this.pal=pal;this.tok=tok;this.box={};views.add(this);
   }
@@ -96,17 +98,21 @@ export function createStage(renderer,{quality="high"}={}){
    this.ground._render=function(r){const got=takeFloor(r,self.box,self.u);if(got===null)return;this.shader.uniforms.uHasFloor=got?1:0;draw.call(this,r);};
    this.back.addChildAt(this.ground,0);this.front.addChildAt(this.glow,0);
   }
+  links(style){
+   if(this.style===style||!ready.has("body-"+style))return;
+   this.style=style;for(const m of [this.rear,this.fore]){const s=new PIXI.Shader(bodyProgram(style),{uT:0,pal:this.pal,uSlip:new Float32Array(2)});m.shader=s;}
+  }
   /** d: {x,y in pixels of the scene, grid, elevation, t, look, box, rA, rB, wells, T, dim, dark, bodies, keep, rs, near, links, lights, body:[x,y,r]} */
   set(d){
-   this.cracks(d.look.kind);
+   this.cracks(d.look.kind);this.links(d.look.style);
    if(this.back.parent!==canvas.primary||this.back.elevation!==d.elevation){this.back.parent?.removeChild(this.back);const b=primaryLayer(d.elevation);still(b);b.addChild(...this.back.removeChildren());this.back.destroy();this.back=b;}
    if(!this.front.parent){const f=still(frontLayer());f.addChild(...this.front.removeChildren());this.front.destroy();this.front=f;}
    for(const c of [this.back,this.front]){c.position.set(d.x,d.y);c.scale.set(d.grid);c.visible=true;}
    const u=this.u;this.pal.set(d.look.pal);u.uT=d.t;u.uBox.set(d.box);u.rA.set(d.rA);u.rB.set(d.rB);u.wl.fill(0);d.wells.slice(0,8).forEach((q,i)=>u.wl.set(q,i*4));u.T.set(d.T);u.uDim=d.dim;u.uRS=d.rs;u.uS=d.near;
-   u.uKeep.fill(0);d.keep.slice(0,12).forEach((q,i)=>u.uKeep.set(q,i*4));u.uBody.fill(0);d.bodies.slice(0,12).forEach((q,i)=>u.uBody.set(q,i*4));
+   u.uKeep.fill(0);d.keep.slice(0,20).forEach((q,i)=>u.uKeep.set(q,i*4));u.uBody.fill(0);d.bodies.slice(0,12).forEach((q,i)=>u.uBody.set(q,i*4));
    for(const m of [this.ground,this.glow]){const s=m.shader.uniforms;for(const k of ["uT","uDim","uRS","uS"])s[k]=u[k];}
    this.glow.shader.uniforms.uGlow=d.dark;this.glow.visible=d.dark>.02;this.ground.visible=true;
-   this.tok.set(d.body);
+   this.tok.set(d.body);this.tok[3]=d.look.style?.62:.34;u.uPane.set(d.pane??[0,0,0,0]);
    // Only what is hidden by the creature itself has to lie under it.
    const under=l=>l.z<0&&Math.hypot(l.x-d.body[0],l.y-d.body[1])<1.16*d.body[2];
    const row=(l,half)=>[l.x,l.y,l.a,l.s,l.al,l.R,l.th,half,l.h,l.sd,l.A,l.z<-.05&&under(l)?1:0];
@@ -156,9 +162,11 @@ export function createStage(renderer,{quality="high"}={}){
  }
  return {
   get lost(){return lost||gl.isContextLost();},quality,
-  async warm(kind){await compile([P.body(),P.shade(),P.spark(),...(canWarp?[P.warp()]:[]),floorProgram(kind)]);ready.add(floorKey(kind));},
-  async prepare(kind){if(!ready.has(floorKey(kind))){await compile([floorProgram(kind)]);ready.add(floorKey(kind));}},
-  has:kind=>ready.has(floorKey(kind)),
+  async warm({kind,style}){await compile([bodyProgram(style),P.shade(),P.spark(),...(canWarp?[P.warp()]:[]),floorProgram(kind)]);ready.add(floorKey(kind)).add("body-"+style);},
+  async prepare({kind,style}){
+   const want=[[floorKey(kind),()=>floorProgram(kind)],["body-"+style,()=>bodyProgram(style)]].filter(([k])=>!ready.has(k));
+   if(want.length){await compile(want.map(([,p])=>p()));for(const [k] of want)ready.add(k);}
+  },
   view:()=>new View(),
   links:()=>[...views].reduce((n,v)=>n+(v.count??0),0),bends:()=>canCopy,
   dispose(){for(const v of [...views])v.destroy();copy.destroy(true);blank.destroy(true);try{rect.destroy();}catch{}}
