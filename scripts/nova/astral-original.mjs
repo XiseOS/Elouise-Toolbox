@@ -374,7 +374,7 @@ function picture(){
  for(const q of canvas.tokens.placeables){if(!q.visible)continue;const c=centre(q);if(c.x+c.r<f.box[0]||c.x-c.r>f.box[2]||c.y+c.r<f.box[1]||c.y-c.r>f.box[3])continue;low=Math.min(low,q.document.elevation??0);const b=bonds.get(q.id);bodies.push([b?.px??c.x,b?.py??c.y,c.r,0]);}
  floor.set({f,el:stage.el,grid:g,elevation:Number.isFinite(low)?low:0,t,colour:v.colour,dark:S.ph(.1,.65,darkness()),bodies:bodies.slice(0,16)});
  const lift=f.cam.z/(f.cam.z-S.ZR),seen=(x,y)=>[f.cam.x+(x-f.cam.x)*lift,f.cam.y+(y-f.cam.y)*lift];   // the cracks stand a little above the floor
- bands.show(wrapped.filter(([,d])=>d).map(([b,d])=>[b.id,{...d,x:b.px,y:-b.py,r:b.r,grid:g,elevation:Number.isFinite(low)?low:0,t,pal:look.pal,dark:S.ph(.1,.65,darkness()),bodies:bodies.map(([x,y,r])=>[x,-y,r]).sort((p,q)=>Math.hypot(p[0]-b.px,p[1]+b.py)-Math.hypot(q[0]-b.px,q[1]+b.py)),bands:d.bands.map(q=>{const [x,y]=seen(q.x,q.y);return {...q,x:x-b.px,y:b.py-y};})}]));
+ bands.show(wrapped.filter(([,d])=>d).map(([b,d])=>[b.id,{...d,x:b.px,y:-b.py,r:b.r,grid:g,elevation:Number.isFinite(low)?low:0,height:Math.max(b.token.document.elevation??0,b.token.mesh?.elevation??0),t,pal:look.pal,dark:S.ph(.1,.65,darkness()),bodies:bodies.map(([x,y,r])=>[x,-y,r]).sort((p,q)=>Math.hypot(p[0]-b.px,p[1]+b.py)-Math.hypot(q[0]-b.px,q[1]+b.py)),bands:d.bands.map(q=>{const [x,y]=seen(q.x,q.y);return {...q,x:x-b.px,y:b.py-y};})}]));
 }
 function after(){settle();pace();}
 /** How far a struggling creature's picture is off its square, in squares, y down, and how it is turned. */

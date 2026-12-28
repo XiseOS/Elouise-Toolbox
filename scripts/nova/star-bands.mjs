@@ -1,7 +1,7 @@
 // Astral Chains as three bands of night sky. Each comes out of its own crack, winds once round the creature and is fastened
 // with the others by a small black hole. astral-original.mjs decides what happens when; this only draws it:
 //   under the token   space sinking in round it, the way from the cracks, and the far side of every band
-//   over the token    the near side, and the clasp. The picture of the token itself is never copied, bent or covered further.
+//   over the token    the near side, and the clasp, in the tokens' own layer; where the scene is dark once more above its lighting. The picture of the token itself is never copied, bent or covered further.
 // Lengths in here are half the creature's width, y down, measured from its middle.
 import {primaryLayer,frontLayer,still,compile} from "./scene-layers.mjs";
 const TAU=Math.PI*2,HUB=.43;
@@ -12,7 +12,7 @@ precision highp float;uniform mat3 projectionMatrix,translationMatrix;uniform fl
 void main(){p=aVertexPosition*uHalf;gl_Position=vec4((projectionMatrix*translationMatrix*vec3(p,1.)).xy,0.,1.);}`;
 const FRAG=`#version 300 es
 precision highp float;precision highp int;
-in vec2 p;out vec4 o;uniform float uT,uFront,uSink,uFlash,uPit;uniform float uGlow;uniform vec4 uBody[12];uniform vec2 uPitAt;uniform vec3 uFrom;uniform vec4 uLie[3],uRun[3],uWay[3],uFeel[3],uHub;uniform vec3 uDark,uCold,uMain,uHeart,uLight;
+in vec2 p;out vec4 o;uniform float uT,uFront,uSink,uFlash,uPit;uniform float uGlow,uPart;uniform vec4 uBody[12];uniform vec2 uPitAt;uniform vec3 uFrom;uniform vec4 uLie[3],uRun[3],uWay[3],uFeel[3],uHub;uniform vec3 uDark,uCold,uMain,uHeart,uLight;
 #define TAU 6.2831853
 float px;float g(float x){return exp(-x*x);}float sat_(float x){return clamp(x,0.,1.);}
 float h1(vec2 q){q=fract(q*vec2(123.34,456.21));q+=dot(q,q+45.32);return fract(q.x*q.y);}
@@ -20,7 +20,7 @@ float ns(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(h1(i)
 vec2 turn(vec2 v,float a){float c=cos(a),s=sin(a);return vec2(c*v.x+s*v.y,-s*v.x+c*v.y);}
 void cover(vec3 c,float a){a=sat_(a);o=o*(1.-a)+vec4(c*a,a);}
 void shine(vec3 c){o.rgb+=c;o.a=max(o.a,sat_(max(c.r,max(c.g,c.b))*.85));}
-float dust(vec2 q){vec2 i=floor(q);float h=h1(i);vec2 d=fract(q)-.2-.6*vec2(h,h1(i+15.3));return (.4+.6*pow(cos(h*33.+uT*1.6),2.))*exp(-dot(d,d)*(60.+260.*h))*step(.45,h);}
+float dust(vec2 q){vec2 i=floor(q);float h=h1(i);vec2 d=fract(q)-.2-.6*vec2(h,h1(i+15.3));return (.4+.6*(.5+.5*cos(h*66.+uT*3.2)))*exp(-dot(d,d)*(60.+260.*h))*step(.45,h);}
 // d: across it, outward | w: half its width | s: along it, from the crack | n: how near this part is | f: strain, heat, tip, seed
 void band(float d,float w,float s,float near_,vec4 f,float lead,float in_,float from){
  float on=smoothstep(lead,lead-.10,s)*in_*(from>0.?smoothstep(from-.16,from,s):1.);if(on<.002||abs(d)>w+.34)return;
@@ -95,22 +95,23 @@ void clasp(){
  shine(uLight*uFlash*.9*g(r/.11)+tone*uFlash*g((r-.30-.2*(1.-uFlash))/.03));
 }
 void main(){px=length(vec2(dFdx(p.x),dFdy(p.x)))*.75;o=vec4(0.);if(uFront<.5){pit();sink();}bands();if(uFront>.5)clasp();o=min(o,1.);
- if(uGlow>0.){float k=uGlow;for(int i=0;i<12;i++){vec4 b=uBody[i];if(b.z>0.)k*=smoothstep(b.z*.90,b.z*1.02,length(p-b.xy));}o*=k;}if(o.a<.002)discard;}`;
+ if(uGlow>0.){float k=uGlow;for(int i=0;i<12;i++){vec4 b=uBody[i];if(b.z>0.)k*=smoothstep(b.z*.90,b.z*1.02,length(p-b.xy));}o*=k;}o*=uPart;if(o.a<.002)discard;}`;
 export function createBands(renderer){
  const program=PIXI.Program.from(VERT,FRAG,"astral-star-bands"),views=new Map(),F=n=>new Float32Array(n);
  const rect=new PIXI.Geometry().addAttribute("aVertexPosition",new PIXI.Buffer(new Float32Array([-1,-1,1,-1,-1,1,1,1]),true,false),2);
  class View{
   constructor(){
-   this.u={uT:0,uHalf:2,uSink:0,uFlash:0,uPit:0,uGlow:0,uBody:F(48),uPitAt:F(2),uFrom:F(3),uLie:F(12),uRun:F(12),uWay:F(12),uFeel:F(12),uHub:F(4),uDark:F(3),uCold:F(3),uMain:F(3),uHeart:F(3),uLight:F(3)};
+   this.u={uT:0,uHalf:2,uSink:0,uFlash:0,uPit:0,uGlow:0,uPart:1,uBody:F(48),uPitAt:F(2),uFrom:F(3),uLie:F(12),uRun:F(12),uWay:F(12),uFeel:F(12),uHub:F(4),uDark:F(3),uCold:F(3),uMain:F(3),uHeart:F(3),uLight:F(3)};
    const mesh=front=>still(new PIXI.Mesh(rect,new PIXI.Shader(program,{...this.u,uFront:front}),undefined,PIXI.DRAW_MODES.TRIANGLE_STRIP));
-   this.under=mesh(0);this.over=mesh(1);this.shine=mesh(0);   // shine: what lies under the token once more, round everybody, where the scene is dark
-   this.back=this.front=null;
+   this.under=mesh(0);this.over=mesh(1);this.lit=mesh(1);this.shine=mesh(0);   // shine: what lies under the token once more, round everybody, where the scene is dark
+   this.back=this.near=this.front=null;
   }
-  /** d: {x,y,r in squares (y down), grid, elevation, t, pal, sink, flash, hub, bands:[{x,y the crack, tip 0..1, loose, tight, strain, heat, seed}]} */
+  /** d: {x,y,r in squares (y down), grid, elevation of the ground, height of the creature, t, pal, sink, flash, hub, bands:[{x,y the crack, tip 0..1, loose, tight, strain, heat, seed}]} */
   set(d){
    if(!this.back||this.back.destroyed||this.back.parent!==canvas.primary||this.back.elevation!==d.elevation){const b=still(primaryLayer(d.elevation));b.sort=1;b.addChild(this.under);if(this.back&&!this.back.destroyed){this.back.parent?.removeChild(this.back);this.back.destroy();}this.back=b;}
-   if(!this.front||this.front.destroyed||!this.front.parent){this.front=still(frontLayer(false));this.front.addChild(this.shine,this.over);}
-   for(const c of [this.back,this.front]){c.position.set(d.x*d.grid,d.y*d.grid);c.scale.set(d.r*d.grid);c.visible=true;}
+   if(!this.near||this.near.destroyed||this.near.parent!==canvas.primary||this.near.elevation!==d.height){const b=still(primaryLayer(d.height,true));b.addChild(this.over);if(this.near&&!this.near.destroyed){this.near.parent?.removeChild(this.near);this.near.destroy();}this.near=b;}
+   if(!this.front||this.front.destroyed||!this.front.parent){this.front=still(frontLayer(false));this.front.addChild(this.shine,this.lit);}
+   for(const c of [this.back,this.near,this.front]){c.position.set(d.x*d.grid,d.y*d.grid);c.scale.set(d.r*d.grid);c.visible=true;}
    const u=this.u,slim=.66+.34*Math.max(0,Math.min(1,(d.r-.45)/.55));let half=2.3;   // finer on smaller creatures
    u.uRun.fill(0);
    d.bands.slice(0,3).forEach((b,i)=>{
@@ -123,9 +124,9 @@ export function createBands(renderer){
    });
    u.uPitAt.set(d.pitAt??[0,0]);u.uHub.set([0,HUB,d.hub,0]);["uDark","uCold","uMain","uHeart","uLight"].forEach((n,i)=>u[n].set(d.pal.slice([0,1,2,3,5][i]*3,[0,1,2,3,5][i]*3+3)));
    u.uBody.fill(0);(d.bodies??[]).slice(0,12).forEach(([x,y,r],i)=>u.uBody.set([(x-d.x)/d.r,(y-d.y)/d.r,r/d.r,0],i*4));
-   for(const m of [this.under,this.over,this.shine])Object.assign(m.shader.uniforms,{uT:d.t%3600,uHalf:half,uSink:d.sink,uFlash:d.flash,uPit:d.pit??0});this.shine.shader.uniforms.uGlow=d.dark??0;this.shine.visible=(d.dark??0)>.02;
+   for(const m of [this.under,this.over,this.lit,this.shine])Object.assign(m.shader.uniforms,{uT:d.t%3600,uHalf:half,uSink:d.sink,uFlash:d.flash,uPit:d.pit??0});this.shine.shader.uniforms.uGlow=d.dark??0;this.lit.shader.uniforms.uPart=d.dark??0;this.shine.visible=this.lit.visible=(d.dark??0)>.02;
   }
-  destroy(){for(const c of [this.back,this.front])if(c&&!c.destroyed){c.removeChildren();c.parent?.removeChild(c);c.destroy();}for(const m of [this.under,this.over,this.shine])if(!m.destroyed)m.destroy();}
+  destroy(){for(const c of [this.back,this.near,this.front])if(c&&!c.destroyed){c.removeChildren();c.parent?.removeChild(c);c.destroy();}for(const m of [this.under,this.over,this.lit,this.shine])if(!m.destroyed)m.destroy();}
  }
  return {
   warm:()=>compile(renderer,[program]),

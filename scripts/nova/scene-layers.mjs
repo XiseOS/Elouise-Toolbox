@@ -4,9 +4,10 @@
 // The floor is copied at the moment it has been drawn and no token has, so no picture of a token and nothing of the
 // interface is ever bent, moved or drawn a second time.
 const nothing=()=>{};
-export function primaryLayer(elevation){
+/** above: just over the tokens of that height, in the same layer of the scene as they are. */
+export function primaryLayer(elevation,above=false){
  const c=new PIXI.Container(),primary=canvas.primary,P=globalThis.foundry?.canvas?.groups?.PrimaryCanvasGroup;
- c.sortLayer=(P?.SORT_LAYERS?.TOKENS??700)-3;c.sort=0;c.zIndex=0;c.elevation=elevation;
+ c.sortLayer=(P?.SORT_LAYERS?.TOKENS??700)+(above?1:-3);c.sort=0;c.zIndex=0;c.elevation=elevation;
  primary.addChild(c);primary.sortDirty=true;return c;
 }
 /** low: a shared crack, whose light stays beneath every chain. */
