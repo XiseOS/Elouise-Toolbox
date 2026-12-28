@@ -8,7 +8,7 @@ import {escapeDC,penalties,resultLine,outcome} from "./chain-check.mjs";
 import {escapeBonds,escapeState,offerFor,matchOffer} from "./escape.mjs";
 import {escapePanel} from "./escape-ui.mjs";
 import {allocations} from "./healing.mjs";
-import {showMenu,confirmEnd,askWilling,prepareMenu,chooseBubbles,chooseChains} from "./ui.mjs";
+import {showMenu,confirmEnd,prepareMenu,chooseBubbles,chooseChains} from "./ui.mjs";
 import {setChainVolume,preloadFX,playFX,playScore,drawAura,drawBonds} from "./fx.mjs";
 import {caption,drawAim,drawArrivals,drawBubbleChoices,drawChainChoice,ghost,marker,nova as novaPicture,route} from "./aim-look.mjs";
 import {bubbleShapes,chainShapes,powerShapes,tile,tripShapes} from "./aim-shapes.mjs";
@@ -18,6 +18,7 @@ import {adoptNova} from "./adopt.mjs";
 import {regatherSpirit} from "../thralls/system/spirit-form.js";
 import {projectCast} from "./geometry.mjs";
 import {prepareLaser,fireLaser} from "./space-laser.mjs";
+import {askWilling} from "./invitation.mjs";
 import {prepareImpacts,castImpact} from "./chain-impact.mjs";
 import {prepareGlobs,spitGlobs} from "./healing-glob.mjs";
 import {initRifts,prepareRifts,castRifts,struggle,letGo,holdRifts,boundInFull,startRifts,haltRifts,BEATS,FAIL_HIT,winSnaps,WIN_BURST,chainVolume,riftSpots} from "./astral-rifts.mjs";
@@ -316,7 +317,8 @@ function nextOffer(){
  }
  if(!nova||!target||!owns(target,game.user))return answer({point:null});
  const pic=target.texture?.src,isStill=src=>src&&!/\.(webm|mp4|m4v|ogv)(\?|$)/i.test(src);
- state.picker=askWilling({name:target.name,picture:isStill(pic)?foundry.utils.getRoute?.(pic)??pic:target.actor?.img,onReply:yes=>answer({point:yes?e.point:null})});
+ state.picker=askWilling({name:target.name,picture:isStill(pic)?foundry.utils.getRoute?.(pic)??pic:target.actor?.img,onReply:yes=>answer({point:yes?e.point:null}),
+  onShow:()=>{const from=performance.now();playScore(base,[{clip:"invite",at:.42}],()=>(performance.now()-from)/1000);}});
 }
 function receiveOffer(msg){
  const e=msg.getFlag(ID,"novaPassage");

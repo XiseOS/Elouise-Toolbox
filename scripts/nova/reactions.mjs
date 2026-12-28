@@ -126,37 +126,7 @@ function emotion(c,art,state,t){
  }
  c.restore();
 }
-/** The invitation: Nova on the left, the one she would take along on the right, and a stream of stars that tugs between them.
- *  guest: {image,x,y,w,h} the part of a picture | parting: 0 to 1, how far it has been drawn into the star */
-export function inviteScene(guest,parting){return (c,art,state,t)=>{
- const happy=ease(state.p),sad=ease(-state.p),go=state.still?0:parting(),gx=915,gy=505,k=clamp(1+.35*happy-.85*sad);
- c.save();c.translate(-104,46);c.scale(.91,.91);emotion(c,art,state,t);c.restore();
- // a tug every few seconds, eager when it is welcome, faint when it is not
- const beat=frac(t/2.6),tug=Math.exp(-(((beat-.5)/.11)**2))*k,hop=happy*Math.abs(Math.sin(t*5.2))*26,shy=sad*13;
- const end=[gx-62-tug*16,gy-120],from=[688,398];
- c.save();c.globalCompositeOperation="screen";
- light(c,gx,gy-115,190,sad>.3?"99,151,248":"214,110,255",.16+.14*tug+.12*happy);
- for(let i=0;i<26;i++){
-  const u=frac(random(i+3)-t*(.22+.12*random(i+61))-go*.8),v=1-u,bow=Math.sin(Math.PI*u)*(74+34*Math.sin(t*1.7+i*.2)*.4)+(random(i+15)-.5)*30*Math.sin(Math.PI*u);
-  const x=from[0]*v+end[0]*u,y=from[1]*v+end[1]*u-bow,r=(4+8*random(i+44))*(.55+.45*Math.sin(t*5+i))*k*Math.sin(Math.PI*clamp(u*1.06));
-  light(c,x,y,r*2.6,i%3?"222,130,255":"255,196,150",.5*k);star(c,x,y,r,i%3?"#fbeaff":"#ffe3b4",t*.4+i);
- }
- c.restore();
- c.save();c.translate(gx+shy-tug*15,gy);c.save();c.scale(1,.1);light(c,0,0,105,"14,3,28",.85*(1-go));c.restore();
- const h=226/Math.max(guest.h,guest.w*.95)*guest.h,w=h*guest.w/guest.h,q=ease(go);
- c.translate(-q*150,-hop-q*165);c.rotate(-.075*tug-.05*happy*Math.sin(t*5.2)+.055*sad-q*2.2);c.scale((1-q*.94)*(1+.03*tug),(1-q*.94)*(1-.025*tug+.012*Math.sin(t*2.1)));
- c.globalAlpha=1-ease((go-.7)/.3);c.shadowColor="#c98bff";c.shadowBlur=20;
- try{c.drawImage(guest.image,guest.x,guest.y,guest.w,guest.h,-w/2,-h,w,h);}catch{ /* not readable: the stars alone */ }
- c.restore();
- if(happy>.05||go>0){                                              // small hearts of light over a welcome
-  c.save();c.globalCompositeOperation="screen";
-  for(let i=0;i<7;i++){const u=frac(t*(.34+.1*random(i))+random(i+8)),s=(9+8*random(i+5))*Math.sin(Math.PI*u)*happy*(1-go),x=gx-90+180*random(i+21)+Math.sin(t*2+i*2)*9,y=gy-190-u*105;
-   if(s<.6)continue;light(c,x,y,s*2.6,"255,120,190",.35*happy);c.fillStyle=i%2?"#ffb3dc":"#ffe2f0";c.beginPath();c.moveTo(x,y+s);c.bezierCurveTo(x-s*1.7,y-s*.2,x-s*.7,y-s*1.35,x,y-s*.35);c.bezierCurveTo(x+s*.7,y-s*1.35,x+s*1.7,y-s*.2,x,y+s);c.fill();}
-  if(go>0){const f=Math.sin(Math.PI*clamp(go));light(c,gx-150,gy-190,150*f,"240,190,255",.9*f);star(c,gx-150,gy-190,105*f,"#fff8ff",go*.8);}
-  c.restore();
- }
-};}
-export function paintMenu(c,plate,art,state,t,scene=emotion){
+export function paintMenu(c,plate,art,state,t){
  const {w,h}=design;
  if(state.still)t=0;
  c.clearRect(0,0,w,h);c.drawImage(plate,0,0,w,h);
@@ -171,7 +141,7 @@ export function paintMenu(c,plate,art,state,t,scene=emotion){
   star(c,px,py,(5+3*random(i+10))*(.5+.46*Math.cos(t*2+i)),i%2?"#dfcdff":"#fff9e0");
  }
  c.restore();
- scene(c,art,state,t);
+ emotion(c,art,state,t);
  highlight(c,buttons[0],happy,t);
  highlight(c,buttons[1],sad,t);
 }

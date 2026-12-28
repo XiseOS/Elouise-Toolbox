@@ -3,7 +3,7 @@ export {drawAura} from "./constellation.mjs";
 export const clips=Object.freeze({
  wake:"wake.ogg",laser:"laser.ogg",heal:"glob.ogg",bind:"chain-links.ogg",unbind:"chain-release.ogg",
  leave:"star-leave.ogg",stop1:"star-stop-1.ogg",stop2:"star-stop-2.ogg",stop3:"star-stop-3.ogg",arrive:"star-arrive.ogg",
- boom:"chain-boom.ogg",open:"rift-open.ogg",lock:"chain-lock.ogg",strain:"chain-strain.ogg",yank:"chain-yank.ogg",snap:"chain-snap.ogg",burst:"chain-burst.ogg",close:"rift-close.ogg"
+ boom:"chain-boom.ogg",invite:"invite.ogg",open:"rift-open.ogg",lock:"chain-lock.ogg",strain:"chain-strain.ogg",yank:"chain-yank.ogg",snap:"chain-snap.ogg",burst:"chain-burst.ogg",close:"rift-close.ogg"
 });
 const CHAINS=new Set(["boom","bind","unbind","open","lock","strain","yank","snap","burst","close"]);
 let chainVolume=()=>1;
@@ -50,7 +50,7 @@ async function sound(src,elapsed,volume=.68){
 }
 // Where the hit lies in each of these sounds, in seconds: the crest of the rush, the knock of a stop, the arrival,
 // the shatter, the lock, the first creak, the bite, the snap, the burst, the last knock.
-const hits={leave:.39,stop1:.10,stop2:.10,stop3:.10,arrive:.04,laser:2.80,heal:2.00,boom:.30,open:.38,lock:.875,strain:0,yank:.06,snap:.03,burst:.05,close:.34,unbind:.13};
+const hits={leave:.39,stop1:.10,stop2:.10,stop3:.10,arrive:.04,laser:2.80,heal:2.00,boom:.30,invite:.30,open:.38,lock:.875,strain:0,yank:.06,snap:.03,burst:.05,close:.34,unbind:.13};
 // Every sound is fetched and decoded before its moment, so its first instant is never lost.
 function prepare(src){
  const manager=globalThis.game?.audio;

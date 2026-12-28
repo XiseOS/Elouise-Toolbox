@@ -136,3 +136,7 @@ module's `star-passage.ogg`; `star-stop-1.ogg` to `star-stop-3.ogg` were synthes
 `chain-burst.ogg` are made by `tools/make_chain_sounds.py`. Their metal is cut from the standalone module's `chain-links.ogg`
 and `chain-release.ogg`; the rest is synthesized. The cracks and chains of Astral Chains are drawn in code and use no
 image files. The original style uses three.js (`scripts/nova/vendor/three.mjs`, MIT, © three.js authors; `licenses/three-MIT.txt`).
+
+The invitation to travel (`scripts/nova/invitation.mjs`) is drawn in code around her existing poses. `nova/choice-yes.webp` and
+`nova/choice-no.webp` are the buttons of `nova/dismiss.webp`, lettered anew. `nova/sounds/invite.ogg` and `chain-boom.ogg` are made by
+`tools/make_chain_sounds.py`. `nova/fonts/fredoka.woff2` is a part of Fredoka (SIL Open Font License, `licenses/fredoka-OFL.txt`).

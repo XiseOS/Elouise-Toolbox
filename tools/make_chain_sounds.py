@@ -178,3 +178,6 @@ save("glob.ogg", space(mix(4.0, (-.19, .60, 0, shape(spit, [(0, 1), (.86, 1), (.
                            (LAND - .01, 1.0, .05, splat), (LAND + .11, .50, -.25, pitch(splat, .86)), (LAND - .005, .30, 0, knock(120, 58, .10)),
                            (LAND + .10, .55, 0, glow), (LAND + .45, .30, .3, pitch(glow, 1.5)), (LAND + .15, .16, 0, chord(.75, 1.7, .35, .7)),
                            (LAND + .52, .08, -.2, plip(460)), (LAND + .78, .07, .2, plip(400)), (LAND + 1.0, .05, 0, plip(520))), .20, 1.2, 4200), -19, 6500)
+
+# somebody is asked to come along: a soft bloom, two warm notes, and small paws landing. HIT .30, the paws at .90
+save("invite.ogg", space(mix(2.6, (-.16, .30, -.2, pitch(sweep, 1.0)), (.27, .42, 0, chord(.75, 1.9, .05, .6)), (.62, .30, .25, chord(1.0, 1.6, .05, .5)), (.90, .22, -.25, plip(430)), (.985, .16, -.2, plip(520)), (1.62, .14, .3, plip(480)), (.90, .20, -.2, knock(150, 70, .05))), .34, 1.6, 2600), -21, 4200)

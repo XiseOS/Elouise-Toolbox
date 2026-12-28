@@ -321,3 +321,48 @@ dialog.nova-ui-release.nova-has-art .nova-choice:focus-visible{outline:2px solid
 .nova-bubbles.nova-floating .nova-bubble-actions .nova-heal-go{min-width:0}
 .nova-select-chains.nova-floating{width:max-content;max-width:min(560px,calc(100vw - 28px));padding:8px 12px;gap:6px 10px}
 .nova-select-chains.nova-floating .nova-ui-glyph{width:30px;height:30px}
+
+/* The invitation to travel (scripts/nova/invitation.mjs) */
+dialog.nova-invite{
+ position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(98vw,132dvh,1120px);height:fit-content;max-width:none;max-height:none;padding:0!important;border:0!important;outline:0!important;
+ background:none!important;box-shadow:none!important;overflow:visible;color:#fff;color-scheme:dark;font-family:"Nova Invitation","Signika",system-ui,sans-serif;text-align:center;user-select:none;
+}
+dialog.nova-invite:not([open]){display:none!important}
+dialog.nova-invite::before,dialog.nova-invite::after{display:none!important}
+dialog.nova-invite::backdrop{background:radial-gradient(ellipse 62% 66% at 50% 45%,#1a0b46d9,#0a0424c4 55%,#05021299);animation:nova-invite-in .5s ease both;transition:opacity .5s ease}
+dialog.nova-invite.gone::backdrop{opacity:0}
+.nova-invite-stage{position:relative;width:100%;aspect-ratio:1200/880;container-type:inline-size}
+.nova-invite-stage canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;border:0;background:none}
+.nova-invite.gone canvas{transition:opacity .4s ease .1s}
+.nova-invite-say{position:absolute;left:4%;right:4%;top:75.4%;pointer-events:none;filter:drop-shadow(0 .2cqw .5cqw #0a0230)}
+.nova-invite-say p{margin:0!important;padding:0;line-height:1.16;letter-spacing:.01em}
+.nova-invite-say .small{font-size:max(15px,2.5cqw);font-weight:450;color:#eadcff}
+.nova-invite-say .big{font-size:max(23px,4.5cqw);font-weight:600;margin-top:.1em!important}
+.nova-invite-say .w{display:inline-block;white-space:nowrap}
+.nova-invite-say b{display:inline-block;font-weight:inherit;animation:nova-invite-letter .5s cubic-bezier(.2,1.7,.4,1) both}
+.nova-invite-say .big b{color:#fff3fb;text-shadow:0 0 1.2cqw #ff86e0a8,0 0 .25cqw #ffd3f5}
+.nova-invite-row{position:absolute;left:0;right:0;top:88.6%;display:flex;gap:1.6cqw;justify-content:center}
+.nova-invite-row button{
+ position:relative;display:block;flex:none;width:max(158px,33cqw);height:auto;aspect-ratio:552/176;min-width:0;min-height:0;margin:0;padding:0;border:0!important;border-radius:0;background:none!important;box-shadow:none!important;outline:0!important;cursor:pointer;overflow:visible;
+ clip-path:none;animation:nova-invite-pop .55s cubic-bezier(.2,1.5,.4,1) both;transition:transform .24s cubic-bezier(.2,1.6,.4,1),filter .24s;filter:drop-shadow(0 .4cqw .7cqw #05011acc);-webkit-tap-highlight-color:transparent;
+}
+.nova-invite-row img{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
+.nova-invite-row i{position:absolute;left:1.6%;right:2.6%;top:10.5%;bottom:22.4%;clip-path:polygon(0 50%,12% 0,90% 0,100% 50%,90% 100%,12% 100%);overflow:hidden;pointer-events:none;opacity:0;transition:opacity .2s;background:radial-gradient(ellipse at 50% 60%,#ffd6f63d,#ffd6f600 70%)}
+.nova-invite-row i::before{content:"";position:absolute;inset:0;background:linear-gradient(105deg,#fff0 38%,#fff5fd6b 50%,#fff0 62%);transform:translateX(-100%)}
+.nova-invite-row .nova-invite-yes{animation-delay:2.35s}
+.nova-invite-row .nova-invite-no{animation-delay:2.5s}
+.nova-invite-row button:hover,.nova-invite-row button:focus-visible{transform:translateY(-.4cqw) scale(1.05);filter:brightness(1.16) drop-shadow(0 0 1.1cqw #ff8fe8)}
+.nova-invite-row .nova-invite-no:hover,.nova-invite-row .nova-invite-no:focus-visible{filter:brightness(1.22) drop-shadow(0 0 1.1cqw #8fa8ff)}
+.nova-invite-row button:hover i,.nova-invite-row button:focus-visible i{opacity:1}
+.nova-invite-row button:hover i::before,.nova-invite-row button:focus-visible i::before{animation:nova-invite-sweep 1.7s ease-in-out infinite}
+.nova-invite-row button:active{transform:translateY(.2cqw) scale(.98)}
+.nova-invite.yes .nova-invite-say,.nova-invite.no .nova-invite-say,.nova-invite.yes .nova-invite-row,.nova-invite.no .nova-invite-row{opacity:0;transform:translateY(1.6cqw) scale(.96);transition:opacity .28s ease .08s,transform .34s ease .05s;pointer-events:none}
+.nova-invite.plain{background:#1b0c44!important;border-radius:28px;width:min(94vw,560px)}
+.nova-invite.plain .nova-invite-stage{aspect-ratio:auto;padding:30px 20px}
+.nova-invite.plain .nova-invite-say,.nova-invite.plain .nova-invite-row{position:static;margin-bottom:18px}
+.nova-invite.still *,.nova-invite.still::backdrop{animation:none!important;transition:none!important}
+@keyframes nova-invite-in{from{opacity:0}}
+@keyframes nova-invite-letter{from{opacity:0;transform:translateY(.7em) scale(.4) rotate(-9deg)}}
+@keyframes nova-invite-pop{from{opacity:0;transform:translateY(1.6cqw) scale(.4)}}
+@keyframes nova-invite-sweep{60%,100%{transform:translateX(100%)}}
+@media(max-width:620px){.nova-invite-say{top:75%}.nova-invite-row{top:94%}}
