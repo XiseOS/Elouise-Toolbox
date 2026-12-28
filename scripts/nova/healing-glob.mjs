@@ -80,7 +80,7 @@ const vec3 cMint=vec3(.22,.98,.76),cAqua=vec3(.20,.74,1.),cPearl=vec3(.94,1.,.99
 // l: squares on the map | uDrop: x, y, radius | uBody: the creature, and how long ago it was hit
 const LIQUID=`#version 300 es
 precision highp float;precision highp int;in vec2 l;out vec4 o;
-uniform vec4 uDrop[${MAX}],uBody,uNear,uOver;uniform vec2 uDir;uniform int uCount;uniform float uT,uSoak,uGold,uSeed,uCoat,uBack,uPart;
+uniform vec4 uDrop[${MAX}],uBody,uNear,uOver;uniform vec2 uDir;uniform int uCount;uniform float uT,uSoak,uGold,uSeed,uCoat,uBack,uPart,uLit;
 ${NOISE}
 // a small tear in space. e: how far from its middle, 1 at the rim | returns light and cover
 vec4 rift(vec2 p,vec2 axes,float open,float s){
@@ -133,7 +133,8 @@ void main(){
   col+=tint*exp(-R*R*1.5)*.06*smoothstep(.3,.9,a)*smoothstep(1.95,1.2,a);
   for(int i=0;i<16;i++){float f=float(i);vec2 j=h2(vec2(f,uSeed+3.)),k=h2(vec2(f+40.,uSeed));float q=(a-.25-.95*j.x)/(.65+.35*k.y);if(q<=0.||q>=1.)continue;vec2 p=d-vec2((j.y*2.-1.)*r*.95+.06*sin(uT*4.+f*2.),r*(.75-1.0*k.x)-q*(.55+.5*r));float z=(.045+.05*k.x)*sin(3.1416*q);
    vec2 e=abs(p)/max(z,.004);float star=i%4==0?max(smoothstep(.34,.22,min(e.x,e.y))*smoothstep(1.05,.9,max(e.x,e.y)),0.)*.95:exp(-(e.x*e.y)*9.-dot(e,e)*.55);col+=mix(cPearl,mix(tint,mix(cRose,cGold,uGold),step(.75-.45*uGold,k.y)),.55+.25*uGold)*(star*1.15+exp(-dot(e,e)*.35)*.16);}}
- col=min(col,vec3(1.));o=vec4(col,clamp(max(al,max(col.r,max(col.g,col.b))*.55),0.,1.))*uPart;}`;
+ float see=1.;if(uLit>.5&&uBody.w>0.)see=mix(1.,.24+.70*smoothstep(.70,1.,min(col.r,col.g)),smoothstep(1.12,.70,distance(l,uBody.xy)/uBody.z)*smoothstep(0.,.12,uBody.w));   // over the darkness: only its light, the creature stays visible
+ col=min(col,vec3(1.));o=vec4(col,clamp(max(al,max(col.r,max(col.g,col.b))*.55),0.,1.))*uPart*see;}`;
 // under the tokens: its shadow and its light on the floor, and the puddle that drains away
 const UNDER=`#version 300 es
 precision highp float;in vec2 l;out vec4 o;uniform vec4 uOver,uBody;uniform float uT,uSeed,uGold,uSoak,uCoat;
@@ -160,9 +161,9 @@ class Spit{
  constructor({where,age,count,stacked}){
   this.where=where;this.began=performance.now()-age*1000;const rect=this.rect=new PIXI.Geometry().addAttribute("aVertexPosition",new PIXI.Buffer(new Float32Array([-1,-1,1,-1,-1,1,1,1]),true,false),2),p=programs(),base=1+Math.floor(this.began%53);
   const mesh=(program,own)=>still(new PIXI.Mesh(rect,new PIXI.Shader(program,own),undefined,PIXI.DRAW_MODES.TRIANGLE_STRIP));
-  this.globs=Array.from({length:count},(_,i)=>{const seed=base+i*13,gold=stacked?1:0,common=()=>({uBox:new Float32Array(4),uBody:new Float32Array(4),uT:0,uSoak:0,uGold:gold,uSeed:seed,uCoat:stacked&&i?0:1,uBack:0,uPart:1});
+  this.globs=Array.from({length:count},(_,i)=>{const seed=base+i*13,gold=stacked?1:0,common=()=>({uBox:new Float32Array(4),uBody:new Float32Array(4),uT:0,uSoak:0,uGold:gold,uSeed:seed,uCoat:stacked&&i?0:1,uBack:0,uPart:1,uLit:0});
    const wet={...common(),uDrop:new Float32Array(MAX*4),uCount:0,uNear:new Float32Array(4),uOver:new Float32Array(4),uDir:new Float32Array(2)};
-   return {seed,lane:count>1?(i?-1:1):0,late:i?(stacked?.16:.12):0,coat:!(stacked&&i),behind:mesh(p.liquid,{...common(),uBack:1,uDrop:new Float32Array(MAX*4),uCount:0,uNear:new Float32Array(4),uOver:new Float32Array(4),uDir:new Float32Array(2)}),liquid:mesh(p.liquid,wet),lit:mesh(p.liquid,{...wet}),under:mesh(p.under,{...common(),uOver:new Float32Array(4)})};});
+   return {seed,lane:count>1?(i?-1:1):0,late:i?(stacked?.16:.12):0,coat:!(stacked&&i),behind:mesh(p.liquid,{...common(),uBack:1,uDrop:new Float32Array(MAX*4),uCount:0,uNear:new Float32Array(4),uOver:new Float32Array(4),uDir:new Float32Array(2)}),liquid:mesh(p.liquid,wet),lit:mesh(p.liquid,{...wet,uLit:1}),under:mesh(p.under,{...common(),uOver:new Float32Array(4)})};});
  }
  layers(G){
   const z=floorOf();if(!this.back||this.back.destroyed||this.back.parent!==canvas.primary||this.back.elevation!==z){const b=still(primaryLayer(z));for(const g of this.globs)b.addChild(g.under);for(const g of this.globs)b.addChild(g.behind);if(this.back&&!this.back.destroyed){this.back.parent?.removeChild(this.back);this.back.destroy();}this.back=b;}

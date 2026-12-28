@@ -1,6 +1,6 @@
 // The blows of Astral Chains, the same for every style of chain: the place holds its breath, bursts, the chains are shot out, and
-// they slam shut. Under the tokens: the darkness, and the ground splitting. Over them: light, splinters, and spikes of force that
-// start outside each creature, so that its picture stays clear. Lengths in squares from the middle of the cast, y down.
+// they slam shut. Under the tokens: the darkness, and the ground splitting. Over them: light and splinters.
+// Lengths in squares from the middle of the cast, y down.
 import {frontLayer,primaryLayer,still,compile} from "./scene-layers.mjs";
 import {shake,calm} from "./space-laser.mjs";
 import {chainLook} from "./chain-look.mjs";
@@ -22,40 +22,38 @@ precision highp float;precision highp int;in vec2 l;out vec4 o;
 uniform vec4 uBody[${BODIES}];uniform int uCount;uniform float uR,uSeed,uT,uBurst,uSlam;uniform vec3 uMain,uCold,uHeart,uLight;
 #define TAU 6.2831853
 float h1(float n){return fract(sin(n*127.1+uSeed*3.7)*43758.5453);}
+float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7))+uSeed)*43758.5453);}
+float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+1.),f.x),f.y);}
 float vn(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(h1(i),h1(i+1.),f);}
 `;
 const GROUND=SHARED+`uniform float uDim;
 // the ground split by a blow: jagged, forked, white-hot at first, and drawn shut from the ends | x: light, y: how deep, z: heat
 vec3 split(vec2 p,float len,float age,float shut,float s,int n){
- float R=length(p);if(age<=0.||R>len*1.35)return vec3(0.);float lit=0.,deep=0.;
+ float R=length(p);if(age<=0.||R>len*1.5)return vec3(0.);float lit=0.,open=0.;
  for(int i=0;i<n;i++){float f=float(i)+s*13.,a=(float(i)+.7*h1(f))/float(n)*TAU,L=len*(.62+.62*h1(f+31.));vec2 d=vec2(cos(a),sin(a));
   float reach=L*(1.-exp(-age*15.))*(1.-shut);
   for(int j=0;j<2;j++){float x=dot(p,d),y=dot(p,vec2(-d.y,d.x)),x0=0.;
    if(j==1){x0=L*(.30+.25*h1(f+7.));float z=(h1(f+19.)>.5?1.:-1.)*.75;vec2 q=vec2(x-x0,y-(vn(x0*2.7+f*9.)-.5)*.42*min(x0*1.6,1.));x=q.x*cos(z)+q.y*sin(z);y=-q.x*sin(z)+q.y*cos(z);}
    float M=j==0?reach:min(reach-x0,L*.42);if(M<=.02||x<-.05||x>M)continue;
    y-=(vn(x*2.7+f*9.+float(j)*5.)-.5)*.42*min(x*1.6,1.)+(vn(x*9.+f*5.)-.5)*.10*min(x*3.,1.);
-   float w=(j==0?.075:.045)*(1.-x/M)*(.55+.9*vn(x*6.+f))*min(1.,len*.6)+.006,e=abs(y)-w;
-   deep=max(deep,smoothstep(.012,-.012,e));float end_=smoothstep(M,M-.22-.2*M,x)*smoothstep(-.05,.08,x);lit+=(exp(-max(e,0.)*32.)*.9+exp(-max(e,0.)*9.)*.20)*end_;}}
- return vec3(lit,deep,exp(-age*3.2));}
+   float w=(j==0?.150:.085)*(1.+.5*exp(-age*6.))*(1.-x/M)*(.55+.9*vn(x*6.+f))*min(1.,.10+len*.21)+.006,e=abs(y)-w;
+   open=max(open,smoothstep(.012,-.012,e));float end_=smoothstep(M,M-.22-.2*M,x)*smoothstep(-.05,.08,x);lit+=(exp(-abs(e)*mix(52.,30.,min(1.,len*.25)))*.95+exp(-max(e,0.)*mix(13.,6.,min(1.,len*.25)))*mix(.16,.30,min(1.,len*.25)))*end_;}}
+ return vec3(min(lit,1.6),open,exp(-age*2.3));}
+// what is seen through the ground: deep space, drifting, with stars
+vec3 deep(vec2 p){float n=n2(p*1.7+uT*.12)*.6+n2(p*4.1-uT*.2)*.4;vec3 c=mix(uMain*.20,mix(uMain,uCold,.45)*.95,smoothstep(.30,.75,n));c+=uHeart*.55*smoothstep(.62,.85,n);
+ vec2 q=p*7.,i=floor(q);float k=h2(i);vec2 f=fract(q)-.5-.3*(vec2(h2(i+3.),h2(i+9.))-.5);return c+vec3(1.)*step(.72,k)*exp(-dot(f,f)*90.);}
 void main(){vec3 c=vec3(0.);float al=0.,R=length(l),far=uR*1.5+1.;
  al=uDim*smoothstep(1.,.25,R/far);
- vec3 S=split(l,uR*1.02,uBurst,smoothstep(.55,1.55,uBurst),1.,9);
- float hot=S.z;c+=S.x*mix(uMain*.55,mix(uLight,vec3(1.),.6)*1.25,hot)*(.25+.75*hot);al=max(al,S.y*.9);c*=1.-S.y*(1.-hot);
- // the front of the burst: torn, and gone in a moment
- float a=atan(l.y,l.x);if(uBurst>0.&&uBurst<.5){float q=uBurst/.5,at=uR*1.25*(1.-pow(1.-q,3.))*(.82+.36*vn(a*5.+40.)),d=R-at;c+=mix(uCold,uLight,.5)*exp(-d*d*mix(200.,70.,q))*step(d,.4)*pow(vn(a*9.+uSeed+20.),2.)*(1.-q)*1.6;}
+ vec3 S=split(l,uR*1.12,uBurst,smoothstep(.70,1.70,uBurst),1.,9);
+ float hot=S.z;c+=S.y*deep(l)*(1.+1.2*hot)+S.x*mix(mix(uMain,uLight,.25),mix(uLight,vec3(1.),.6)*1.25,hot)*(.42+.58*hot);al=max(al,S.y*.96);
  for(int i=0;i<uCount;i++){vec4 b=uBody[i];vec2 p=l-b.xy;if(length(p)>b.z*4.+1.5||uSlam<=0.)continue;
-  vec3 s=split(p,b.z*1.75+.55,uSlam,smoothstep(.75,1.75,uSlam),float(i)+3.,8);c+=s.x*mix(uMain*.6,mix(uLight,vec3(1.),.65)*1.4,s.z)*(.22+.78*s.z);al=max(al,s.y*.92);
-  float q=uSlam/.45,g=length(p)/b.z;if(q<1.){float n=atan(p.y,p.x),at=.9+2.1*(1.-pow(1.-q,3.))*(.75+.5*vn(n*4.+70.+float(i)*9.)),d=(g-at)*b.z;c+=mix(uCold,uLight,.55)*exp(-d*d*mix(220.,80.,q))*pow(vn(n*8.+uSeed+90.),1.6)*(1.-q)*1.7;}
+  vec3 s=split(p,b.z*2.15+.75,uSlam,smoothstep(.85,1.85,uSlam),float(i)+3.,9);c=mix(c,deep(l)*(1.+1.2*s.z),s.y)+s.x*mix(mix(uMain,uLight,.25),mix(uLight,vec3(1.),.65)*1.4,s.z)*(.40+.60*s.z);al=max(al,s.y*.96);
+  float g=length(p)/b.z;
   c+=mix(uMain,uLight,.4)*exp(-g*g*.75)*exp(-uSlam*6.)*.9;}
  c=min(c,vec3(1.));o=vec4(c,clamp(max(al,max(c.r,max(c.g,c.b))*.6),0.,1.));}`;
 const FRONT=SHARED+`uniform float uGather;uniform vec4 uJet[${JETS}];
 vec3 col=vec3(0.);float al=0.;
 void lay(vec3 c,float a){col=mix(col,c,a);al=max(al,a);}
-// spikes of force, drawn flat and sharp: each a long thin triangle | from: where they start, len: how far they go
-float spikes(vec2 p,float from,float len,float n,float s,float thin){float a=atan(p.y,p.x)/TAU*n+s*.37,R=length(p),m=0.;
- for(int k=-1;k<=1;k++){float i=floor(a)+float(k),id=mod(i,n)+s*17.,h=h1(id),c=i+.5+.6*(h1(id+9.)-.5),L=len*(.22+1.05*h*h*h),x=(R-from*(1.+.10*h1(id+4.)))/L;if(x<0.||x>1.)continue;
-  float w=(.035+.060*h1(id+2.))*thin*smoothstep(0.,.16,x)*(1.-x)*min(1.3,.5+.5*from),y=abs(a-c)/n*TAU*R;m=max(m,smoothstep(w,w-.012-.2*fwidth(R),y)*step(.004,w));}
- return m;}
 // splinters thrown up by it, dark with one lit edge
 void shards(vec2 p,float age,float size,float s,int n){if(age<=0.||age>1.05)return;
  for(int i=0;i<n;i++){float f=float(i)+s*23.,a=(float(i)+h1(f))/float(n)*TAU,v=(1.5+2.6*h1(f+3.))*size,z=(1.6+2.4*h1(f+5.))*age-4.2*age*age;if(z<-.1)continue;
@@ -70,17 +68,13 @@ void main(){float R=length(l),a=atan(l.y,l.x);
   float s=.10+.24*g*g;col+=(uLight*exp(-R*R/(s*s))*1.3+uMain*exp(-R/(s*2.2))*.6)*g*g;}
  // the burst
  if(uBurst>0.&&uBurst<1.05){float q=uBurst,f=exp(-q*11.);col+=(vec3(1.)*exp(-R*R/(.08+uR*uR*.032))*1.35+uLight*exp(-R*2.2/max(uR*.5,.5))*.8)*f;
-  if(q<.30){float e=q/.30,m=spikes(l,uR*(.06+.55*(1.-pow(1.-e,2.5))),uR*(1.35-.4*e),30.,1.,(1.-e)*1.25),v=spikes(l,uR*(.05+.55*(1.-pow(1.-e,2.5))),uR*(1.38-.4*e),30.,1.,(1.-e)*2.1);lay(mix(uMain,uHeart,.3),v*.85);lay(mix(uLight,vec3(1.),.6),m);}
-  shards(l,q,uR*.42,2.,13);}
+  shards(l,q,uR*.42,2.,17);}
  // the chains are shot out of their cracks
- for(int i=0;i<${JETS};i++){vec4 j=uJet[i];if(j.w<=0.||j.w>.34)continue;float e=j.w/.34;vec2 p=l-j.xy;if(dot(p,p)>9.)continue;vec2 d=vec2(cos(j.z),sin(j.z));float x=dot(p,d),y=dot(p,vec2(-d.y,d.x)),L=.95*(1.-pow(1.-e,3.)),m=0.;
-  for(int k=-1;k<=1;k++){float z=float(k)*.34,X=x*cos(z)+y*sin(z),Y=-x*sin(z)+y*cos(z),N=L*(k==0?1.:.62),u=(X-.35*e*N)/N,w=.085*(1.-e)*sin(3.1416*pow(clamp(u,0.,1.),.5));if(u>0.&&u<1.)m=max(m,smoothstep(w,w-.02,abs(Y)));}
-  lay(mix(uLight,vec3(1.),.5),m);col+=uMain*exp(-dot(p,p)*7.)*(1.-e)*1.1+vec3(1.)*exp(-dot(p,p)*45.)*(1.-e)*(1.-e);}
+ for(int i=0;i<${JETS};i++){vec4 j=uJet[i];if(j.w<=0.||j.w>.34)continue;float e=j.w/.34;vec2 p=l-j.xy;if(dot(p,p)>9.)continue;vec2 d=vec2(cos(j.z),sin(j.z));float x=dot(p,d),y=dot(p,vec2(-d.y,d.x)),w=.10+.30*max(x,0.),at=1.1*(1.-pow(1.-e,2.));
+  col+=mix(uMain,uLight,.35)*exp(-y*y/(w*w))*smoothstep(-.05,.10,x)*exp(-max(x-at*.4,0.)*4.)*(1.-e)*(1.-e)*.9;col+=uMain*exp(-dot(p,p)*7.)*(1.-e)*1.1+vec3(1.)*exp(-dot(p,p)*45.)*(1.-e)*(1.-e);}
  // and slam shut
  for(int i=0;i<uCount;i++){vec4 b=uBody[i];vec2 p=l-b.xy;float r=b.z,g=length(p)/r;if(g>5.)continue;float s=uSlam;
-  if(s<0.&&s>-.16){float u=(s+.16)/.16,at=mix(2.3,1.08,u*u),m=spikes(p,r*at,r*.9*(1.-u*.4),30.,float(i)+7.,.9*u);col+=uLight*m*.75;}   // it closes in
   if(s>0.&&s<1.05){col+=(uLight*exp(-g*g*1.1)*.46+uMain*exp(-max(g-.7,0.)*2.2)*.55)*exp(-s*13.);
-   if(s<.30){float e=s/.30,m=spikes(p,r*(1.10+.75*(1.-pow(1.-e,3.))),r*(2.1-.8*e)+.45,24.,float(i)+4.,(1.-e)*1.25);lay(mix(uMain,uHeart,.25),spikes(p,r*(1.09+.75*(1.-pow(1.-e,3.))),r*(2.14-.8*e)+.48,24.,float(i)+4.,(1.-e)*2.2)*.85);lay(vec3(1.),m);}
    shards(p,s,r,float(i)+5.,10);}}
  col=min(col,vec3(1.));o=vec4(col,clamp(max(al,max(col.r,max(col.g,col.b))*.6),0.,1.));}`;
 const programs=()=>({ground:PIXI.Program.from(VERT,GROUND,"nova-impact-ground"),front:PIXI.Program.from(VERT,FRONT,"nova-impact-front")});
