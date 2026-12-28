@@ -11,6 +11,7 @@
 import { tokenPortrait } from "../system/thrall-manager.js";
 import { getTokenDistance } from "../spells/spell-helpers.js";
 import { createSeal } from "../spells/placement-look.js";
+import { clearFloor, floorWorks, layFloor } from "../../nova/aim-floor.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 const esc = (s) => foundry.utils.escapeHTML?.(String(s ?? "")) ?? String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -40,7 +41,11 @@ export class MapRing {
         const t = this.target;
         this.g.clear();
         if (this.seal) this.seal.visible = !!t && !t.destroyed;
-        if (!t || t.destroyed) return;
+        if (!t || t.destroyed) return clearFloor("pick");
+        if (floorWorks()) {
+            if (this.seal) this.seal.visible = false;
+            return layFloor("pick", { shapes: [{ kind: "mark", x: t.center.x, y: t.center.y, r: Math.min(t.w, t.h) / 2, twice: true, colour: "gold" }] });
+        }
         const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches, px = 1 / (canvas.stage?.scale?.x || 1);
         const k = still ? 1 : 1 - (1 - Math.min(1, (performance.now() - this.since) / 260)) ** 3, s = still ? 0 : performance.now() / 1000;
         const r = Math.max(t.w, t.h) / 2 * (1.5 - .42 * k), c = t.center;
@@ -57,11 +62,13 @@ export class MapRing {
     }
     hide() {
         this.target = null;
+        clearFloor("pick");
         this.g?.clear();
         if (this.seal) this.seal.visible = false;
     }
     destroy() {
         canvas.app?.ticker?.remove(this.tick);
+        clearFloor("pick");
         if (this.g && !this.g.destroyed) this.g.destroy({ children: true });
         this.g = this.seal = null;
         this.size = 0;

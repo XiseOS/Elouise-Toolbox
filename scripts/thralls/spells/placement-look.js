@@ -12,6 +12,7 @@ import { effectColorNum } from "../system/effect-colors.js";
 import { drawUnseen, fxEnabled, whenIdle } from "../system/canvas-fx.js";
 import { rangeContour } from "../system/pf2e-range.js";
 import { sealArt } from "../../nova/aim-look.mjs";
+import { clearFloor, floorWorks, layFloor } from "../../nova/aim-floor.mjs";
 
 /** Elouise's palette. */
 export const LOOK = {
@@ -133,6 +134,11 @@ function stitch(g, x1, y1, x2, y2, dash, gap) {
 /* ------------------------------------------------------------------ footprint ghost */
 
 /** The light of the marker, by summon: gold for most, lilac for the Nightmare; and the cold "not here". */
+/** Where the graphics card allows it, all of this is light in the map's own floor (nova/aim-floor.mjs); the seals,
+ *  brackets and stitched lines below are what is drawn where it does not. Each drawing lays its light under its own name. */
+let floorNames = 0;
+const floorName = (what) => `${what}#${++floorNames}`;
+const FLOOR_TONES = { gold: "grave", violet: "night", blood: "blood" };
 const TONES = { gold: 0xf2c25a, violet: 0xb98cff, blood: 0xe0566a };
 const VOID = 0x170a2b;     // deep void purple: the gathered dark, the label
 const VAPOUR = 0x8f6fd6;   // the violet mist at its feet
@@ -365,6 +371,19 @@ export function createPlacementGhost({ width = null, height = null, circle = nul
         artAt = now();
     }).catch(() => {});
 
+    const floor = floorWorks() ? floorName("place") : null;
+    ghost.floor = floor;
+    if (floor) for (const o of [shadow, light, seal, marks, area, ring, ringFar, ...mist.map((q) => q.m), ...motes.map((q) => q.f)]) if (o) o.renderable = false;
+    let leaving = false;
+    const lay = () => {
+        if (leaving || ghost.x < -50000) return;
+        const x = ghost.x + body.x - w / 2, y = ghost.y + body.y - h / 2, colour = isFar ? "bad" : FLOOR_TONES[tone] ?? "grave";
+        layFloor(floor, { shapes: [
+            ...(circle ? [{ kind: "circle", x: x + circle.x, y: y + circle.y, r: circle.r, colour }] : []),
+            ...(square ? [{ kind: "tile", x: x + w / 2, y: y + h / 2, w, h, state: "chosen", colour }] : [])
+        ] });
+    };
+
     let isFar = false, mix = 0, mixFrom = 0, mixAt = 0;
     ghost.setFar = (v) => {
         v = !!v;
@@ -441,6 +460,7 @@ export function createPlacementGhost({ width = null, height = null, circle = nul
         const target = isFar ? 1 : 0;
         if (mix !== target) mix = m ? mixFrom + (target - mixFrom) * ease((t - mixAt) / (LOOK.fadeMs * 1.6)) : target;
         const secs = m ? t / 1000 : 0, born = m && settleAt ? ease((t - settleAt) / 320) : 1;
+        if (floor) lay();
         if (circle) { ring.alpha = 1 - mix; ringFar.alpha = mix; area.update(secs, mixColour(square ? warm : LOOK.gold, COLD, mix), .8 - .5 * mix, px); }
         if (!square) return;
         seal.update(secs * 2.2, mixColour(warm, COLD, mix), (.95 - .6 * mix) * (.6 + .4 * born), px);
@@ -478,7 +498,7 @@ export function createPlacementGhost({ width = null, height = null, circle = nul
         }
     }, { waitForMove: true });
     const soft = ghost.destroy;
-    ghost.destroy = (...a) => { canvas.stage?.off?.("pointerdown", onDown); return soft(...a); };
+    ghost.destroy = (...a) => { canvas.stage?.off?.("pointerdown", onDown); leaving = true; if (floor) { clearFloor(floor); clearFloor(floor + "via"); } return soft(...a); };
     return ghost;
 }
 
@@ -618,7 +638,7 @@ export function attachGhostHUD(ghost, { width = canvas.grid.size, height = canva
         gloom.position.set(-gloom.width / 2, -15);
         gloom.alpha = .6;
         const edge = far ? COLD : mixColour(warm, LOOK.gold, .35);
-        plate.clear();
+        plate.clear(); plate.renderable = rule.renderable = !ghost.floor;   // on the floor's own light a few words need no plate
         const round = Math.min(H / 2, 16), second = far ? COLD : mixColour(warm, 0xb98cff, .7);
         if (!far) for (const [wd, a] of [[9, .07], [5, .12]]) { plate.lineStyle(wd, second, a); plate.drawRoundedRect(-W / 2, 0, W, H, round); }
         plate.lineStyle(0);
@@ -654,7 +674,7 @@ export function attachGhostHUD(ghost, { width = canvas.grid.size, height = canva
     // little of the spot's light under the source.
     const viaSource = !!(shape?.via);
     let link = null, under = null;
-    if (viaSource) {
+    if (viaSource && !ghost.floor) {
         link = new PIXI.Graphics();
         link.blendMode = PIXI.BLEND_MODES.ADD;
         link.zIndex = 999;
@@ -709,6 +729,7 @@ export function attachGhostHUD(ghost, { width = canvas.grid.size, height = canva
                 ticker?.remove(follow);
                 if (link && !link.destroyed) link.destroy();
                 if (under && !under.destroyed) under.destroy();
+                if (ghost.floor) clearFloor(ghost.floor + "via");
                 return;
             }
             const z = zoomOf(ghost);
@@ -752,8 +773,10 @@ export function attachGhostHUD(ghost, { width = canvas.grid.size, height = canva
             linkTo = [snappedX + width / 2, snappedY + height / 2];
             linkFar = !inRange;
             drawLink(zoomNow);
+            if (ghost.floor && linkFrom) layFloor(ghost.floor + "via", { shapes: [{ kind: "vein", x: linkFrom[0], y: linkFrom[1], x2: linkTo[0], y2: linkTo[1], colour: inRange ? "grave" : "bad" }] });
         }
         const measured = (necroCenter || measure || shape) && maxRange;
+        if (ghost.floor) return write("", "", measured ? (inRange ? `${dist} ft` : `${dist} / ${maxRange} ft`) : "", countStr ? (measured ? " · " : "") + countStr : "", measured && !inRange);
         if (!measured) return write(head, "", "", "", false);
         write(head, from, `${dist}`, inRange ? ` / ${maxRange} ft` : ` / ${maxRange} ft · too far`, !inRange);
     };
@@ -878,9 +901,31 @@ export function createRangeIndicator(actor, rangeFeet, options = {}) {
 
     // A PF2e range: the outline of the union of each source's smooth curve (rangeContour), as runs of points in
     // canvas pixels; a point inside another source's curve is not on the outline.
+    const floor = floorWorks() ? floorName("range") : null, inFloor = () => !!floor && (!shape || rings.length > 0);
+    const floorColour = color === Number.parseInt(RANGE_RING_DEFAULT.slice(1), 16) ? FLOOR_TONES[opts.tone] ?? "grave"
+        : [color, mixColour(color, 0xb98cff, .5)].map((c) => [c >> 16 & 255, c >> 8 & 255, c & 255].map((v) => v / 255));
+    let rings = [], leaving = false;
+    /** What the floor needs to know: how far it is from each source in every direction. Too many sources: none, the line is drawn instead. */
+    const measureRings = () => {
+        const all = (shape.sources ?? [shape]).map((s) => rangeContour(s)), out = [];
+        const point = (c, i) => { const a = i / c.N * Math.PI * 2; return [c.cx + Math.cos(a) * c.R[i], c.cy + Math.sin(a) * c.R[i]]; };
+        let kept = all;
+        for (const c of all) {                                    // one that lies wholly inside the others adds nothing
+            const others = kept.filter((o) => o !== c);
+            if (others.length && Array.from({ length: c.N }, (_, i) => point(c, i)).every((p) => others.some((o) => o.inside(...p)))) kept = others;
+        }
+        if (kept.length <= 6) for (const c of kept) out.push({ kind: "range", x: c.cx * grid, y: c.cy * grid, radii: Array.from(c.R, (v) => v * grid), strength: .8 });
+        rings = out;
+    };
+    if (floor && !shape) rings = [{ kind: "range", x: necroCenter.x, y: necroCenter.y, strength: .8, radii: Array.from({ length: 360 }, (_, i) => { const a = i / 180 * Math.PI; return half / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))); }) }];
     let runs = [], total = 0, field = null, mask = null, fieldBorn = 0, version = -1;
     const build = () => {
         version = shape.version ?? 0;
+        if (floor) measureRings();
+        for (const o of [glow, fade, line, run]) o.renderable = !inFloor();
+        if (inFloor()) { if (field) field.renderable = false; return; }
+        clearFloor(floor);
+        if (field) field.renderable = true;
         const contours = (shape.sources ?? [shape]).map((s) => rangeContour(s));
         runs = [];
         for (const c of contours) {
@@ -1052,6 +1097,7 @@ export function createRangeIndicator(actor, rangeFeet, options = {}) {
     let px = 1;
     enliven(rangeIndicator, (t, zoom, changed) => {
         if (shape && (shape.version ?? 0) !== version) { build(); changed = true; }
+        if (inFloor()) return leaving || layFloor(floor, { shapes: rings, colour: floorColour });
         if (changed) draw(px = 1 / zoom);
         if (shape) drawRun(t, px);
         if (mask && !mask.destroyed) {
@@ -1063,6 +1109,8 @@ export function createRangeIndicator(actor, rangeFeet, options = {}) {
     const soft = rangeIndicator.destroy;
     rangeIndicator.destroy = (...a) => {
         const tex = field?.texture;
+        leaving = true;
+        if (floor) clearFloor(floor);
         const r = soft(...a);
         // The field's texture is its own; let it go with the indicator (after the fade-out).
         if (tex) { const free = () => { if (rangeIndicator.destroyed) { tex.destroy(true); } else setTimeout(free, 250); }; setTimeout(free, 250); }
@@ -1092,8 +1140,13 @@ export function createPlacedMarker(x, y, label = null, { width = canvas.grid.siz
     const seal = createSeal(Math.min(width, height) * 1.3, { heart: src0 ? .3 : .7, big: Math.min(width, height) >= canvas.grid.size * 2.5 });
     seal.position.set(width / 2, height / 2);
     marker.addChild(shadow, seal, g);
-    const turn = () => { if (marker.destroyed) return void canvas.app?.ticker?.remove(turn); seal.update(motion() ? now() / 700 : 0, TONES.gold, .6, px); };
-    turn(); canvas.app?.ticker?.add(turn);
+    const floor = floorWorks() ? floorName("placed") : null;
+    if (floor) for (const o of [shadow, seal, g]) o.renderable = false;
+    const turn = () => {
+        if (marker.destroyed) { if (floor) clearFloor(floor); return void canvas.app?.ticker?.remove(turn); }
+        if (floor) return marker.parent ? layFloor(floor, { shapes: [{ kind: "tile", x: marker.x + width / 2, y: marker.y + height / 2, w: width, h: height, state: "open", colour: "grave" }] }) : clearFloor(floor);
+        seal.update(motion() ? now() / 700 : 0, TONES.gold, .6, px); };
+    canvas.app?.ticker?.add(turn);
     if (src0) apparition(src0).then((A) => {
         if (!A || marker.destroyed) return;
         const sp = new PIXI.Sprite(A.warm);
@@ -1126,6 +1179,7 @@ export function createPlacedMarker(x, y, label = null, { width = canvas.grid.siz
         bead.beginFill(VOID, .94);
         bead.drawPolygon([width / 2, -14 * px, width / 2 + 14 * px, 0, width / 2, 14 * px, width / 2 - 14 * px, 0]);
         bead.endFill();
+        bead.renderable = !floor;
         marker.addChild(bead, text);
     }
     return marker;

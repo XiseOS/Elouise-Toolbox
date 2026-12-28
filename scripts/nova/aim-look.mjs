@@ -87,7 +87,7 @@ function plate(c,x,y,text,sub,P,pips=0){
  c.restore();
 }
 /** Whoever will stand there, as a ghost. */
-function ghost(c,img,r,t,P,a=.62){
+export function ghost(c,img,r,t,P=NOVA,a=.62){
  const w=img?.naturalWidth||img?.videoWidth||img?.width,h=img?.naturalHeight||img?.videoHeight||img?.height;if(!w||!h||img.complete===false)return;
  const k=2*r/Math.max(w,h);c.save();c.translate(0,Math.sin(flow(t)*2)*r*.035);c.globalAlpha*=a*(.9+.1*Math.sin(t*2.3));c.shadowBlur=14;c.shadowColor=P.main;try{c.drawImage(img,-w*k/2,-h*k/2,w*k,h*k);}catch{}c.restore();
 }
@@ -183,8 +183,15 @@ export function marker(c,p,i,time,tile=false,soft=false,img=null){
 export function route(c,a,b,i,time){if(ok(a)&&ok(b)){const n=Math.hypot(b.x-a.x,b.y-a.y);tether(c,a,b,time,b.error?BAD:i?CYAN:GOLD,{bow:Math.min(90,n*.17)*(i?1:-1)});}}
 /** The spaces where Nova can arrive. from: Elouise | spots: [{x,y,w,h,free}] on the screen | pick: the one pointed at */
 let her=null;
+export function nova(){if(!her){her=new Image();her.src=new URL("../../assets/nova/nova.webp",import.meta.url).href;}return her;}
+/** A few words on the map itself, for what the light cannot say. */
+export function caption(c,p,text,bad=false){
+ if(!ok(p)||!text)return;c.save();c.font="700 16px Signika, system-ui, sans-serif";c.textAlign="center";c.textBaseline="middle";c.lineJoin="round";
+ const w=c.measureText(text).width/2+8,x=Math.max(w,Math.min((globalThis.innerWidth||1e4)-w,p.x)),y=Math.max(16,p.y);
+ c.strokeStyle="#0b0618d8";c.lineWidth=5;c.strokeText(text,x,y);c.fillStyle=bad?"#ffb3bf":"#fbf0ff";c.fillText(text,x,y);c.restore();
+}
 export function drawArrivals(c,from,spots,pick,t){
- if(!her){her=new Image();her.src=new URL("../../assets/nova/nova.webp",import.meta.url).href;}
+ nova();
  seal(c,from.x,from.y,from.r*1.1,t,NOVA,{heart:0,turn:3,hollow:true,alpha:.8});
  for(const s of spots)if(s!==pick)portal(c,s,t,NOVA,s.free?"open":"taken");
  if(pick){if(pick.free)tether(c,from,pick,t,NOVA,{alpha:.8});portal(c,pick,t,pick.free?NOVA:BAD,pick.free?"chosen":"taken",her);}

@@ -10,7 +10,9 @@ import {escapePanel} from "./escape-ui.mjs";
 import {allocations} from "./healing.mjs";
 import {showMenu,confirmEnd,prepareMenu,chooseBubbles,chooseChains} from "./ui.mjs";
 import {setChainVolume,preloadFX,playFX,playScore,drawAura,drawBonds} from "./fx.mjs";
-import {drawAim,drawArrivals,drawBubbleChoices,drawChainChoice,marker,route} from "./aim-look.mjs";
+import {caption,drawAim,drawArrivals,drawBubbleChoices,drawChainChoice,ghost,marker,nova as novaPicture,route} from "./aim-look.mjs";
+import {bubbleShapes,chainShapes,powerShapes,tile,tripShapes} from "./aim-shapes.mjs";
+import {clearFloor,floorWorks,layFloor} from "./aim-floor.mjs";
 
 import {adoptNova} from "./adopt.mjs";
 import {regatherSpirit} from "../thralls/system/spirit-form.js";
@@ -142,9 +144,10 @@ function paintArrival(c,ms){
  if(over)aim.spot=over;                                              // the last one pointed at stays chosen for the button and Enter
  else if(aim.spot)aim.spot=all.find(s=>s.x===aim.spot.x&&s.y===aim.spot.y)??null;
  const pick=aim.spot,low=all.length?Math.max(...all.map(s=>landingMarker(s)).map(p=>p.y+p.h/2)):0;aim.picker.place(low>innerHeight*.72);   // the bar never lies over a space
+ if(pick)aim.picker.say(pick.free?"Nova arrives here. Click to summon her.":"Something stands there. Choose a glowing space.",!pick.free,pick.free);
+ if(floorWorks()){if(pick?.free)standIn(c,pick,novaPicture(),ms);return all.map(s=>tile(s,!s.free?"taken":s===pick?"chosen":"open",!s.free&&s===pick?{colour:"bad"}:s.free&&pick?.free&&s!==pick?{strength:.42}:{}));}
  const shown=all.map(s=>({...landingMarker(s),free:s.free}));
  drawArrivals(c,screen(aim.t),shown,shown[all.indexOf(pick)]??null,ms/1000);
- if(pick)aim.picker.say(pick.free?"Nova arrives here. Click to summon her.":"Something stands there. Choose a glowing space.",!pick.free,pick.free);
 }
 async function summon(d,user,at){
  if(novaFor(d)||mark(d)||d.actor.hasCondition("unconscious"))return;
@@ -331,9 +334,17 @@ function face(d){
  let i=faces.get(src);if(!i){if(faces.size>40)faces.clear();i=new Image();i.src=src;faces.set(src,i);}
  return i;
 }
+/** Whoever will stand in this space, as a ghost of them. */
+function standIn(c,v,img,ms){const p=landingMarker(v);if(!p||!img)return;c.save();c.translate(p.x,p.y);ghost(c,img,p.r*.9,ms/1000);c.restore();}
 function offerPaint(c,ms){
  const {picker,target}=liveOffer;
  if(!target?.object?.visible||target.parent!==canvas.scene)return;
+ if(floorWorks()){
+  const at=mouse&&scenePoint({clientX:mouse.x,clientY:mouse.y}),other=at&&picker.preview(at),out=tripShapes(target.object,picker.dest,0);
+  standIn(c,picker.dest,face(target),ms);
+  if(other?.point&&(other.x!==picker.dest.x||other.y!==picker.dest.y)){out.push(...tripShapes(null,other,1));if(!other.error)standIn(c,other,face(target),ms);}
+  return out;
+ }
  const a=screen(target.object),b=landingMarker(picker.dest);
  route(c,a,b,0,ms/1000);marker(c,a,0,ms/1000);marker(c,b,0,ms/1000,true,false,face(target));
  if(mouse){
@@ -606,7 +617,7 @@ function onTravel({scene,rows,beats,cancelled,ids}){
  const cue=playScore(base,notes,inTime(lead.t.id));
  for(const r of rows)cues.set(r.t.id,cue);
 }
-function stopAim(){aim?.picker?.remove();aim=null;}
+function stopAim(){aim?.picker?.remove();aim=null;if(!liveOffer)clearFloor("nova");}
 function close(){menu?.remove();menu=null;menuToken=null;}
 function caught(nova){
  if(!canvas.ready||canvas.scene.id!==nova.parent.id)return [];
@@ -699,7 +710,7 @@ function paint(ms){
  if(held.size)void prepareRifts();
  if(holdRifts(held))liftSound(.4);
  const tokens=canvas.tokens.placeables.filter(t=>t.visible&&(ready(t.document)||isPlaying(t.id)));
- if(!tokens.length&&liveOffer?.event.type!=="offer"&&aim?.kind!=="summon"){hud?.remove();hud=null;stopAim();close();return;}
+ if(!tokens.length&&liveOffer?.event.type!=="offer"&&aim?.kind!=="summon"){hud?.remove();hud=null;stopAim();close();clearFloor("nova");return;}
  if(!hud){hud=document.createElement("canvas");hud.style.cssText="position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:5";document.body.append(hud);}
  const dpr=aim||liveOffer?Math.min(2,Math.max(1,devicePixelRatio||1)):1,W=Math.round(innerWidth*dpr),H=Math.round(innerHeight*dpr);   // sharp while choosing
  if(hud.width!==W||hud.height!==H){hud.width=W;hud.height=H;}
@@ -719,13 +730,29 @@ function paint(ms){
   const p=drawn(t);if(!p||p.alpha<=0)continue;
   drawBonds(c,p,ms/1000,1,p.alpha);
  }
- if(liveOffer?.event.type==="offer"){offerPaint(c,ms);return;}
+ const shapes=aim||liveOffer?paintAim(c,ms,tokens):null;
+ if(shapes?.length)layFloor("nova",{shapes});else clearFloor("nova");
+}
+/** What the one who aims sees. Gives back the light that belongs in the floor; where that cannot be drawn, all of it is drawn on the screen. */
+function paintAim(c,ms,tokens){
+ if(liveOffer?.event.type==="offer")return offerPaint(c,ms);
  if(!aim)return;
- if(aim.kind==="summon"){paintArrival(c,ms);return;}
+ if(aim.kind==="summon")return paintArrival(c,ms);
+ const inFloor=floorWorks();
  if(!tokens.includes(aim.t)||casting(aim.t.document)){stopAim();return;}
  if(aim.kind==="passage"){
   if(aim.nonce!==mark(aim.t.document)?.nonce){stopAim();return;}
   const at=mouse&&scenePoint({clientX:mouse.x,clientY:mouse.y});
+  if(inFloor){
+   const {trip}=aim.picker,hover=at&&under(at),find=id=>{const o=canvas.scene.tokens.get(id)?.object;return o?.visible?o:null;},out=[];
+   for(const [i,row] of trip.rows.entries()){
+    const who=find(row.id),v=row.point?row:i===trip.index&&at&&!hover?aim.picker.preview(at):null;
+    out.push(...tripShapes(who,v,i));if(v?.point&&!v.error)standIn(c,v,face(who?.document),ms);
+    if(trip.rows.length>1&&who){const p=screen(who);caption(c,{x:p.x,y:p.y-p.r-14},String(i+1));if(v?.point){const q=landingMarker(v);caption(c,{x:q.x,y:q.y-q.h/2-14},String(i+1));}}
+   }
+   if(hover&&trip.rows.length<2&&!trip.rows.some(row=>row.id===hover.id))out.push(...tripShapes(hover,null,trip.rows.length));
+   return out;
+  }
   paintPassage(c,aim.picker,at&&under(at)?.id,at,id=>{
    const t=canvas.scene.tokens.get(id)?.object;
    return t?.visible?{...screen(t),img:face(t.document)}:null;
@@ -734,6 +761,7 @@ function paint(ms){
  }
  if(aim.kind==="unbind"){
   const picker=aim.picker,hover=mouse&&under(scenePoint({clientX:mouse.x,clientY:mouse.y}))?.id;
+  if(inFloor)return chainShapes(picker.choices.map(({id})=>({t:canvas.scene.tokens.get(id)?.object,selected:picker.selected.has(id),hover:picker.focusId===id||hover===id})).filter(e=>e.t?.visible));
   for(const {id} of picker.choices){
    const target=canvas.scene.tokens.get(id)?.object;
    if(target?.visible)drawChainChoice(c,screen(target),ms/1000,picker.selected.has(id),picker.focusId===id||hover===id);
@@ -741,20 +769,30 @@ function paint(ms){
   return;
  }
  const picks=aim.picker?.ids.map(id=>aim.t.document.parent.tokens.get(id)?.object).filter(o=>o?.visible)??[];
- if(picks.length)drawBubbleChoices(c,screen(aim.t),picks.map(screen),ms/1000);
- if(!mouse||aim.picker?.ids.length===2)return;
+ const out=inFloor?bubbleShapes(aim.t,picks):null;
+ if(inFloor&&picks.length===2&&picks[0]===picks[1]){const p=screen(picks[0]);caption(c,{x:p.x,y:p.y-p.r-16},"Double healing");}
+ if(picks.length&&!inFloor)drawBubbleChoices(c,screen(aim.t),picks.map(screen),ms/1000);
+ if(!mouse||aim.picker?.ids.length===2)return out;
  const point=scenePoint({clientX:mouse.x,clientY:mouse.y});
- if(picks.includes(under(point)))return;
+ if(picks.includes(under(point)))return out;
  const visible=canvas.tokens.placeables.filter(t=>t.visible).map(t=>t.document);
  const {kind,t}=aim;
  const plan=planCast(t.document,kind,kind==="heal"?under(point)?.id:point,visible);
+ if(inFloor){
+  if(!plan&&kind!=="heal")return out;
+  const hits=plan?.targets.map(d=>d.object).filter(Boolean)??[],p=powers[kind],bad=plan&&!plan.shape.valid;
+  if(plan){const q=kind==="bind"?project({x:plan.shape.end.x,y:plan.shape.end.y-plan.shape.r}):{...mouse},on=kind==="bind"?null:under(point);
+   if(on){const h=screen(on);q.x=h.x;q.y=Math.min(q.y,h.y-h.r+(kind==="heal"?22:8));}   // words never lie on a creature
+   caption(c,{x:q.x,y:q.y-(kind==="bind"?18:kind==="heal"?40:26)},bad?(plan.shape.distance>p.range?Math.ceil(plan.shape.distance)+" / "+p.range+" ft":"Outside the map"):kind==="heal"?"":hits.length?hits.length+" caught":"",bad);}
+  return [...out,...powerShapes(kind,t,plan,hits,p.range*canvas.grid.size/canvas.scene.grid.distance)];
+ }
  if(plan){
   drawAim(c,kind,castPoints(plan.shape,plan.targets),ms/1000,plan.shape.valid,plan.shape.distance,reachOf(t,kind));
  }else if(kind==="heal"){
   drawAim(c,"heal",[screen(t),{...mouse,r:16}],ms/1000,false,undefined,reachOf(t,kind));
  }
 }
-on("canvasReady",()=>{startRifts();if(Array.from(canvas.scene.tokens).some(mark))setTimeout(()=>void prepareRifts(),2500);cancelAnimationFrame(frame);frame=requestAnimationFrame(paint);for(const d of canvas.scene.tokens)cue(d);});
+on("canvasReady",()=>{setTimeout(()=>{if(canvas.ready)floorWorks();},4000);startRifts();if(Array.from(canvas.scene.tokens).some(mark))setTimeout(()=>void prepareRifts(),2500);cancelAnimationFrame(frame);frame=requestAnimationFrame(paint);for(const d of canvas.scene.tokens)cue(d);});
 on("canvasTearDown",()=>{haltRifts();cancelAnimationFrame(frame);hud?.remove();hud=null;close();stopAim();seen.clear();
  for(const cue of cues.values())clearTimeout(cue);
  cues.clear();
