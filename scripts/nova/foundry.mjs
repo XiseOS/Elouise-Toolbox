@@ -316,8 +316,8 @@ function nextOffer(){
   state.picker=waitingPassage({text:"Waiting for the travelers to accept their tiles.",onCancel:()=>answer({cancel:true})});return;
  }
  if(!nova||!target||!owns(target,game.user))return answer({point:null});
- const pic=target.texture?.src,isStill=src=>src&&!/\.(webm|mp4|m4v|ogv)(\?|$)/i.test(src);
- state.picker=askWilling({name:target.name,picture:isStill(pic)?foundry.utils.getRoute?.(pic)??pic:target.actor?.img,onReply:yes=>answer({point:yes?e.point:null}),
+ const route=src=>src?foundry.utils.getRoute?.(src)??src:null;
+ state.picker=askWilling({name:target.name,picture:[target.texture?.src,target.ring?.subject?.texture,target.actor?.img].map(route),onReply:yes=>answer({point:yes?e.point:null}),
   onShow:()=>{const from=performance.now();playScore(base,[{clip:"invite",at:.42}],()=>(performance.now()-from)/1000);}});
 }
 function receiveOffer(msg){

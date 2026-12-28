@@ -333,7 +333,7 @@ dialog.nova-invite::backdrop{background:radial-gradient(ellipse 62% 66% at 50% 4
 dialog.nova-invite.gone::backdrop{opacity:0}
 .nova-invite-stage{position:relative;width:100%;aspect-ratio:1200/880;container-type:inline-size}
 dialog.nova-invite>canvas{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;pointer-events:none;border:0;margin:0;background:none}
-.nova-invite.gone>canvas{opacity:0;transition:opacity .48s ease}
+.nova-invite.gone>canvas{opacity:0;transition:opacity .52s ease}
 .nova-invite-say{position:absolute;left:0;right:0;top:73.6%;pointer-events:none}
 .nova-invite-say p{margin:0!important;padding:0;line-height:1.12;filter:drop-shadow(0 .25cqw .5cqw #0a0230)}
 .nova-invite-say .small{font-size:max(15px,2.55cqw);font-weight:400;letter-spacing:.012em;color:#f3e8ff}
@@ -341,34 +341,33 @@ dialog.nova-invite>canvas{position:fixed;inset:0;width:100vw;height:100dvh;max-w
 .nova-invite-say .w{display:inline-block;white-space:nowrap}
 .nova-invite-say .big .w{margin:0 .11em}
 .nova-invite-say .big .ask{font-size:.8em;margin-left:.06em}
-.nova-invite-say b{display:inline-block;font-weight:inherit;animation:nova-invite-letter .62s cubic-bezier(.2,1.5,.35,1) var(--in,0s) both}
-.nova-invite-say .big b{padding:.02em 0 .1em;background:linear-gradient(#fff 34%,#f0dcff 52%,#c08bff 62%,#ffd9fb 84%);-webkit-background-clip:text;background-clip:text;color:transparent;animation:nova-invite-letter .7s cubic-bezier(.2,1.5,.35,1) var(--in,0s) both,nova-invite-wave 4.6s ease-in-out calc(3.4s + var(--n)*.07s) infinite}
+.nova-invite-say b{display:inline-block;font-weight:inherit;animation:nova-invite-letter .9s ease-out var(--in,0s) both}
+.nova-invite-say .big b{padding:.02em 0 .1em;background:linear-gradient(#fff 34%,#f0dcff 52%,#c08bff 62%,#ffd9fb 84%);-webkit-background-clip:text;background-clip:text;color:transparent;animation:nova-invite-letter 1s ease-out var(--in,0s) both}
 .nova-invite-say .big i{flex:none;position:relative;width:15cqw;height:max(2px,.24cqw);margin:.1em 1.6cqw 0;background:linear-gradient(90deg,#fff0,#d99cff 45%,#fff3e0);clip-path:polygon(0 50%,100% 0,100% 100%);animation:nova-invite-rule .8s ease 2.1s both;transform-origin:100% 50%}
 .nova-invite-say .big i:last-child{background:linear-gradient(270deg,#fff0,#d99cff 45%,#fff3e0);clip-path:polygon(100% 50%,0 0,0 100%);transform-origin:0 50%}
 .nova-invite-row{position:absolute;left:0;right:0;top:87.4%;display:flex;gap:1.6cqw;justify-content:center}
 .nova-invite-row button{
  position:relative;display:block;flex:none;width:max(158px,33cqw);height:auto;aspect-ratio:552/176;min-width:0;min-height:0;margin:0;padding:0;border:0!important;border-radius:0;background:none!important;box-shadow:none!important;outline:0!important;cursor:pointer;overflow:visible;
- clip-path:none;animation:nova-invite-pop .55s cubic-bezier(.2,1.5,.4,1) both;transition:transform .24s cubic-bezier(.2,1.6,.4,1),filter .24s;filter:drop-shadow(0 .4cqw .7cqw #05011acc);-webkit-tap-highlight-color:transparent;
+ clip-path:none;animation:nova-invite-pop .8s ease-out both;transition:transform .35s ease-out,filter .35s ease-out;filter:drop-shadow(0 .4cqw .7cqw #05011acc);-webkit-tap-highlight-color:transparent;
 }
 .nova-invite-row img{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
 .nova-invite-row i{position:absolute;left:1.6%;right:2.6%;top:10.5%;bottom:22.4%;clip-path:polygon(0 50%,12% 0,90% 0,100% 50%,90% 100%,12% 100%);overflow:hidden;pointer-events:none;opacity:0;transition:opacity .2s;background:radial-gradient(ellipse at 50% 60%,#ffd6f63d,#ffd6f600 70%)}
 .nova-invite-row i::before{content:"";position:absolute;inset:0;background:linear-gradient(105deg,#fff0 38%,#fff5fd6b 50%,#fff0 62%);transform:translateX(-100%)}
 .nova-invite-row .nova-invite-yes{animation-delay:2.35s}
 .nova-invite-row .nova-invite-no{animation-delay:2.5s}
-.nova-invite-row button:hover,.nova-invite-row button:focus-visible{transform:translateY(-.4cqw) scale(1.05);filter:brightness(1.16) drop-shadow(0 0 1.1cqw #ff8fe8)}
+.nova-invite-row button:hover,.nova-invite-row button:focus-visible{transform:scale(1.03);filter:brightness(1.16) drop-shadow(0 0 1.1cqw #ff8fe8)}
 .nova-invite-row .nova-invite-no:hover,.nova-invite-row .nova-invite-no:focus-visible{filter:brightness(1.22) drop-shadow(0 0 1.1cqw #8fa8ff)}
 .nova-invite-row button:hover i,.nova-invite-row button:focus-visible i{opacity:1}
 .nova-invite-row button:hover i::before,.nova-invite-row button:focus-visible i::before{animation:nova-invite-sweep 1.7s ease-in-out infinite}
-.nova-invite-row button:active{transform:translateY(.2cqw) scale(.98)}
+.nova-invite-row button:active{transform:scale(.99)}
 .nova-invite.yes .nova-invite-say,.nova-invite.no .nova-invite-say,.nova-invite.yes .nova-invite-row,.nova-invite.no .nova-invite-row{opacity:0;transform:translateY(1.6cqw) scale(.96);transition:opacity .28s ease .08s,transform .34s ease .05s;pointer-events:none}
 .nova-invite.plain{background:#1b0c44!important;border-radius:28px;width:min(94vw,560px)}
 .nova-invite.plain .nova-invite-stage{aspect-ratio:auto;padding:30px 20px}
 .nova-invite.plain .nova-invite-say,.nova-invite.plain .nova-invite-row{position:static;margin-bottom:18px}
 .nova-invite.still *,.nova-invite.still::backdrop{animation:none!important;transition:none!important}
 @keyframes nova-invite-in{from{opacity:0}}
-@keyframes nova-invite-letter{from{opacity:0;transform:translateY(.55em) scale(.6);filter:blur(5px)}}
-@keyframes nova-invite-wave{0%,18%,100%{transform:none;filter:none}8%{transform:translateY(-.07em);filter:brightness(1.35)}}
+@keyframes nova-invite-letter{from{opacity:0;transform:translateY(.18em);filter:blur(4px)}}
 @keyframes nova-invite-rule{from{opacity:0;transform:scaleX(0)}}
-@keyframes nova-invite-pop{from{opacity:0;transform:translateY(1.8cqw) scale(.7) rotateX(70deg)}}
+@keyframes nova-invite-pop{from{opacity:0;transform:translateY(1cqw)}}
 @keyframes nova-invite-sweep{60%,100%{transform:translateX(100%)}}
 @media(max-width:620px){.nova-invite-row{top:91%}}
