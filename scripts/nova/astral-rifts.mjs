@@ -65,27 +65,28 @@ export function stopRifts(){settle();strip();bonds.clear();casts.clear();}
 const grid=()=>canvas.dimensions?.size??canvas.grid.size;
 const centre=t=>{const g=grid();return {x:t.center.x/g,y:t.center.y/g,r:Math.max(t.w,t.h)/2/g};};
 const number=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return h%997;};
-// Two chains, each from one tear to the tear across from it: where, how long, how it is turned. For a creature two squares wide.
-const PAIRS=[[4.10,-.442,2.9,-1.15],[3.55,.656,2.5,.95]];
-const SIZE=.46,WELL=.72;
+// The tears stand close about the creature: where, how long, how far off the tangent. One chain runs from the first through
+// to the second; a second chain comes out of the third and closes behind its back. In a crowd there are only the first two.
+const TEARS=[[-.44,1.75,.5],[Math.PI-.44,1.75,.5],[-1.86,1.6,-.35]],GAP=.95,HAUL=.45;
+const SIZE=.46,WELL=.66;
 /** Tears round one creature, turned so that they keep clear of other creatures and of other tears. */
 function lay(b,few){
- const rs=b.rs=Math.max(.2,b.r)**.6,others=canvas.tokens.placeables.filter(t=>t.id!==b.id&&t.visible).map(centre);
+ const rs=b.rs=Math.max(.2,b.r)**.6,others=canvas.tokens.placeables.filter(t=>t.id!==b.id&&t.visible).map(centre),list=few?TEARS.slice(0,2):TEARS;
  const near=[...bonds.values()].filter(o=>o!==b).flatMap(o=>o.rifts.map(r=>({x:o.x+r.x,y:o.y+r.y,len:r.len})));
  const area=canvas.dimensions?.rect,g=grid();let best=null;
- for(const f of [1,.84,.7,.56])for(let k=0;k<16;k++){
-  const turn=(k%2?-1:1)*Math.ceil(k/2)*TAU/2/16,L=[];let cost=.12*Math.abs(turn)+1.1*(1-f);
-  for(const [d,a,len,rot] of PAIRS.slice(0,few?1:2))for(const s of [0,Math.PI])L.push({x:Math.cos(a+turn+s)*d*rs*f,y:Math.sin(a+turn+s)*d*rs*f,len:len*rs*lerp(.62,1,(f-.56)/.44),rot:rot+turn});
-  for(const r of L){
-   const x=b.x+r.x,y=b.y+r.y;
-   for(const o of others)cost+=1.6*Math.max(0,1-(V(x-o.x,y-o.y)-o.r)/(r.len*.55));
-   for(const o of near)cost+=1.3*Math.max(0,1-V(x-o.x,y-o.y)/((r.len+o.len)*.5));
-   if(area&&(x*g<area.x||y*g<area.y||x*g>area.x+area.width||y*g>area.y+area.height))cost+=.8;
+ for(const f of [1,.8])for(let k=0;k<24;k++){
+  const turn=(k%2?-1:1)*Math.ceil(k/2)*TAU/24,d=b.r+GAP*rs*lerp(.8,1,(f-.8)/.2);let cost=.10*Math.abs(turn)+1.5*(1-f);
+  const L=list.map(([a,len,tilt],i)=>({x:Math.cos(a+turn)*d,y:Math.sin(a+turn)*d,len:len*rs*f,rot:a+turn+Math.PI/2+tilt+.7*(hash(b.seed+i*5)-.5)}));
+  for(const r of L)for(const e of [-.33,0,.33]){                   // along the whole of it, not only its middle
+   const x=b.x+r.x+Math.cos(r.rot)*r.len*e,y=b.y+r.y+Math.sin(r.rot)*r.len*e;
+   for(const o of others)cost+=.9*Math.max(0,1-(V(x-o.x,y-o.y)-o.r*.8)/(.45*rs+.1));
+   for(const o of near)cost+=.6*Math.max(0,1-V(x-o.x,y-o.y)/((r.len+o.len)*.45));
+   if(area&&(x*g<area.x||y*g<area.y||x*g>area.x+area.width||y*g>area.y+area.height))cost+=.3;
   }
   if(!best||cost<best.cost)best={cost,L,turn};
  }
- b.rifts=best.L.map((r,i)=>({...r,seed:i*3.7+13+b.seed%41}));b.lines=few?[[0,1]]:[[0,1],[2,3]];
- b.dir=best.turn+.72;b.half=Math.max(...b.rifts.map(r=>V(r.x,r.y)+r.len*.5))+1.5;b.at={x:b.x,y:b.y};
+ b.near=.62*rs;b.rifts=best.L.map((r,i)=>({...r,seed:i*3.7+13+b.seed%41}));b.lines=few?[[0,1]]:[[0,1],[2,-1]];
+ b.dir=best.turn+1.1;b.half=Math.max(...b.rifts.map(r=>V(r.x,r.y)+r.len*.5))+1.5*b.near+.25;b.at={x:b.x,y:b.y};
 }
 const LIMIT=16,room=()=>LIMIT-bonds.size;
 function bind(id,beats,born,loud,few=false){
@@ -101,7 +102,7 @@ export function castRifts({id,shape,ids,nova,age=0}){
  const g=grid(),born=seconds()-age,targets=ids.filter(i=>canvas.tokens.get(i)&&!bonds.has(i));
  for(const i of ids)if(bonds.has(i)){const b=bonds.get(i);b.act={kind:"renew",at:born+BEATS.lock-b.born};}
  casts.set(id,{id,born,ids,nova,view:null,x:shape.end.x/g,y:shape.end.y/g,r:shape.r/g,from:{x:shape.source.x/g,y:shape.source.y/g}});
- targets.forEach(i=>bind(i,BEATS,born,true,targets.length>4));
+ targets.forEach(i=>bind(i,BEATS,born,true,targets.length+bonds.size>2));
  return true;
 }
 /** An Escape check has been rolled. Returns how many chains hold it and the clock its sounds go by, or null when it is not drawn here. */
@@ -131,7 +132,7 @@ export function holdRifts(held){
    const p=centre(b.token);if(!b.act&&age>b.beats.lock+.5&&Math.hypot(p.x-b.at.x,p.y-b.at.y)>.55){letGo(b.id);}
   }else if(!b.act&&(b.last?t-b.last>.7:age>b.beats.lock+4)){ended||=!!b.last&&seenHere(b);letGo(b.id);}   // time for the message that says how it ended
  }
- for(const id of held)if(!bonds.has(id))bind(id,QUIET,t,false);
+ for(const id of held)if(!bonds.has(id))bind(id,QUIET,t,false,held.size>2);
  for(const c of [...casts.values()])if(t-c.born>4){c.view?.destroy();casts.delete(c.id);}
  return ended;
 }
@@ -146,11 +147,11 @@ function moment(b){
  const haul=fail>=0?keys(FAIL,fail):win>=0?keys(WIN,win):0,quake=fail>=0&&fail<FAIL_HIT||win>=0&&win<WIN_BURST?Math.max(0,haul):0;
  const lock=kind==="renew"&&b.act?b.act.at:B.lock,sh=.03*quake,jolt=b.loud?ring(t,lock,7,9)*.05:0;
  return {t,fail,win,free,haul,q:quake,lock,hit:fail>=0?fail-FAIL_HIT:-1,burst:win>=0?win-WIN_BURST:-1,
-  x:(Math.cos(b.dir)*.8*haul+Math.sin(t*67)*sh+jolt)*b.r,y:(Math.sin(b.dir)*.8*haul+Math.cos(t*73)*sh+jolt*.6)*b.r,turn:-.05*Math.sin(t*21)*quake+.06*haul*Math.sin(t*3.1)};
+  x:(Math.cos(b.dir)*HAUL*haul+Math.sin(t*67)*sh+jolt)*b.r,y:(Math.sin(b.dir)*HAUL*haul+Math.cos(t*73)*sh+jolt*.6)*b.r,turn:-.05*Math.sin(t*21)*quake+.06*haul*Math.sin(t*3.1)};
 }
 /** Once and a half round the body in depth: z<0 is behind it. a starts on the side that faces the tear. */
-function wind(m,r,to,h0,h1,dir){
- const turns=1.5,sq=.16,n=54,c=Math.cos(to),q=Math.sin(to),P=[];
+function wind(m,r,to,h0,h1,dir,turns=1.5){
+ const sq=.16,n=54,c=Math.cos(to),q=Math.sin(to),P=[];
  for(let i=0;i<=n;i++){
   const u=i/n,a=u*turns*TAU,h=lerp(h0,h1,u),z=Math.sin(a)*dir,R=Math.sqrt(1.13**2-h*h)*m.tight*(z<0?.985:1),X=Math.cos(a)*R,Y=h+z*R*sq;
   P.push([m.x+(X*c-Y*q)*r,m.y+(X*q+Y*c)*r,z*R*Math.sqrt(1-sq*sq)*r]);
@@ -184,16 +185,16 @@ function binding(b,m){
  const pitch=2*(TOOTH+ROUND-THICK)*size;
  b.lines.forEach(([from,to],ci)=>{
   const R=b.rifts[from],E=b.rifts[to],t0=B.out+.06*ci,go=lin(t0,B.lock-.10,t),n=b.lines.length;if(go<=0||over>1.5||m.free>.7)return;
-  const Q=measure(soft([[R.x,R.y,0],...wind(m,TR,Math.atan2(R.y,R.x),-.12,.12,ci?-1:1),[E.x,E.y,0]])),tip=go**1.25*(2.25-1.25*go)*Q.len;
+  const Q=measure(soft([[R.x,R.y,0],...wind(m,TR,Math.atan2(R.y,R.x),-.12,.12,ci?-1:1,E?1.5:1.25),...(E?[[E.x,E.y,0]]:[])])),tip=go**1.25*(2.25-1.25*go)*Q.len;
   const k=m.win>=0?m.win-WIN_SNAPS[3-n+ci]:-1,home=k>0?inn(lin(.04,.80,k),1.7):0,slide=m.free>=0?inn(lin(0,.66,m.free),1.7):0,N=Math.floor(Q.len/pitch);
   for(let i=0;i<=N;i++){
-   let d=(i+.35)*pitch;if(d>tip)continue;const u=d/Q.len,first=u<.5;if(slide)d=first?d*(1-slide):Q.len-(Q.len-d)*(1-slide);
+   let d=(i+.35)*pitch;if(d>tip)continue;const u=d/Q.len,first=!E||u<.5;if(slide)d=first?d*(1-slide):Q.len-(Q.len-d)*(1-slide);
    let [x,y,z]=Q.at(d);const p=Q.at(d-pitch*.42),q=Q.at(d+pitch*.42);let a=Math.atan2(q[1]-p[1],q[0]-p[0]),flat=Math.min(1,V(q[0]-p[0],q[1]-p[1])/(pitch*.84)),A=1,sc=1,turn=0;
    const wav=((1-ph(B.lock-.35,B.lock,t))*.20*Math.sin(d/TR*2.6-t*9+ci*2)*Math.sin(Math.PI*u)+.035*m.q*Math.sin(d/TR*9+t*60)+.06*loud*(t>m.lock?Math.exp(-(t-m.lock)*6)*Math.sin(d/TR*7+t*50):0)+(hit>0?.07*Math.exp(-hit*6)*Math.sin(d/TR*7+t*50):0))*TR;
    x-=Math.sin(a)*wav;y+=Math.cos(a)*wav;
    if(k>0){                                                          // it has snapped: one half lashes home, the other flies apart
     const h=hash(i*3+ci*17),h2=hash(i*7+ci*5);
-    if(u>.45){const e=out(lin(0,.95,k),2.4),w=Math.atan2(y-m.y,x-m.x)+(h2-.5)*.5;x+=Math.cos(w)*(1.1+2.3*h)*e*RS;y+=Math.sin(w)*(1.1+2*h)*e*RS;turn=(h-.5)*9*e;sc=1-inn(lin(.25,.95,k),1.6);z=1;}
+    if(u>.45){const e=out(lin(0,.95,k),2.4),w=Math.atan2(y-m.y,x-m.x)+(h2-.5)*.5;x+=Math.cos(w)*(.6+1.3*h)*e*RS;y+=Math.sin(w)*(.6+1.1*h)*e*RS;turn=(h-.5)*9*e;sc=1-inn(lin(.25,.95,k),1.6);z=1;}
     else{d*=1-home;const c=Q.at(d),f=Q.at(d+pitch*.4),w=.22*u*(1-home)*TR;x=c[0]+Math.sin(d*5-t*26)*w;y=c[1]+Math.cos(d*5-t*26)*w;a=Math.atan2(f[1]-c[1],f[0]-c[0]);sc=1-inn(home)*.9;}
    }
    if(slide)sc*=1-.9*inn(slide);
@@ -206,16 +207,16 @@ function binding(b,m){
   if(k>0&&k<.6){const [x,y]=Q.at(Q.len*.6),q=k/.6;for(let i=0;i<9;i++){const w=i/9*TAU+hash(i+ci),e=(.2+1.3*out(q)*(.5+.6*hash(i*3)))*TR;lights.push([x+Math.cos(w)*e,y+Math.sin(w)*e,w,1,.16*(1-q)*TR,0,.022*(1-q)+.002,0,0,.1+.5*hash(i),1,0]);}}
  });
  // light struck off at the three great beats
- if(b.loud||m.lock!==B.lock)strike(lights,m.x,m.y,lin(m.lock,m.lock+.6,t),26,1.7,.95,TR);
- strike(lights,m.x,m.y,m.fail>=0?lin(0,.55,hit):0,20,1.5,.95,TR);strike(lights,m.x,m.y,lin(0,1,over),54,3.6,.7,TR);
+ if(b.loud||m.lock!==B.lock)strike(lights,m.x,m.y,lin(m.lock,m.lock+.6,t),22,1.1,.95,TR);
+ strike(lights,m.x,m.y,m.fail>=0?lin(0,.55,hit):0,20,1.0,.95,TR);strike(lights,m.x,m.y,lin(0,1,over),44,2.2,.7,TR);
  // how space bends: a well at the creature, and a ring on each beat
  const calm=m.free>=0?1-ph(.3,1.1,m.free):1,live=ph(B.open-.05,B.open+.5,t)*(over>0?1-ph(.4,1.2,over):calm);
  const wk=WELL*Math.sqrt(TR)*(.55*ph(B.open-.05,B.open+.6,t)+.45*ph(B.lock-.4,B.lock+.05,t))*(1+.5*m.q+.4*Math.max(0,ring(t,m.lock,3,4))*loud+(hit>0?.8*Math.exp(-hit*5):0))*(over>0?1-ph(0,.7,over):calm)-(over>0?.45*bump(0,.7,over):0);
- wells.push([m.x*.8,m.y*.8,-1.9*RS,wk]);
+ wells.push([m.x*.8,m.y*.8,-1.25*RS,wk]);
  const wave=(k,R,a)=>{if(k>0&&k<1)wells.push([m.x,m.y,(.3+R*out(k,1.6))*RS,a*(1-k)**1.2]);};
- if(b.loud||m.lock!==B.lock){wave(lin(m.lock,m.lock+1,t),5,.34);wave(lin(m.lock+.12,m.lock+1.1,t),4,.18);}
- if(m.fail>=0)wave(lin(0,.9,hit),5,.34);wave(lin(0,1.2,over),6.5,.5);wave(lin(.14,1.3,over),5,.3);
- return {rA,rB,links,lights,wells,T:[m.x*.8,m.y*.8,live,0],dim:.85*live,rs:RS,half:b.half,body:[m.x,m.y,TR]};
+ if(b.loud||m.lock!==B.lock){wave(lin(m.lock,m.lock+1,t),2.8,.26);wave(lin(m.lock+.12,m.lock+1.1,t),2.2,.14);}
+ if(m.fail>=0)wave(lin(0,.9,hit),2.8,.26);wave(lin(0,1.2,over),3.6,.38);wave(lin(.14,1.3,over),2.8,.22);
+ return {rA,rB,links,lights,wells,T:[m.x*.8,m.y*.8,live,0],dim:.85*live,rs:.66*RS,near:b.near,half:b.half,body:[m.x,m.y,TR]};
 }
 /** The cast itself: a stream of starlight from Nova, and space ringing like a struck bell where it lands. */
 function casting(c,t){
@@ -224,7 +225,7 @@ function casting(c,t){
  if(n?.visible&&cs<1)for(let i=0;i<14;i++){const u=ph(0,1,sat(cs*1.35-i*.025)),x=lerp(fx,0,u),y=lerp(fy,0,u)-Math.sin(Math.PI*u)*up,a=Math.atan2(-fy-up*Math.PI*Math.cos(Math.PI*u),-fx);lights.push(i?[x,y+.05*Math.sin(i*4+u*12),a,1,.26,0,.03*(1-i/15),0,0,.05+i*.06,1,0]:[x,y,0,1,.42,0,0,0,1,.05,1,0]);}
  strike(lights,0,0,lin(burst,burst+.7,t),30,2.6,.3,Math.max(.5,k));
  const w=lin(burst,burst+1,t),v=lin(burst+.12,burst+1.2,t);if(w>0&&w<1)wells.push([0,0,.3+c.r*1.15*out(w,1.6),.30*(1-w)**1.2]);if(v>0&&v<1)wells.push([0,0,.2+c.r*.8*out(v,1.6),.16*(1-v)**1.2]);
- return {rA:new Float32Array(16),rB:new Float32Array(16),links:[],lights,wells,T:[0,0,0,0],dim:0,rs:1,half:c.r*1.3+1,body:[0,0,.01]};
+ return {rA:new Float32Array(16),rB:new Float32Array(16),links:[],lights,wells,T:[0,0,0,0],dim:0,rs:1,near:1,half:c.r*1.3+1,body:[0,0,.01]};
 }
 const seenHere=b=>!b.token.destroyed&&b.token.visible;
 const darkness=()=>sat(canvas.environment?.darknessLevel??canvas.darknessLevel??canvas.scene?.environment?.darknessLevel??0);

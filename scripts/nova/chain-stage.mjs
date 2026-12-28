@@ -79,7 +79,7 @@ export function createStage(renderer,{quality="high"}={}){
    this.back=still(new PIXI.Container());this.front=still(new PIXI.Container());
    this.all=canWarp?swarm():null;this.behind=swarm();this.before=swarm();this.lights=swarm();this.kind=-1;
    const pal=new Float32Array(21),slip=new Float32Array(2),tok=new Float32Array(3);
-   this.u={uT:0,pal,uW:blank,uF:copy,uFull:new Float32Array(2),uRect:new Float32Array(4),uBox:new Float32Array(4),rA:new Float32Array(16),rB:new Float32Array(16),wl:new Float32Array(32),T:new Float32Array(4),uBody:new Float32Array(48),uKeep:new Float32Array(48),uDim:0,uGlow:0,uHasFloor:1,uRS:1};
+   this.u={uT:0,pal,uW:blank,uF:copy,uFull:new Float32Array(2),uRect:new Float32Array(4),uBox:new Float32Array(4),rA:new Float32Array(16),rB:new Float32Array(16),wl:new Float32Array(32),T:new Float32Array(4),uBody:new Float32Array(48),uKeep:new Float32Array(48),uDim:0,uGlow:0,uHasFloor:1,uRS:1,uS:1};
    const one=(extra={})=>({uT:0,pal,uSlip:slip,...extra});
    if(canWarp){this.warpTo=PIXI.RenderTexture.create({width:16,height:16,resolution:1,type:PIXI.TYPES.HALF_FLOAT,format:PIXI.FORMATS.RGBA,scaleMode:PIXI.SCALE_MODES.LINEAR});this.warp=mesh(this.all.geometry,P.warp(),one());this.warp.blendMode=PIXI.BLEND_MODES.ADD;}
    this.rear=mesh(this.behind.geometry,P.body(),one());
@@ -96,15 +96,15 @@ export function createStage(renderer,{quality="high"}={}){
    this.ground._render=function(r){const got=takeFloor(r,self.box,self.u);if(got===null)return;this.shader.uniforms.uHasFloor=got?1:0;draw.call(this,r);};
    this.back.addChildAt(this.ground,0);this.front.addChildAt(this.glow,0);
   }
-  /** d: {x,y in pixels of the scene, grid, elevation, t, look, box, rA, rB, wells, T, dim, dark, bodies, keep, rs, links, lights, body:[x,y,r]} */
+  /** d: {x,y in pixels of the scene, grid, elevation, t, look, box, rA, rB, wells, T, dim, dark, bodies, keep, rs, near, links, lights, body:[x,y,r]} */
   set(d){
    this.cracks(d.look.kind);
    if(this.back.parent!==canvas.primary||this.back.elevation!==d.elevation){this.back.parent?.removeChild(this.back);const b=primaryLayer(d.elevation);still(b);b.addChild(...this.back.removeChildren());this.back.destroy();this.back=b;}
    if(!this.front.parent){const f=still(frontLayer());f.addChild(...this.front.removeChildren());this.front.destroy();this.front=f;}
    for(const c of [this.back,this.front]){c.position.set(d.x,d.y);c.scale.set(d.grid);c.visible=true;}
-   const u=this.u;this.pal.set(d.look.pal);u.uT=d.t;u.uBox.set(d.box);u.rA.set(d.rA);u.rB.set(d.rB);u.wl.fill(0);d.wells.slice(0,8).forEach((q,i)=>u.wl.set(q,i*4));u.T.set(d.T);u.uDim=d.dim;u.uRS=d.rs;
+   const u=this.u;this.pal.set(d.look.pal);u.uT=d.t;u.uBox.set(d.box);u.rA.set(d.rA);u.rB.set(d.rB);u.wl.fill(0);d.wells.slice(0,8).forEach((q,i)=>u.wl.set(q,i*4));u.T.set(d.T);u.uDim=d.dim;u.uRS=d.rs;u.uS=d.near;
    u.uKeep.fill(0);d.keep.slice(0,12).forEach((q,i)=>u.uKeep.set(q,i*4));u.uBody.fill(0);d.bodies.slice(0,12).forEach((q,i)=>u.uBody.set(q,i*4));
-   for(const m of [this.ground,this.glow]){const s=m.shader.uniforms;for(const k of ["uT","uDim","uRS"])s[k]=u[k];}
+   for(const m of [this.ground,this.glow]){const s=m.shader.uniforms;for(const k of ["uT","uDim","uRS","uS"])s[k]=u[k];}
    this.glow.shader.uniforms.uGlow=d.dark;this.glow.visible=d.dark>.02;this.ground.visible=true;
    this.tok.set(d.body);
    // Only what is hidden by the creature itself has to lie under it.
