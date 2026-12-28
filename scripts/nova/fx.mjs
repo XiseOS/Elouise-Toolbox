@@ -464,11 +464,21 @@ function bind(c,points,since){
  }
 }
 const effect = {wake,laser,heal,bind,unbind};
+/** Lay a drawing right on the map: over the board, and under everything else on the page, such as windows, menus and a picture shared full screen. */
+export function overMap(layer){
+ const board=globalThis.canvas?.app?.view??document.querySelector("#board"),z=board?.isConnected?getComputedStyle(board).zIndex:"0";
+ layer.classList.add("nova-over-map");layer.style.zIndex=z==="auto"?"0":z;
+ if(!board?.isConnected){document.body.prepend(layer);return;}
+ let last=board;while(last.nextElementSibling?.classList.contains("nova-over-map"))last=last.nextElementSibling;
+ last.after(layer);
+}
+/** Is a picture being shown over the whole screen by Share Media? */
+const pictureShown=()=>!!document.querySelector("#shm-fullscreen:not(.folded)");
 export function playFX(kind,getPoints,base,elapsedMs=0,mute=false){
  if(!Object.hasOwn(effect,kind)||elapsedMs>=lengths[kind]*1000)return;
  preloadFX(base);const since=performance.now()-Math.max(0,elapsedMs);if(!mute&&loud(kind)>0)void sound(url(base,"sounds/"+clips[kind]),Math.max(0,elapsedMs),.68*loud(kind));
- const layer=document.createElement("canvas");layer.setAttribute("aria-hidden","true");layer.style.cssText="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:"+(kind==="wake"?2147483600:85);
- document.body.append(layer);const c=layer.getContext("2d");let id,closed=false;
+ const layer=document.createElement("canvas");layer.setAttribute("aria-hidden","true");layer.style.cssText="position:fixed;inset:0;width:100%;height:100%;pointer-events:none";
+ if(kind==="wake"&&!pictureShown()){layer.style.zIndex="2147483600";document.body.append(layer);}else overMap(layer);const c=layer.getContext("2d");let id,closed=false;
  const stop=()=>{closed=true;cancelAnimationFrame(id);layer.remove();};
  function draw(now){
   if(closed)return;

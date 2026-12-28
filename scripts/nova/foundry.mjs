@@ -9,7 +9,7 @@ import {escapeBonds,escapeState,offerFor,matchOffer} from "./escape.mjs";
 import {escapePanel} from "./escape-ui.mjs";
 import {allocations} from "./healing.mjs";
 import {showMenu,confirmEnd,prepareMenu,chooseBubbles,chooseChains} from "./ui.mjs";
-import {setChainVolume,preloadFX,playFX,playScore,drawAura,drawBonds} from "./fx.mjs";
+import {setChainVolume,preloadFX,overMap,playFX,playScore,drawAura,drawBonds} from "./fx.mjs";
 import {caption,drawAim,drawArrivals,drawBubbleChoices,drawChainChoice,ghost,marker,nova as novaPicture,route} from "./aim-look.mjs";
 import {bubbleShapes,chainShapes,powerShapes,tile,tripShapes} from "./aim-shapes.mjs";
 import {clearFloor,floorWorks,layFloor} from "./aim-floor.mjs";
@@ -703,7 +703,7 @@ function paint(ms){
  if(holdRifts(held))liftSound(.4);
  const tokens=canvas.tokens.placeables.filter(t=>t.visible&&(ready(t.document)||isPlaying(t.id)));
  if(!tokens.length&&liveOffer?.event.type!=="offer"&&aim?.kind!=="summon"){hud?.remove();hud=null;stopAim();close();clearFloor("nova");return;}
- if(!hud){hud=document.createElement("canvas");hud.style.cssText="position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:5";document.body.append(hud);}
+ if(!hud){hud=document.createElement("canvas");hud.style.cssText="position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none";overMap(hud);}
  const dpr=aim||liveOffer?Math.min(2,Math.max(1,devicePixelRatio||1)):1,W=Math.round(innerWidth*dpr),H=Math.round(innerHeight*dpr);   // sharp while choosing
  if(hud.width!==W||hud.height!==H){hud.width=W;hud.height=H;}
  const c=hud.getContext("2d");c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,innerWidth,innerHeight);
