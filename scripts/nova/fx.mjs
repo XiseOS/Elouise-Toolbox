@@ -269,7 +269,7 @@ function laser(c,points,t){
  }
  if(beam>.001){
   const reach=end*phase(1.9,2.0,t),half=r*beam,g=c.createLinearGradient(0,-half,0,half);
-  for(const [at,col] of [[0,"rgba(255,226,236,1)"],[.05,"rgba(226,92,214,.95)"],[.16,"rgba(52,18,120,.96)"],[.5,"rgba(8,4,28,.97)"],[.84,"rgba(52,18,120,.96)"],[.95,"rgba(226,92,214,.95)"],[1,"rgba(255,226,236,1)"]])g.addColorStop(at,col);
+  for(const [at,col] of [[0,"rgba(66,107,255,0)"],[.12,"rgba(96,60,255,.7)"],[.30,"rgba(236,86,214,.9)"],[.44,"rgba(255,226,240,1)"],[.5,"rgba(255,255,255,1)"],[.56,"rgba(255,226,240,1)"],[.70,"rgba(236,86,214,.9)"],[.88,"rgba(96,60,255,.7)"],[1,"rgba(66,107,255,0)"]])g.addColorStop(at,col);
   c.fillStyle=g;c.beginPath();c.moveTo(0,-orb*.6);c.quadraticCurveTo(r*.6,-half,r*1.6,-half);c.lineTo(Math.max(r*1.6,reach),-half);c.lineTo(Math.max(r*1.6,reach),half);c.lineTo(r*1.6,half);c.quadraticCurveTo(r*.6,half,0,orb*.6);c.closePath();c.fill();
   c.lineWidth=1.6;for(let i=0;i<34;i++){const u=fraction(hash(i)+t*(1.6+hash(i+50))),y=(hash(i+9)-.5)*1.5*half,l=r*(.4+.6*hash(i+20)),x=u*reach;c.strokeStyle=rgba(i%4?pearl:gold,.75*beam*Math.sin(Math.PI*u));c.beginPath();c.moveTo(x,y);c.lineTo(Math.min(reach,x+l),y);c.stroke();}
  }

@@ -3,7 +3,7 @@ import {bubbleLimit} from "./healing.mjs";
 import {buttons as choices,design,paintBase,paintMenu,createPerformance,samplePerformance} from "./reactions.mjs";
 const asset = name => new URL("../../assets/nova/"+name, import.meta.url).href;
 const powers = [
-  {id:"laser",name:"Space Laser",cost:"3 actions",range:"100 × 15 ft",art:"laser-card.webp",detail:"Aim in any direction. Nova crushes space into a small black hole in front of her, which swells twice and lets go a fixed beam through every creature in its path for 12d6 force damage.",save:"Basic Reflex · DC 36"},
+  {id:"laser",name:"Space Laser",cost:"3 actions",range:"100 × 15 ft",art:"laser-card.webp",detail:"Aim in any direction. Nova crushes space into a small black hole in front of her, which swells twice and bursts into a fixed beam through every creature in its path for 12d6 force damage.",save:"Basic Reflex · DC 36"},
   {id:"heal",name:"Healing Bubble",cost:"2 actions",range:"60 ft",art:"heal-card.webp",detail:"Restore 6d8 + 15 HP to each of two creatures, or click one twice to double the roll. Healing stops at maximum HP."},
   {id:"bind",name:"Astral Chains",cost:"2 actions",range:"60 ft",art:"bind-card.webp",detail:"Everyone in the 20 ft circle is bound through their next turn. A captive can spend 1 action to Escape with Athletics, Acrobatics or an unarmed check.",save:"No initial save · Escape DC 36"},
   {id:"passage",name:"Star Passage",cost:"2 actions",range:"Anywhere on this map",art:"passage-card.webp",detail:"Choose one or two willing characters. Mark an open tile for each. Their players can accept, change the tile or decline. Nova stays behind.",save:"One or two travelers · 2 actions total"},

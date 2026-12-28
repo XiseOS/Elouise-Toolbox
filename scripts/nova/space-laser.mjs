@@ -7,19 +7,19 @@ import {HOLE_FRAG,PALETTE,REACH} from "./star-passage.mjs";
 import {powers} from "./geometry.mjs";
 /** Seconds from the click. The beam leaves at the moment the rules apply. */
 export const LASER_BEATS=Object.freeze({first:.72,second:1.24,strain:1.34,fire:powers.laser.impact/1000,hold:1.12,heal:1.75,healed:5.6});
-const B=LASER_BEATS,TOTAL=B.fire+B.healed;
+const AHEAD=.44,B=LASER_BEATS,TOTAL=B.fire+B.healed;
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),seg=(t,a,b)=>clamp((t-a)/(b-a)),sm=v=>v*v*(3-2*v),outC=v=>1-(1-v)**3;
 const spring=(t,at)=>t<at?0:1-Math.exp(-7*(t-at))*Math.cos(11*(t-at));           // past its mark, back, and at rest
 /** Everything that moves, at t seconds. size: the radius of the orb in squares. */
 export function laserFrame(t){
  const a=t-B.fire,strain=seg(t,B.strain,B.fire)**1.6*(a<0?1:Math.exp(-12*a)),gone=sm(seg(a,B.hold,B.hold+.34));
  // it only ever grows: two leaps, a creep in between, and a last swelling it cannot hold
- const grown=.11*outC(seg(t,.04,.5))+.10*spring(t,B.first)+.14*spring(t,B.second)+.05*seg(t,.5,B.fire)+.19*seg(t,B.strain,B.fire)**2;
+ const grown=.11*outC(seg(t,.04,.5))+.10*spring(t,B.first)+.14*spring(t,B.second)+.05*seg(t,.5,B.fire)+.14*seg(t,B.strain,B.fire)**2;
  const size=grown*(a<0?1:.46+.54*Math.exp(-15*a))*(1-gone);
  return {
-  a,size,mass:outC(seg(t,.04,.45)),disc:outC(seg(t,.10,.60)),light:sm(seg(t,.03,.2))*(1+1.1*Math.exp(-9*Math.abs(t-B.first-.05))+1.3*Math.exp(-9*Math.abs(t-B.second-.05))+.25*seg(t,.5,B.strain)+1.1*strain)*(1-sm(seg(a,B.hold+.2,B.hold+.36))),
+  a,size,back:Math.max(0,AHEAD-.10-.62*grown),mass:outC(seg(t,.04,.45)),disc:outC(seg(t,.10,.60)),light:sm(seg(t,.03,.2))*(1+1.1*Math.exp(-9*Math.abs(t-B.first-.05))+1.3*Math.exp(-9*Math.abs(t-B.second-.05))+.25*seg(t,.5,B.strain)+1.1*strain)*(1-sm(seg(a,B.hold+.2,B.hold+.36))),
   spin:t*1.6+3*Math.max(0,t-B.first)+5*Math.max(0,t-B.second)**1.2,waves:[t-B.first,t-B.second,a],strain,power:.30*outC(seg(t,.04,.5))+.32*outC(seg(t,B.first,B.first+.2))+.48*outC(seg(t,B.second,B.second+.2))+.6*strain,cracked:t<B.second?0:outC(seg(t,B.second,B.second+.17))*(1+.45*seg(t,B.strain,B.fire)),
-  head:a<=0?0:1-(1-seg(a,0,.24))**1.5,width:a<=0?0:(1+.38*Math.exp(-a*9)*Math.cos(a*22))*(1-sm(seg(a,B.hold,B.hold+.30)))+.03*(1-seg(a,B.hold+.3,B.hold+.42)),beam:a<=0?0:1-sm(seg(a,B.hold+.18,B.hold+.42)),
+  head:a<=0?0:seg(a,0,.07),width:a<=0?0:(1+.20*Math.exp(-7*Math.max(0,a-.60))*seg(a,.56,.60))*(1-sm(seg(a,B.hold-.04,B.hold+.22)))+.025,beam:a<=0?0:1-sm(seg(a,B.hold+.32,B.hold+.40)),
   heat:a<=0?0:Math.exp(-Math.max(0,a-B.hold)*1.05),heal:(a-B.heal)/(B.healed-B.heal)
  };
 }
@@ -29,128 +29,172 @@ vec2 h2(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*vn(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return s;}
 const vec3 cBlue=vec3(.26,.42,1.),cArm=vec3(.56,.20,1.),cPink=vec3(1.,.34,.70),cGold=vec3(1.,.76,.42),cVoid=vec3(.020,.010,.060);`;
+const ROCKS=`
+#define HOLD ${B.hold.toFixed(3)}
+// stones thrown up by the blow and again when the ground splits. where: on the ground, squares from the orb along the beam | up: how high | big: radius, 0 when there is none
+void rock(float c,float sd,float wave,out vec2 where,out float up,out float big,out vec3 spin){vec2 id=vec2(c*2.+wave*57.,sd*3.+uSeed);float x0=(c+.5+.8*(h1(id)-.5))*.72,h=h1(id+3.),g=h1(id+5.);big=0.;up=0.;where=vec2(0.);spin=vec3(0.);
+ if(x0<.7||x0>uLen-.3||h1(id+9.)<.18+.20*wave)return;float t=uA-(wave<.5?.09+.14*x0/uLen+.10*g:HOLD+.37+.05*x0/uLen+.08*g);if(t<=0.||t>1.9)return;
+ float v=2.6+4.2*h*h,T=v/5.6,f=min(t,T),b=max(t-T,0.),T2=T*.42,f2=min(b,T2);up=v*f-5.6*f*f+max(v*.42*f2-5.6*f2*f2,0.);float go=(.30+1.35*g)*(1.-exp(-(f+f2*.5)*2.1));
+ where=vec2(x0+(h1(id+13.)-.15)*1.5*(f+f2*.4),sd*(uHalf*(.45+.40*h1(id+15.))+go));big=(.035+.16*pow(h1(id+17.),2.4))*smoothstep(0.,.06,t)*(1.-smoothstep(1.35,1.85,t));spin=vec3(g*6.+(f+f2*.5)*(5.+9.*h)*(g>.5?1.:-1.),g,h);}`;
 const VERT=`#version 300 es
 precision highp float;uniform mat3 projectionMatrix,translationMatrix;uniform vec4 uBox;in vec2 aVertexPosition;out vec2 l;
 void main(){l=uBox.xy+(aVertexPosition*.5+.5)*uBox.zw;gl_Position=vec4((projectionMatrix*translationMatrix*vec3(l,1.)).xy,0.,1.);}`;
 // l: squares from the orb, y down | q: the same, x the way it fires | uLen: how far the cracks run | uHalf: half the width of the beam
 const FLOOR=`#version 300 es
+#define WALLS 12
 precision highp float;precision highp int;in vec2 l;out vec4 o;
-uniform vec2 uDir,uFull;uniform vec4 uRect,uBody[16];uniform sampler2D uF;uniform float uLen,uHalf,uSeed,uT,uSize,uMass,uA,uHead,uBeam,uHeat,uHeal,uGlow,uHasFloor,uStrain,uPower,uCrack;uniform vec3 uWave;
-${NOISE}
+uniform vec2 uDir,uFull;uniform vec4 uRect,uBody[16];uniform sampler2D uF;uniform float uLen,uHalf,uSeed,uT,uSize,uMass,uA,uHead,uBeam,uHeat,uHeal,uGlow,uHasFloor,uStrain,uPower,uCrack,uBack,uWidth;uniform vec3 uWave;
+${NOISE}${ROCKS}
 float lin(float x,float s){float i=floor(x),f=fract(x);return mix(h1(vec2(i,s)),h1(vec2(i+1.,s)),f);}      // straight between points: broken, not wavy
 // the ground as pieces: which one this is, its middle, and how far its nearest edge is
-const float SZ=1.75;
+const float SZ=1.55;
 void piece(vec2 q,out vec2 id,out vec2 mid,out float edge){vec2 g=q*SZ+uSeed*3.,n=floor(g),f=fract(g),mg=vec2(0.),mr=vec2(0.);float b=9.;
  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 c=vec2(i,j),r=c+.02+.96*h2(n+c)-f;float d=dot(r,r);if(d<b){b=d;mr=r;mg=c;}}
  edge=9.;for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){vec2 c=mg+vec2(i,j),r=c+.02+.96*h2(n+c)-f;if(dot(mr-r,mr-r)>.0001)edge=min(edge,dot(.5*(mr+r),normalize(r-mr)));}
  id=n+mg;mid=q+mr/SZ;edge/=SZ;}
-// how badly a piece is hurt, how much of it is broken away, and when it finds its way home
-void hurt(vec2 id,vec2 mid,out float m,out float gap,out float seal){float ay=abs(mid.y),h=h1(id+2.),h_=h1(id+9.),s=max(uA-.17*mid.x/uLen,0.);
- float lane=smoothstep(uHalf*1.35,uHalf*.55,ay+.35*(h-.5))*smoothstep(-.5,.5,mid.x)*smoothstep(uLen+.4,uLen-.4,mid.x),burst=1.-exp(-8.*s)*cos(12.*s);
- float ring=smoothstep(2.5,.4,length(mid)+.6*(h-.5))*uCrack*(.30+.22*uStrain),late=clamp(.50*(1.-ay/uHalf)+.22*h_,0.,.66),k=smoothstep(late,late+.30,uHeal);
- float axis=smoothstep(uHalf*.62,uHalf*.10,ay+.5*(h_-.5))*lane*burst;m=max(lane*burst,ring)*(1.-k);gap=m*(.012+.040*h)+axis*(1.-k)*(.05+.24*h);
- float z=(uHeal-late-.27)/.05;seal=max(lane,min(ring*2.,1.))*(exp(-z*z)+.35*smoothstep(-.5,.5,z)*exp(-max(z,0.)*.5))*step(.001,uHeal);}
-// what the second pulse breaks: jagged rays round the orb, joined here and there like struck glass
-float star(vec2 p){float R=length(p),an=atan(p.y,p.x),N=9.,v=(an/6.2832+.5)*N,f=floor(v),e=-9.,go=uCrack,sh=1.-smoothstep(0.,.75,uHeal*2.2);if(sh<=0.)return e;
- for(int i=-2;i<=2;i++){float c=mod(f+float(i),N),c2=mod(c+1.,N),j=h1(vec2(c,uSeed+61.)),th=(f+float(i)+.5+(j-.5)*.75)/N*6.2832-3.14159,th2=(f+float(i)+1.5+(h1(vec2(c2,uSeed+61.))-.5)*.75)/N*6.2832-3.14159;
-  float L=(1.0+1.35*h1(vec2(c,uSeed+67.)))*go,da=an-th,r=R*cos(da),y=R*sin(da)+(lin(R*3.3,c+uSeed)-.5)*.34*smoothstep(.2,.8,R);
-  if(cos(da)>0.){float w=(.055+.090*j)*(.6+.55*uStrain+.25*uBeam)*pow(clamp(1.-r/L,0.,1.),.7)*sh-.004;e=max(e,r>L?-length(vec2(y,r-L)):w-abs(y));
-   float b=.45+.35*j,sd=j>.5?1.:-1.,t=(r-L*b),yb=y-sd*t*.85+(lin(t*6.,c+90.)-.5)*.12,Lb=L*.34;if(t<0.)e=max(e,-length(vec2(y-0.,t)));else e=max(e,t>Lb?-length(vec2(yb*.76,t-Lb)):.034*(1.-t/Lb)*sh-abs(yb)*.76);}
-  float u=(an-th)/(th2-th);if(u>0.&&u<=1.&&h1(vec2(c,uSeed+71.))<.72){float rc=(.62+.75*h1(vec2(c,uSeed+73.)))*min(go,1.2),d=abs(R-rc-(lin(u*3.,c+uSeed+77.)-.5)*.30);e=max(e,(.020*step(rc,L)*sh-.002)-d);}
- }return e;}
+// the chasm along the beam. It splits as the beam strikes, bursts wide when the beam lets go, and is drawn shut from its far end back to Nova
+float zip(){return mix(uLen+3.8,-1.2,uHeal);}
+float openAt(float x){float s=max(uA-.09-.14*x/uLen,0.),k=max(uA-HOLD-.36-.05*x/uLen,0.);
+ float b=.42*(1.-exp(-9.*s)*cos(13.*s))+.58*(1.-exp(-9.*k)*cos(12.*k));return b*(1.-.35*uHeal)*smoothstep(-.25,.8,x)*smoothstep(uLen+.1,uLen-2.6,x)*pow(smoothstep(0.,3.4,zip()-x),.8);}
+float line(float x){return ((lin(x*.80,uSeed)-.5)*.95+(lin(x*2.6,uSeed+5.)-.5)*.30)*uHalf;}
+float wide(float x,float sd){return uHalf*(.07+.44*pow(lin(x*.62,uSeed+21.+sd),1.6)+.15*lin(x*2.1,uSeed+33.+sd)+.07*lin(x*6.3,uSeed+43.+sd));}
+// rays the second pulse breaks round the orb
+float star(vec2 p){float R=length(p),an=atan(p.y,p.x),N=8.,v=(an/6.2832+.5)*N,f=floor(v),e=-9.,sh=1.-smoothstep(.45,.98,uHeal);if(sh<=0.)return e;
+ for(int i=-1;i<=1;i++){float c=mod(f+float(i),N),j=h1(vec2(c,uSeed+61.)),th=(f+float(i)+.5+(j-.5)*.8)/N*6.2832-3.14159,L=(.95+1.25*h1(vec2(c,uSeed+67.)))*uCrack*(.4+.6*sh),da=an-th;if(cos(da)<=0.)continue;
+  float r=R*cos(da),y=R*sin(da)+(lin(R*2.9,c+uSeed)-.5)*.40*smoothstep(.15,.7,R)+(lin(R*8.,c+uSeed+3.)-.5)*.07,w=(.085+.13*j)*(.75+.55*uStrain+.25*step(.01,uA))*pow(clamp(1.-r/L,0.,1.),.85)*sh;
+  e=max(e,r>L?-length(vec2(y,r-L)):w-abs(y)-.003);
+  float b=L*(.35+.25*j),sd=j>.5?1.:-1.,t=r-b,Lb=L*.42;if(t>-.04){float yb=y-sd*t*.75+(lin(t*6.,c+90.)-.5)*.10;e=max(e,t>Lb?-length(vec2(yb*.8,t-Lb)):.55*w+.02*sh*(1.-t/Lb)-abs(yb)*.8-.012);}}
+ return e;}
+// above zero it is open; below, how far the nearest crack is
+float gThin;
+float rift(vec2 q){float e=-9.;gThin=0.;
+ if(uA>0.&&q.x>-1.&&q.x<uLen+1.){float op=openAt(q.x),y=q.y-line(q.x),sd=y>0.?1.:-1.;e=wide(q.x,sd)*op-abs(y)-.012*(1.-min(op*8.,1.));
+  float c=floor(q.x/1.25);for(int i=-2;i<=1;i++)for(int k=0;k<2;k++){float s_=k==0?1.:-1.;vec2 id=vec2(c+float(i),s_*3.+uSeed);if(h1(id)<.22)continue;
+   float x0=(c+float(i)+.15+.7*h1(id+7.))*1.25,ob=openAt(x0);if(ob<.02)continue;float t=(q.y-line(x0))*s_-wide(x0,s_)*ob*.35,L=uHalf*(.45+1.05*h1(id+11.))*min(ob*1.3,1.15),sl=.20+.95*h1(id+17.);if(t<0.)continue;
+   float lx=x0+t*sl+(lin(t*2.7,id.x*3.+s_)-.5)*.50*smoothstep(0.,.35,t)+(lin(t*8.,id.x+s_+9.)-.5)*.08,d=abs(q.x-lx)*.8,w=(.09+.15*h1(id+23.))*pow(clamp(1.-t/L,0.,1.),1.1)*ob;
+   e=max(e,t>L?-length(vec2(d,t-L)):w-d-.004);
+   float t2=t-L*.38,L2=L*.45;if(t2>0.){float l2=q.x-(x0+L*.38*sl+t2*(sl-1.5)+(lin(t2*5.,id.x+40.)-.5)*.16);d=abs(l2)*.65;e=max(e,t2>L2?-length(vec2(d,t2-L2)):.5*w+.015-d-.015);}}}
+ if(uCrack>0.&&dot(q,q)<14.){float z=star(q);if(z>e){e=z;gThin=1.;}}return e;}
 vec2 PP;vec3 pic(vec2 d){vec3 c=textureLod(uF,clamp(gl_FragCoord.xy+d*PP,uRect.xy+.5,uRect.zw-.5)/uFull,0.).rgb;return pow(c,vec3(2.2));}
-vec3 deep(vec2 q){vec3 c=cVoid*.30;for(int i=0;i<3;i++){float f=float(i);vec2 u=q*(.50+.35*f)+vec2(uT*.05*(1.+f),f*3.7+uSeed);float n=fbm(u+fbm(u*1.7)*.9);c+=mix(cArm,i==1?cPink:cBlue,vn(u*.8+4.))*pow(n,7.)*(3.0-.6*f);}
+vec3 deep(vec2 q){vec3 c=cVoid*.30;for(int i=0;i<3;i++){float f=float(i);vec2 u=q*(.50+.35*f)+vec2(uT*.05*(1.+f),f*3.7+uSeed);float n=fbm(u+fbm(u*1.7)*.9);c+=mix(cArm,i==1?cPink:cBlue,vn(u*.8+4.))*pow(n,6.)*(3.6-.7*f);}
  for(int i=0;i<2;i++){float f=float(i);vec2 u=q*(4.5+4.*f)+f*9.,k=floor(u),j=h2(k+uSeed);float d=length(fract(u)-.2-.6*j);c+=mix(vec3(1.),cBlue,.4*j.y)*exp(-d*d*mix(900.,150.,pow(j.y,5.)))*step(.66,h1(k+3.))*(.6+.4*sin(uT*3.+40.*j.x))*(.5+1.7*j.y*j.y);}return c;}
 void main(){
- PP=vec2(1./dFdx(l.x),1./dFdy(l.y));vec2 q=vec2(dot(l,uDir),dot(l,vec2(-uDir.y,uDir.x)));float R=length(l),ay=abs(q.y);
- float beside=length(vec2(max(max(-q.x,q.x-uLen),0.),ay));if(beside>uHalf*2.9&&R>5.4)discard;
- float rim=max(smoothstep(uHalf*2.85,uHalf*1.7,beside),smoothstep(5.3,3.6,R));
- vec2 off=vec2(0.),ux=uDir,uy=vec2(-uDir.y,uDir.x);vec3 lit=vec3(0.),over=vec3(0.);float al=0.,shade=1.;
+ PP=vec2(1./dFdx(l.x),1./dFdy(l.y));vec2 q=vec2(dot(l,uDir),dot(l,vec2(-uDir.y,uDir.x)));float ay=abs(q.y);vec2 lo=l+uDir*uBack;float R=length(lo);
+ float beside=length(vec2(max(max(-q.x,q.x-uLen),0.),ay));if(beside>uHalf*4.3&&R>5.4)discard;
+ float rim=max(smoothstep(uHalf*4.2,uHalf*2.6,beside),smoothstep(5.3,3.6,R));
+ vec2 off=vec2(0.),ux=uDir,uy=vec2(-uDir.y,uDir.x);vec3 lit=vec3(0.),over=vec3(0.),lamp=vec3(0.);float al=0.,shade=1.,sun=0.;
  // space leans into the orb
- float rs=max(uSize,.001),pull=uMass*smoothstep(.02,.2,uSize);vec2 dir=l/max(R,.02);
+ float rs=max(uSize,.001),pull=uMass*smoothstep(.02,.2,uSize);vec2 dir=lo/max(R,.02);
  off+=dir*rs*rs*(2.6+1.6*uPower)/(R+rs*.6)*pull*smoothstep(5.2,1.,R);shade*=1.-.62*pull*exp(-R*R/(rs*rs*18.));
  lit+=mix(cPink,cArm,smoothstep(rs,rs*5.,R))*exp(-R/(rs*2.6+.02))*.16*pull;
  off+=(vec2(vn(l*4.+uT*33.),vn(l*4.+9.-uT*31.))-.5)*.16*uStrain*smoothstep(3.6,.5,R);
  // each pulse rolls through the floor
  for(int i=0;i<3;i++){float a=uWave[i];if(a<=0.||a>1.1)continue;float g=float(i),r=(1.6+1.1*g)*(1.-exp(-a*2.6))*1.9,w=(R-r)/(.22+.30*a),k=exp(-w*w)*pow(1.-a/1.1,1.6);off+=dir*k*w*(.12+.17*g);lit+=mix(cPink,cArm,a)*k*(.05+.085*g);}
  if(uA>0.){
-  float x=clamp(q.x,0.,uLen),here=step(q.x/uLen,uHead)*smoothstep(-.5,.4,q.x)*smoothstep(uLen+.4,uLen-.6,q.x),sg=sign(q.y);
+  float x=clamp(q.x,0.,uLen),here=smoothstep(0.,.02,uA-.07-.13*q.x/uLen)*smoothstep(-.5,.4,q.x)*smoothstep(uLen+.4,uLen-.6,q.x),sg=sign(q.y);
   // the blow: the floor is thrown aside, and shivers while the beam holds
-  float s=max(uA-.17*x/uLen,0.),w=(ay-uHalf*(.35+2.4*(1.-exp(-s*3.2))))/(.22+.35*s),k=exp(-w*w)*exp(-s*3.)*here;off+=uy*sg*k*w*.42;lit+=mix(cPink,cBlue,smoothstep(0.,.5,s))*k*.30;
+  float s=max(uA-.07-.13*x/uLen,0.),w=(ay-uHalf*(.35+2.4*(1.-exp(-s*3.2))))/(.22+.35*s),k=exp(-w*w)*exp(-s*3.)*here;off+=uy*sg*k*w*.42;lit+=mix(cPink,cBlue,smoothstep(0.,.5,s))*k*.10;shade*=1.+k*w*1.1;
   off+=(vec2(vn(q*5.+uT*31.),vn(q*5.+9.-uT*29.))-.5)*.10*uBeam*here*smoothstep(uHalf*1.9,uHalf*.5,ay);
+  // it lights the place up, hard and close, and flickers
+  sun=here*uBeam*min(uWidth,1.15)*(.86+.14*sin(uT*61.)+.10*(vn(vec2(q.x*.7-uT*19.,uT*9.))-.5));float far=max(ay-uHalf*.35,0.);lamp+=(mix(cPink,cArm,smoothstep(.2,2.6,far))*3.4/(1.+far*far*1.1)+vec3(1.,.80,.72)*2.6*exp(-far*2.4))*sun;
+  float fs=max(uA-.07-.13*x/uLen,0.);lamp+=vec3(1.,.75,.8)*5.*exp(-fs*9.)*here*exp(-far*.55)*step(.001,fs);
+  float kick=max(uA-HOLD-.36,0.);lamp+=mix(cPink,cArm,.4)*3.2*exp(-kick*5.)*step(.001,kick)*exp(-far*.9)*smoothstep(-.5,.5,q.x)*smoothstep(uLen+.4,uLen-.6,q.x);
   // the beam is squeezed space: everything beside it is drawn in
   off+=uy*sg*.34*uBeam*here*exp(-max(ay-uHalf*.8,0.)*1.5);shade*=1.-.35*uBeam*here*exp(-max(ay-uHalf*.9,0.)*2.);
  }
- // everything it passes comes apart, hangs there, and slides home again
- if(uCrack>0.){vec2 id,mid;float d,m,gap,seal;piece(q,id,mid,d);hurt(id,mid,m,gap,seal);
-  if(m+seal>.001){vec2 j=h2(id+5.)-.5,rel=q-mid;float turn=(h1(id+17.)-.5)*.75*m+.05*uBeam*m*sin(uT*37.+j.x*40.),hot=clamp(max(uHeat*uHeat,uStrain*.6),0.,1.);
-   vec2 mv=(vec2(.10,sign(mid.y)*.10)*step(.01,uA)+j*.34)*m+vec2(-rel.y,rel.x)*turn+rel*(.10*m);off+=ux*mv.x+uy*mv.y;
-   vec2 lean=ux*j.x+uy*j.y;shade*=1.+clamp(dot(lean,vec2(-.8,1.3)),-.6,.6)*m;float in_=d-gap;
-   vec2 n=normalize(l-(ux*mid.x+uy*mid.y)+1e-4);float bev=smoothstep(.055,.0,in_)*min(m*2.,1.);shade*=1.+bev*dot(n,vec2(-.55,-.8))*.9;
-   float live=.12+1.5*pow(vn(q*1.5+uSeed+uT*.25),2.);
-   lit+=live*(mix(cArm,mix(cPink,cGold,.45),hot)*exp(-max(in_,0.)*46.)*(.08+1.15*hot)+mix(cArm,cPink,hot)*exp(-max(in_,0.)*11.)*(.015+.11*hot))*min(m*1.6,1.);
-   lit+=(mix(cPink,vec3(1.),.45)*exp(-d*70.)*.85+cArm*exp(-d*13.)*.16)*seal;
-   if(in_<0.&&gap>.001){vec2 up=l+vec2(0.,-.085),qu=vec2(dot(up,uDir),dot(up,uy)),id2,mid2;float d2,m2,g2,s2;piece(qu,id2,mid2,d2);hurt(id2,mid2,m2,g2,s2);float wall=smoothstep(-.006,.012,d2-g2);
-    vec3 c=mix(deep(q*1.05-l*.14),mix(cArm*.16,mix(cPink,cGold,.3)*.75,hot)*(.45+.8*vn(l*vec2(16.,5.))),wall);c+=mix(cArm,mix(cPink,cGold,.4),hot)*exp(in_*55.)*(.10+.95*hot)*live;over=c;al=smoothstep(0.,.014,-in_);}}}
- if(uCrack>0.&&R<4.4){float e=star(l),n=max(-e,0.),hot=clamp(.55+.5*uStrain+.2*sin(uT*21.+R*5.),0.,1.)*(uA>0.?uHeat:1.),on=1.-smoothstep(0.,.75,uHeal*2.2);
-  off+=dir*exp(-n*6.)*.07*on;shade*=1.-.35*exp(-n*5.)*on;lit+=(mix(cArm,cPink,hot)*exp(-n*11.)*(.03+.17*hot)+mix(cPink,mix(cGold,vec3(1.),.5),hot)*exp(-n*70.)*(.20+.95*hot))*on;
-  if(e>0.){vec3 c=deep(q*1.1-l*.12)+mix(cPink,cGold,hot)*exp(-e*52.)*(.25+.9*hot);float k=smoothstep(0.,.018,e);over=mix(over,c,k);al=max(al,k);}}
- off*=rim;lit*=rim;al*=rim;shade=mix(1.,shade,rim);
- if(uGlow>0.){float k=uGlow;for(int i=0;i<16;i++){vec4 b=uBody[i];if(b.z>0.)k*=smoothstep(b.z*.94,b.z*1.06,length(l-b.xy));}
+ if(uCrack>0.&&(beside<uHalf*2.6||dot(q,q)<14.)){
+  float e=rift(q),thin=gThin,n=max(-e,0.),orbs=clamp(.45+.55*uStrain,0.,1.),hot=uA>0.?clamp(uHeat*uHeat,0.,1.):orbs,near=smoothstep(4.2,2.,length(q));vec2 id,mid;float d;piece(q,id,mid,d);
+  // the ground beside it is broken glass: every piece lies at its own angle and shows the floor a little askew
+  float h=h1(id+2.),ob=uA>0.?openAt(mid.x):0.,m=max(smoothstep(uHalf*1.25,uHalf*.25,abs(mid.y-line(mid.x))+.5*(h-.5))*min(ob*1.25,1.1),smoothstep(2.3,.5,length(mid)+.7*(h-.5))*min(uCrack,1.2)*.62*(1.-smoothstep(.35,.9,uHeal)));
+  vec2 j=h2(id+5.)-.5,rel=q-mid;float turn=(h1(id+17.)-.5)*.7*m+.05*(uBeam+uStrain)*m*sin(uT*37.+j.x*40.);vec2 mv=j*.42*m+vec2(-rel.y,rel.x)*turn,lean=ux*j.x+uy*j.y;
+  off+=ux*mv.x+uy*mv.y;shade*=1.+clamp(dot(lean,vec2(-1.1,1.7))*(1.-.6*min(sun,1.))-dot(j,vec2(0.,sign(q.y)))*2.4*min(sun,1.),-.68,.95)*m;
+  vec2 fc=normalize(l-(ux*mid.x+uy*mid.y)+1e-4);float edge=smoothstep(.030,.004,d)*min(m*1.8,1.),face=dot(fc,vec2(-.55,-.83));shade*=1.-.72*edge*step(face,.25);lit+=mix(cArm,vec3(.95,.85,1.),.55)*smoothstep(.034,.012,d)*min(m*1.6,1.)*smoothstep(.35,.95,face)*(.10+.30*hot);
+  // light welling up out of it
+  lit+=mix(cArm,mix(cPink,cGold,.25*hot),hot)*(exp(-n*4.2)*(.012+.10*hot)+exp(-n*22.)*(.075+.24*hot));shade*=1.-.30*exp(-n*3.)*(1.-hot);
+  if(e>0.){
+   // looking in: walls going down in terraces, and open space at the bottom
+   vec2 up=vec2(dot(vec2(0.,-1.),ux),dot(vec2(0.,-1.),uy))*.75+q/(uLen+4.)*.25;float hit=1.,sk=0.;for(int k=1;k<=WALLS;k++){sk=float(k)/float(WALLS);if(rift(q+up*sk*.62)-sk*.085<0.){hit=0.;break;}}
+   vec3 c;if(hit<.5){float a0=sk-1./float(WALLS),a1=sk;for(int k=0;k<3;k++){float am=(a0+a1)*.5;if(rift(q+up*am*.62)-am*.085<0.)a1=am;else a0=am;}sk=a1;
+     // a slab of the floor itself, then the raw stone under it, lit from the deep and by whatever burns above
+     vec2 at=q+up*sk*.62;vec3 slab=pic(-off)*1.15+vec3(.012,.008,.02);float grain=.45+.55*vn(vec2(at.x*7.,sk*26.))+.35*vn(vec2(at.x*21.,sk*9.));
+     vec3 stone=mix(vec3(.105,.060,.20),vec3(.030,.014,.085),sk)*(.55+1.1*step(.45,vn(vec2(at.x*2.6,sk*13.+vn(at*3.)))));c=mix(slab,stone,smoothstep(.10,.16,sk+.05*(grain-.7)))*grain*(1.15-.55*sk);
+     c*=mix(.80,.42,smoothstep(.0,.8,sk));c+=cArm*.035*sk*sk*grain+mix(cPink,cGold,.55*(1.-sk))*hot*(.55*exp(-sk*5.)+.12)*grain;c*=1.+lamp*.8;}
+   else c=deep(q*1.05-l*.16)*1.05+mix(cArm,cPink,hot)*(.0015+.10*hot);
+   c=mix(c,cVoid*.18+mix(cArm,cPink,hot)*.002+deep(q*1.3)*.30,thin*smoothstep(.010,.030,e)*.88);float lip=smoothstep(mix(.024,.016,thin),mix(.008,.006,thin),e);c=mix(c,mix(vec3(.74,.50,1.15),vec3(1.3,.92,.78),hot)*(.80+.40*hot),lip*(.30+.70*smoothstep(.25,.75,vn(q*2.3)))*(.85+.15*hot));
+   // what is left of the ground hangs in there
+   float isle=h1(id+31.),gi=.045+.13*h1(id+37.);if(isle<.42&&e>.05&&uA>0.){vec2 bob=vec2(0.,.035*sin(uT*1.7+isle*50.));float in_=d-gi;if(in_>0.){vec3 g=pic(-(off+bob+lean*.3))*(.62+.5*max(dot(lean,vec2(-1.,1.6)),-.5));g+=mix(cArm,cPink,hot)*exp(-in_*40.)*(.12+.5*hot);c=mix(c,g,smoothstep(0.,.012,in_)*uHasFloor);}}
+   over=c;al=smoothstep(0.,.012,e);}
+  // where it knits together: a bright stitch running home, and the scar it leaves
+  float zx=zip()-.55;if(uHeal>0.&&uHeal<1.){vec2 zp=vec2(max(zx,0.),line(max(zx,0.))),dz=q-zp;float live=smoothstep(uLen+.5,uLen-1.,zx)*(1.-smoothstep(.93,1.,uHeal)),r2=dot(dz,dz),ys=q.y-line(q.x),beh=q.x-zx;
+   lit+=(vec3(1.,.94,.97)*exp(-r2*70.)*2.2+cPink*exp(-sqrt(r2)*3.6)*.55+vec3(1.,.85,.95)*exp(-dz.x*dz.x*500.-dz.y*dz.y*7.)*1.2)*live;
+   lit+=mix(cPink,cArm,smoothstep(0.,3.,beh))*(exp(-abs(ys)*60.)*1.1+exp(-abs(ys)*10.)*.12)*step(0.,beh)*exp(-max(beh,0.)*.55)*smoothstep(uLen,uLen-1.,q.x)*step(0.,q.x)*(1.-smoothstep(.93,1.,uHeal));}
+ }
+ // shadows of what flies overhead
+ if(uA>0.&&uA<HOLD+2.4&&ay<uHalf*3.){float c0=floor(q.x/.72),sh=0.;for(int w=0;w<2;w++)for(int i=-2;i<=2;i++)for(int k=0;k<2;k++){vec2 p;float up,big;vec3 sp;rock(c0+float(i),k==0?1.:-1.,float(w),p,up,big,sp);if(big<=0.)continue;float dd=length(q-p)/(big*(1.1+.5*up));sh=max(sh,smoothstep(1.35,.45-.2*min(up,1.),dd)*.78/(1.+up*.55));}shade*=1.-sh;lit*=1.-sh*.7;lamp*=1.-sh*.6;over*=1.-sh*.6;}
+ off*=rim;lit*=rim;lamp*=rim;al*=rim;shade=mix(1.,shade,rim);
+ if(uGlow>0.){lit+=lamp*.055;float k=uGlow;for(int i=0;i<16;i++){vec4 b=uBody[i];if(b.z>0.)k*=smoothstep(b.z*.94,b.z*1.06,length(l-b.xy));}
   vec3 c=min(mix(pow(lit+.03,vec3(1./2.2))-.2031,pow(over,vec3(1./2.2)),al),1.);o=vec4(c,max(al,max(c.r,max(c.g,c.b))))*k;return;}
- if(uHasFloor<.5){float A=1.-(1.-al)*min(1.,shade);vec3 c=min(mix(pow(lit+.03,vec3(1./2.2))-.2031,pow(over,vec3(1./2.2)),al),1.);o=vec4(c,max(A,max(c.r,max(c.g,c.b))));return;}
- vec3 c=vec3(pic(-off*.94).r,pic(-off).g,pic(-off*1.06).b)*shade*(1.+lit*1.6)+lit;c=mix(c,over,al);o=vec4(pow(max(c,0.),vec3(1./2.2)),1.);}`;
+ if(uHasFloor<.5){lit+=lamp*.05;float A=1.-(1.-al)*min(1.,shade);vec3 c=min(mix(pow(lit+.03,vec3(1./2.2))-.2031,pow(over,vec3(1./2.2)),al),1.);o=vec4(c,max(A,max(c.r,max(c.g,c.b))));return;}
+ vec3 c=vec3(pic(-off*.94).r,pic(-off).g,pic(-off*1.06).b)*shade*(1.+lit*1.6+lamp*1.35)+lit+lamp*.010;c=mix(c,over,al);o=vec4(pow(max(c,0.),vec3(1./2.2)),1.);}`;
 const BEAM=`#version 300 es
 precision highp float;precision highp int;in vec2 l;out vec4 o;
-uniform vec2 uDir;uniform vec4 uHit[8];uniform float uLen,uHalf,uSeed,uT,uSize,uA,uHead,uWidth,uBeam,uStrain,uPower;uniform vec3 uWave;
-${NOISE}
+uniform vec2 uDir;uniform vec4 uHit[8];uniform float uLen,uHalf,uSeed,uT,uSize,uA,uHead,uWidth,uBeam,uStrain,uPower,uBack;uniform vec3 uWave;
+${NOISE}${ROCKS}
 vec3 film(vec3 c){float m=max(c.r,max(c.g,c.b));if(m>.8)c*=(.8+.2*(1.-exp((.8-m)/.5)))/m;return min(c+max(m-1.5,0.)*.13,vec3(1.));}
 void main(){
- vec2 q=vec2(dot(l,uDir),dot(l,vec2(-uDir.y,uDir.x)));float R=length(l);if(abs(q.y)>uHalf*2.3&&R>4.6)discard;if(q.x<-4.6||q.x>uLen+2.6)discard;
+ vec2 q=vec2(dot(l,uDir),dot(l,vec2(-uDir.y,uDir.x)));vec2 lo=l+uDir*uBack;float R=length(lo);if(abs(q.y)>uHalf*3.2&&R>4.6)discard;if(q.x<-4.6||q.x>uLen+2.6)discard;
  vec3 col=vec3(0.);float dark=0.;
  // light and dust dragged in while it gathers, hardest just before it goes
  float gather=(1.-step(0.,uA))*smoothstep(.02,.12,uSize)*smoothstep(4.4,2.6,R);
- if(gather>0.){float an=atan(l.y,l.x)+.9*log(R+.05);for(int i=0;i<2;i++){float f=float(i),N=26.+15.*f,v=(an/6.2832+.5)*N,k=floor(v);k=mod(k,N);vec2 j=h2(vec2(k,f*7.+uSeed));float sp=.35+.7*j.x+.9*uPower,u=fract(j.y*7.+uT*sp+R*.0),r=mix(3.6,uSize*1.1,u*u);
+ if(gather>0.){float an=atan(lo.y,lo.x)+.9*log(R+.05);for(int i=0;i<2;i++){float f=float(i),N=26.+15.*f,v=(an/6.2832+.5)*N,k=floor(v);k=mod(k,N);vec2 j=h2(vec2(k,f*7.+uSeed));float sp=.35+.7*j.x+.9*uPower,u=fract(j.y*7.+uT*sp+R*.0),r=mix(3.6,uSize*1.1,u*u);
    float dx=(R-r)/(.10+.55*u),dy=(fract(v)-.5)*6.2832/N*R;col+=mix(vec3(1.),mix(cPink,cBlue,step(.5,j.x)),.5)*exp(-dx*dx-dy*dy/(.00035+.0007*j.x))*sin(3.14*u)*gather*(.25+1.15*uPower)*step(j.y,.30+.6*uPower);}}
- for(int i=0;i<3;i++){float a=uWave[i];if(a<=0.||a>.62)continue;float g=float(i),r=uSize+(1.5+.9*g)*(1.-exp(-a*4.6)),w=(R-r)/(.030+.10*a);col+=mix(vec3(1.,.9,.95),mix(cPink,cArm,.4),smoothstep(0.,.3,a))*(exp(-w*w)+.22*exp(-abs(w)*.5))*pow(1.-a/.62,1.8)*(.34+.42*g);}
+ for(int i=0;i<3;i++){float a=uWave[i];if(a<=0.||a>.62||i==2)continue;float g=float(i),r=uSize+(1.5+.9*g)*(1.-exp(-a*4.6)),w=(R-r)/(.030+.10*a);col+=mix(vec3(1.,.9,.95),mix(cPink,cArm,.4),smoothstep(0.,.3,a))*(exp(-w*w)+.22*exp(-abs(w)*.5))*pow(1.-a/.62,1.8)*(.34+.42*g);}
  if(uStrain>.002){float an=atan(q.y,q.x),k=0.;for(int i=0;i<2;i++){float f=float(i),N=9.+5.*f,v=(an/6.2832+.5)*N+uT*(.5-f),c=mod(floor(v),N),j=h1(vec2(c,f+uSeed)),w=(fract(v)-.5)/N*6.2832*R;
    k+=exp(-w*w/(.0003+.0011*uStrain*R))*exp(-max(R-uSize,0.)/(.25+1.5*j*uStrain))*step(uSize*.9,R)*step(.35,j)*(.6+.4*sin(uT*38.+j*30.));}
   col+=mix(vec3(1.,.93,.95),cPink,smoothstep(uSize,uSize+1.3,R))*k*uStrain*1.2;}
- if(uA>=0.&&uA<.5){float fw=q.x/max(R,.01),k=exp(-uA*7.);for(int i=0;i<2;i++){float f=float(i),r=.4+(4.4-1.5*f)*(1.-exp(-uA*(9.-2.*f))),w=(R-r)/(.05+.35*uA);col+=mix(vec3(1.),mix(cGold,cPink,f),.45)*(exp(-w*w)+.25*exp(-abs(w)*.7)*step(R,r))*smoothstep(.25,.95,fw)*k*1.3;}
-  float N=46.,v=(atan(q.y,q.x)/6.2832+.5)*N,c=floor(v);vec2 j=h2(vec2(c,uSeed));float r=(2.2+4.2*j.x)*(1.-exp(-uA*(5.+4.*j.y))),dx=(R-r)/(.16+.5*k),dy=(fract(v)-.5)*6.2832/N*R;col+=mix(cGold,vec3(1.),j.y)*exp(-dx*dx-dy*dy*260.)*smoothstep(.45,.8,fw)*k*1.7;
-  col+=vec3(1.,.92,.95)*exp(-dot(l,l)*1.1)*exp(-uA*15.)*1.5;}
- if(uA>0.&&uWidth>0.){
-  float x=q.x,head=uHead*(uLen+.3),mouth=mix(.20,1.,smoothstep(0.,2.1,x)),tip=smoothstep(uLen+.5,uLen-2.8,x),H=uHalf*uWidth*mouth*mix(.55,1.,tip);
-  float in_=smoothstep(-.12,.12,x)*smoothstep(head+.05,head-.7,x)*uBeam,y=q.y/max(H,.012),T=uT;
-  float wob=(fbm(vec2(x*.9-T*13.,sign(y)*4.+uSeed))-.5),a=abs(y)*(1.+wob*.34),in1=smoothstep(1.,.955,a),flash=exp(-uA*7.);
-  // inside: space itself, squeezed and rushing by
-  float sq=y/(1.+.9*y*y),n1=fbm(vec2(x*.34-T*7.5,sq*5.+uSeed)),n2=fbm(vec2(x*.75-T*12.,sq*11.+5.));
-  vec3 b=cVoid*.5+mix(cBlue,cArm,n2)*pow(n1,2.6)*.95+cPink*pow(n2,5.)*1.5*smoothstep(.0,.8,a);
-  for(int i=0;i<3;i++){float f=float(i);vec2 g=vec2((x-T*(17.-3.5*f))/(1.5-.3*f)+f*.37,sq*(9.+5.*f)+f*3.),k=floor(g),j=h2(k+f*31.+uSeed);vec2 p_=fract(g)-vec2(.2+.6*j.x,.5);b+=mix(vec3(1.),mix(cBlue,cGold,step(.6,j.y)),.35)*exp(-p_.x*p_.x*26.-p_.y*p_.y*110.)*step(h1(k+4.),.34)*(1.5-.3*f);}
-  // lines of space pressed ever closer together toward its skin
-  float fold=pow(.5+.5*cos(6.2832*(2.1/(1.12-min(a,1.))+wob*2.6)),9.);b+=mix(cArm,mix(cPink,cGold,a*a*.6),a*a)*fold*(.10+.85*a*a*a);
-  // shudders running along it, each a lens of its own
-  float bow=fract((x+1.1*y*y)*.21-T*2.3),press=pow(bow,16.)*smoothstep(1.,.93,bow);b=b*(1.+1.1*press)+mix(cArm,cPink,.5)*press*.34*(.4+.6*n2);
-  b=mix(b,vec3(1.,.93,.95)*1.7,flash*smoothstep(1.,.1,a));
-  float vis=in1*in_;col+=b*vis;dark+=vis*.97;
-  // the skin, where it is pressed hardest: a hard line of light, and its glow outside
-  float d=(a-.965)*H,rim=exp(-d*d*1500.)*1.9+exp(-pow((a-.86)*H,2.)*2600.)*.55*step(a,1.),out_=step(.965,a);
-  col+=(mix(vec3(1.,.95,.92),cGold,.25+.35*wob)*rim*(.75+.7*vn(vec2(x*1.8-T*22.,sign(y)*3.)))+mix(cPink,cArm,smoothstep(0.,.5,d))*exp(-abs(d)*7.)*(.62*out_+.20))*in_*min(1.,uWidth*1.6)*mix(.35,1.,tip);
-  // the front of it, tearing forward
-  float hd=(x-head+.35)/.55;col+=vec3(1.,.93,.96)*exp(-hd*hd)*exp(-y*y*1.4)*2.*(1.-smoothstep(.20,.32,uA))*in_;
-  // broken pieces of the world, torn loose and carried off
-  for(int i=0;i<2;i++){float f=float(i);vec2 g=vec2((x-T*(6.5+4.*f))/1.15,(q.y+(vn(vec2(x*.4-T*3.,f))-.5)*.5)/.62+f*.5),k=floor(g),j=h2(k+f*17.+uSeed);if(h1(k+f*3.+8.)>.30)continue;vec2 p_=(fract(g)-.5-(j-.5)*.3)*vec2(1.15,.62);float an=T*(4.+7.*j.x)*(j.y>.5?1.:-1.)+j.y*9.,ca=cos(an),sa=sin(an);p_=mat2(ca,sa,-sa,ca)*p_;p_.x*=.7+.6*j.x;
-   float t3=max(max(dot(p_,vec2(.95,.31))-.05*j.x,dot(p_,vec2(-.55,.83))-.04*j.y),max(dot(p_,vec2(-.80,-.60))-.045*fract(j.x*7.),dot(p_,vec2(.35,-.94))-.03*fract(j.y*5.)))-(.022+.045*j.y),w=smoothstep(uHalf*.70,uHalf*.95,abs(q.y))*smoothstep(uHalf*1.75,uHalf*1.15,abs(q.y))*in_*min(1.,uWidth*1.5);
-   float solid=smoothstep(.008,-.008,t3)*w;col=mix(col,cVoid*1.5+cArm*.10*(.5+.5*ca),solid);dark=max(dark*(1.-solid),solid);col+=mix(cPink,cGold,j.x)*exp(-t3*t3*6000.)*w*.95;}
-  // rings of pressure
-  for(int i=0;i<4;i++){float u=fract(T*1.05+float(i)*.25),c=u*(uLen-1.)+.6,h_=uHalf*(1.02+.28*u)*uWidth*smoothstep(0.,.10,u),e=length(vec2((x-c)/.26,q.y/max(h_,.05)))-1.;float fr=step(0.,x-c)*.75+.25;col+=mix(vec3(1.,.86,.95),cArm,u)*exp(-e*e*190.)*(1.-u)*fr*.85*uBeam*step(c,head)*min(1.,uWidth)*step(h_*.9,abs(q.y));}
-  // the mouth, and the far end
-  float m2=dot(l,l)/(uSize*uSize*2.2+.05);col+=mix(vec3(1.),cPink,.25)*exp(-m2*1.7)*(.55+.9*exp(-uA*5.))*uBeam*(.35+min(uWidth,1.))*step(0.,q.x+uSize*.4);
-  vec2 far=vec2((x-uLen)*.8,q.y);col+=mix(cPink,cArm,.4)*exp(-dot(far,far)/(uHalf*uHalf*.8))*.55*uBeam*uWidth*step(.99,uHead);
+ if(uA>=0.&&uA<.5){float fw=q.x/max(R,.01),k=exp(-uA*7.),N=52.,v=(atan(q.y,q.x)/6.2832+.5)*N,c=floor(v);vec2 j=h2(vec2(c,uSeed));float r=(2.4+4.6*j.x)*(1.-exp(-uA*(5.+4.*j.y))),dx=(R-r)/(.20+.6*k),dy=(fract(v)-.5)*6.2832/N*R;col+=mix(cGold,vec3(1.),j.y)*exp(-dx*dx-dy*dy*1400.)*smoothstep(.35,.8,fw)*k*1.9;
+  col+=vec3(1.,.94,.96)*exp(-dot(l,l)*1.3)*exp(-uA*13.)*1.6;}
+ if(uA>0.&&uBeam>0.){float x=q.x,T=uT,fro=smoothstep(-.10,.12,x)*smoothstep(uLen+.5,uLen-1.6,x);
+  // first a needle of light, all the way; then everything follows it
+  float needle=step(x/uLen,uHead)*(exp(-uA*9.)+smoothstep(.35,.03,uWidth))*fro*uBeam;col+=(vec3(1.,.96,.98)*exp(-q.y*q.y*1300.)*1.9+cPink*exp(-abs(q.y)*11.)*.45)*needle;
+  float s=uA-.07-.13*x/uLen;if(s>0.&&uWidth>.03){
+   float W=(1.-exp(-s*34.))*(1.+.34*exp(-s*8.)*cos(s*25.)),fl=exp(-s*9.),thin=min(1.,uWidth*2.);
+   // whoever stands in it parts the stream
+   float open_=0.;vec2 bend=q;for(int i=0;i<8;i++){vec4 h=uHit[i];if(h.z<=0.)continue;vec2 d=q-vec2(dot(h.xy,uDir),dot(h.xy,vec2(-uDir.y,uDir.x)));float r2=dot(d,d)/(h.z*h.z*1.3);bend.y-=d.y*.42*exp(-r2*.9);open_=max(open_,exp(-r2*r2*.8));}
+   float H=uHalf*uWidth*W*mix(.22,1.,smoothstep(-.1,2.4,x))*(1.+.05*sin(x*1.7-T*21.)),y=bend.y/max(H,.02),a=abs(y);vec3 b=vec3(0.);float body=0.;
+   // shells inside one another, each turning, each with a far side and a near side
+   for(int i=0;i<4;i++){float f=float(i),rr=.34+.20*f+.05*(vn(vec2(x*1.1-T*(13.-f),f*9.+sign(y)))-.5)*(1.+f);if(a>=rr)continue;float sn=y/rr,cs=sqrt(max(1.-sn*sn,.0)),ph=asin(clamp(sn,-1.,1.)),turn=T*(3.4-.7*f)*(i==1||i==3?-1.:1.),path=min(1./(cs+.16),3.2);
+    vec3 hue=i==0?mix(vec3(1.),cGold,.45):i==1?mix(cPink,cGold,.30):i==2?mix(cPink,cArm,.55):mix(cArm,cBlue,.60);float sp=21.-3.6*f;
+    for(int z=0;z<2;z++){float an=z==0?3.1416-ph:ph,near=float(z);vec2 u=vec2((x-T*sp)*(.36+.05*f),an*(1.35+.35*f)+turn+f*11.+x*.55*(i==1||i==3?-1.:1.));
+     float n=vn(u)*.62+vn(u*vec2(2.3,2.6)+3.)*.38,ri=1.-abs(2.*n-1.),fil=pow(ri,9.),mist=n*n;b*=1.-near*.16*fil;b+=hue*(fil*(.35+1.55*near)*mix(.7,1.3,cs)+mist*(.05+.13*near)*path)*(1.12-.14*f);}
+    body=max(body,smoothstep(0.,.35,cs));}
+   // the heart, too bright to look at, with bolts running through it
+   float hy=bend.y/max(H,.02),bolt=pow(vn(vec2((x-T*30.)*.55,2.)),3.),core=exp(-hy*hy*(190.-120.*bolt))*3.2+exp(-hy*hy*38.)*(.80+1.2*bolt);b+=vec3(1.,.95,.93)*core+cGold*exp(-a*7.5)*.55+cPink*exp(-a*3.4)*.34;
+   // arcs coiled round it: large and bright where they come toward us, small and dim behind
+   for(int i=0;i<3;i++){float f=float(i),ph=x*(.95+.12*f)-T*(10.5+f)+f*2.0944,z=cos(ph),jag=(vn(vec2(x*5.-T*30.,f*7.))-.5)*.13+(vn(vec2(x*13.-T*50.,f*3.))-.5)*.05,yy=(.90+.10*z)*sin(ph)+jag,d=abs(y-yy)*H,near=.5+.5*z,th=mix(.010,.034,near*near),live=smoothstep(.25,.55,vn(vec2(x*.45-T*6.,f*5.+T)));
+    float hide=mix(clamp(1.-core*.7,0.,1.),1.,step(0.,z));vec3 hue=i==0?cGold:i==1?cPink:mix(cBlue,vec3(1.),.25);b+=(vec3(1.,.97,.98)*exp(-d*d/(th*th))*(.35+1.7*near)+hue*exp(-d/(th*4.5))*(.10+.75*near))*live*hide*smoothstep(.2,1.4,x);}
+   // rings of force it punches through the air: a near half in front, a far half behind
+   for(int i=0;i<3;i++){float u=fract(T*.80+float(i)/3.),cx=u*(uLen+.5)+.3,hh=uHalf*uWidth*W*(1.02+.34*u)*smoothstep(0.,.08,u),wx=.30+.26*u;vec2 e2=vec2((x-cx)/wx,q.y/max(hh,.05));float e=length(e2),near=smoothstep(-.35,.6,e2.x),d=(e-1.)*mix(hh,wx,abs(e2.x)/max(e,.01)),th=mix(.012,.040,near);
+    float hide=mix(clamp(1.-core*.8-body*.45,0.,1.),1.,near);vec3 g=(vec3(1.,.96,.95)*exp(-d*d/(th*th))+mix(cPink,cArm,u)*exp(-abs(d)/(th*3.2))*.55)*(.30+1.0*near)*hide*(1.-u*.75)*thin;b+=g;body=max(body,max(g.r,g.b)*.6);}
+   b+=vec3(1.,.90,.92)*fl*1.9*smoothstep(1.05,.2,a);b*=1.+.6*exp(-pow((uA-.62)*8.,2.));
+   float env=smoothstep(1.06,.80,a),spill=exp(-max(a-.75,0.)*H*2.6)*.26;b+=mix(cPink,cArm,smoothstep(.8,1.8,a))*spill*step(.02,uWidth);
+   b*=fro*min(1.,W*2.5);float part=1.-.60*open_*(1.-fl);b*=mix(1.,part,step(.001,open_));col+=b;dark=max(dark,env*fro*.80*part*min(1.,W));
+   // bow wave and spray where it strikes somebody
+   for(int i=0;i<8;i++){vec4 h=uHit[i];if(h.z<=0.)continue;float si=uA-h.w;if(si<0.)continue;vec2 d=q-vec2(dot(h.xy,uDir),dot(h.xy,vec2(-uDir.y,uDir.x)));float r_=length(d),fc=-d.x/max(r_,.01),an=atan(d.y,d.x),rough=vn(vec2(an*5.+(d.y>0.?-T:T)*9.,T*7.))-.5,rd=h.z*(1.02+.40*(1.-max(fc,0.))+.20*rough),w=(r_-rd)/(.022+.10*(1.-fc)*(.6+rough)),str=thin*(1.+1.6*exp(-si*7.));
+    col+=(vec3(1.,.97,.95)*exp(-w*w)*1.5+mix(cGold,cPink,.5)*exp(-abs(r_-rd)*7.)*.55)*smoothstep(.0,.75,fc)*str*(.55+.9*(rough+.5));
+    vec2 g=vec2(an*9.,0.);float ck=floor(g.x);vec2 j=h2(vec2(ck,float(i)+uSeed));float u=fract(j.x+T*(2.4+2.*j.y)),rr=rd+u*(.7+1.5*j.y)*(.6+h.z),dx=(r_-rr)/(.07+.22*u),dy=(fract(g.x)-.5)/9.*r_;col+=mix(vec3(1.),cGold,u)*exp(-dx*dx-dy*dy*1700.)*(1.-u)*1.9*str*smoothstep(-.95,-.2,fc);}
+  }
+  float m2=dot(l,l)/(uSize*uSize*2.2+.05);col+=mix(vec3(1.),cGold,.25)*exp(-m2*2.)*(.35+1.1*exp(-uA*5.))*uBeam*min(uWidth,1.)*step(0.,q.x+uSize*.4);
  }
+ if(uA>0.&&uA<HOLD+2.4){vec2 upq=vec2(-uDir.y,-uDir.x);float c0=floor(q.x/.72);
+  for(int w=0;w<2;w++)for(int i=-4;i<=4;i++)for(int k=0;k<2;k++){vec2 p;float up,big;vec3 sp;rock(c0+float(i),k==0?1.:-1.,float(w),p,up,big,sp);if(big<=0.)continue;float sz=big*(1.+.42*up);vec2 d=q-p-upq*up*.95;if(dot(d,d)>sz*sz*2.6)continue;
+   float ca=cos(sp.x),sa=sin(sp.x);vec2 e=mat2(ca,sa,-sa,ca)*d/sz;e.x*=.80+.35*sp.y;float poly=-9.,face=0.;for(int n=0;n<6;n++){float an=(float(n)+.55*(h1(vec2(float(n),sp.y*91.))-.5))*1.0472,v=dot(e,vec2(cos(an),sin(an)))-(.62+.30*h1(vec2(float(n),sp.z*77.)));if(v>poly){poly=v;face=an;}}
+   float solid=smoothstep(.05,-.05,poly);if(solid<=0.)continue;vec2 fn=vec2(cos(face+sp.x),sin(face+sp.x)),fl_=vec2(dot(fn,uDir),0.);float top=step(poly,-.34),toward=max(-fn.y*sign(p.y),0.),glow=uBeam*min(uWidth,1.);
+   vec3 c=vec3(.085,.075,.115)*(top>.5?1.5:.55+.7*max(dot(fn,upq),0.))*(.75+.5*vn(e*5.+sp.y*9.));c+=(mix(cPink,cGold,.45)*(1.-top)*toward*1.25+cPink*.10)*glow+mix(cArm,cPink,.3)*(1.-top)*max(dot(fn,-upq),0.)*.30*(1.-glow);
+   col=mix(col,c,solid);dark=max(dark,solid);}}
  // whoever stands in the way
- for(int i=0;i<8;i++){vec4 h=uHit[i];if(h.z<=0.)continue;float s=uA-h.w;if(s<0.||s>1.6)continue;vec2 d=l-h.xy;float r=length(d),k=exp(-s*3.2),w=(r-h.z*(1.+.55*(1.-exp(-s*5.))))/(.04+.12*s),an=atan(d.y,d.x);
-  float ray=pow(.5+.5*sin(an*7.+h1(vec2(float(i),uSeed))*20.),14.)*exp(-pow(r/(h.z*1.9),2.));col+=(mix(cGold,vec3(1.),.4)*(exp(-w*w)*.9+ray*.45)+cPink*exp(-r/h.z*1.3)*.22)*k;}
+ for(int i=0;i<8;i++){vec4 h=uHit[i];if(h.z<=0.)continue;float s=uA-h.w;if(s<0.||s>1.6)continue;vec2 d=l-h.xy;float r=length(d),k=exp(-s*3.2),w=(r-h.z*(1.+.55*(1.-exp(-s*5.))))/(.02+.05*s),an=atan(d.y,d.x);
+  float ray=pow(.5+.5*sin(an*7.+h1(vec2(float(i),uSeed))*20.),14.)*exp(-pow(r/(h.z*1.9),2.));col+=(mix(cGold,vec3(1.),.4)*(exp(-w*w)*.35)+cPink*exp(-r/h.z*1.3)*.22)*k;}
  col=film(col);float mc=max(col.r,max(col.g,col.b)),al=clamp(max(mc*.88+dark*(1.-mc),dark),0.,1.);o=vec4(min(col,vec3(1.)),al);}`;
 const HOLE_VERT=`precision highp float;attribute vec2 aVertexPosition;uniform mat3 projectionMatrix,translationMatrix;uniform float uSpan;varying vec2 vP;
 void main(){vP=aVertexPosition*${REACH.toFixed(1)};gl_Position=vec4((projectionMatrix*translationMatrix*vec3(aVertexPosition*uSpan,1.)).xy,0.,1.);}`;
@@ -169,13 +213,13 @@ const darkness=()=>canvas.environment?.darknessLevel??canvas.darknessLevel??canv
 const floorOf=()=>{let low=Infinity;for(const o of canvas.tokens.placeables)if(o.visible)low=Math.min(low,o.document.elevation??0);const level=canvas.level?.elevation?.bottom;if(Number.isFinite(level))low=Math.max(low,level);return Number.isFinite(low)?low:0;};
 class Shot{
  constructor({shape,targets,seen,age}){
-  const G=this.G=canvas.dimensions?.size??canvas.grid.size,{ux,uy}=shape;this.seen=seen;this.began=performance.now()-age*1000;
-  const ahead=.80,at=this.at={x:shape.start.x/G+ux*ahead,y:shape.start.y/G+uy*ahead},len=shape.len/G-ahead,half=shape.r/G,seed=1+Math.floor(this.began%89);
-  const u={uDir:[ux,uy],uLen:len,uHalf:half,uSeed:seed,uT:0,uSize:0,uA:-1,uHead:0,uBeam:0,uWave:[0,0,0],uBox:F(4)};
+  const G=this.G=canvas.dimensions?.size??canvas.grid.size,{ux,uy}=shape;this.seen=seen;this.ux=ux;this.uy=uy;this.began=performance.now()-age*1000;
+  const ahead=AHEAD,at=this.at={x:shape.start.x/G+ux*ahead,y:shape.start.y/G+uy*ahead},len=shape.len/G-ahead,half=shape.r/G,seed=1+Math.floor(this.began%89);
+  const u={uDir:[ux,uy],uLen:len,uHalf:half,uSeed:seed,uT:0,uSize:0,uBack:0,uA:-1,uHead:0,uBeam:0,uWave:[0,0,0],uBox:F(4)};
   const rect=this.rect=new PIXI.Geometry().addAttribute("aVertexPosition",new PIXI.Buffer(new Float32Array([-1,-1,1,-1,-1,1,1,1]),true,false),2),p=programs();
   const mesh=(program,own)=>still(new PIXI.Mesh(rect,new PIXI.Shader(program,own),undefined,PIXI.DRAW_MODES.TRIANGLE_STRIP));
   copier??=floorCopy(canvas.app.renderer);
-  const ground=()=>({...u,uBox:F(4),uFull:F(2),uRect:F(4),uBody:F(64),uF:copier.texture,uMass:0,uHeat:0,uHeal:0,uGlow:0,uHasFloor:1,uStrain:0,uPower:0,uCrack:0});
+  const ground=()=>({...u,uBox:F(4),uFull:F(2),uRect:F(4),uBody:F(64),uF:copier.texture,uMass:0,uWidth:0,uHeat:0,uHeal:0,uGlow:0,uHasFloor:1,uStrain:0,uPower:0,uCrack:0});
   this.ground=mesh(p.floor,ground());this.glow=mesh(p.floor,ground());
   const hit=F(32);targets.slice(0,8).forEach((t,i)=>{const x=t.x/G-at.x,y=t.y/G-at.y;hit.set([x,y,Math.max(.2,t.r/G),.17*clamp((x*ux+y*uy)/len)],i*4);});
   this.beam=mesh(p.beam,{...u,uBox:F(4),uWidth:0,uStrain:0,uPower:0,uHit:hit});
@@ -186,7 +230,7 @@ class Shot{
   this.ground._render=function(r){const s=this.shader.uniforms,got=copier.take(r,box,s);if(got===null)return;s.uHasFloor=got?1:0;draw.call(this,r);};
   // the boxes the drawing needs, in squares from the orb
   const bound=(pad,round,over)=>{const ex=ux*(len+over),ey=uy*(len+over),x0=Math.min(-round,ex-pad),y0=Math.min(-round,ey-pad),x1=Math.max(round,ex+pad),y1=Math.max(round,ey+pad);return [x0,y0,x1-x0,y1-y0];};
-  this.wide=bound(half*2.9,5.4,.2);this.slim=bound(half*2.4,4.6,1.2);this.near=[-5.4,-5.4,10.8,10.8];
+  this.wide=bound(half*4.3,5.4,.2);this.slim=bound(half*3.2,4.6,1.2);this.near=[-5.4,-5.4,10.8,10.8];
  }
  layers(){
   const z=floorOf();if(!this.back||this.back.destroyed||this.back.parent!==canvas.primary||this.back.elevation!==z){const b=still(primaryLayer(z));b.addChild(this.ground);if(this.back&&!this.back.destroyed){this.back.parent?.removeChild(this.back);this.back.destroy();}this.back=b;}
@@ -199,11 +243,11 @@ class Shot{
   this.layers();const shown=!!this.seen();this.back.visible=this.front.visible=shown;if(!shown)return true;
   const f=laserFrame(t),G=this.G,box=f.a>0?this.wide:this.near,dark=clamp((darkness()-.1)/.55);
   Object.assign(this.box,{x:box[0],y:box[1],w:box[2],h:box[3],world:this.back.worldTransform});
-  for(const m of [this.ground,this.glow]){const s=m.shader.uniforms;s.uBox.set(box);Object.assign(s,{uT:t,uSize:f.size,uMass:f.mass,uA:f.a,uHead:f.head,uBeam:f.beam*Math.min(1,f.width),uStrain:f.strain,uPower:f.power,uCrack:f.cracked,uHeat:f.heat,uHeal:clamp(f.heal),uWave:f.waves});}
+  for(const m of [this.ground,this.glow]){const s=m.shader.uniforms;s.uBox.set(box);Object.assign(s,{uT:t,uSize:f.size,uBack:f.back,uMass:f.mass,uA:f.a,uHead:f.head,uBeam:f.beam*Math.min(1,f.width),uStrain:f.strain,uPower:f.power,uCrack:f.cracked,uHeat:f.heat,uWidth:f.width,uHeal:clamp(f.heal),uWave:f.waves});}
   const g=this.glow.shader.uniforms;g.uGlow=dark*.9;this.glow.visible=dark>.02;
   if(dark>.02){g.uBody.fill(0);canvas.tokens.placeables.filter(o=>o.visible).map(o=>[o.center.x/G-this.at.x,o.center.y/G-this.at.y,Math.min(o.w,o.h)/2/G]).sort((a,b)=>Math.hypot(a[0],a[1])-Math.hypot(b[0],b[1])).slice(0,16).forEach((b,i)=>g.uBody.set([...b,0],i*4));}
-  const b=this.beam.shader.uniforms;this.beam.visible=f.a<B.hold+1.7;b.uBox.set(f.a>0?this.slim:[-4.6,-4.6,9.2,9.2]);Object.assign(b,{uT:t,uSize:f.size,uA:f.a,uHead:f.head,uWidth:f.width,uBeam:f.beam,uPower:f.power,uStrain:f.strain,uWave:f.waves});
-  this.orb.visible=f.size>.004&&f.light>.004;this.orb.position.set(.035*f.strain*Math.sin(t*91),.035*f.strain*Math.sin(t*117+1));const h=this.orb.shader.uniforms,px=f.size*G*Math.hypot(this.front.worldTransform.a,this.front.worldTransform.b)/G;
+  const b=this.beam.shader.uniforms;this.beam.visible=f.a<B.hold+1.7;b.uBox.set(f.a>0?this.slim:[-4.6,-4.6,9.2,9.2]);Object.assign(b,{uT:t,uSize:f.size,uBack:f.back,uA:f.a,uHead:f.head,uWidth:f.width,uBeam:f.beam,uPower:f.power,uStrain:f.strain,uWave:f.waves});
+  this.orb.visible=f.size>.004&&f.light>.004;this.orb.position.set(.03*f.strain*Math.sin(t*91)-f.back*this.ux,.03*f.strain*Math.sin(t*117+1)-f.back*this.uy);const h=this.orb.shader.uniforms,px=f.size*G*Math.hypot(this.front.worldTransform.a,this.front.worldTransform.b)/G;
   Object.assign(h,{uSpan:f.size*REACH,uMass:f.mass,uDisc:f.disc,uLight:f.light,uSpin:f.spin,uTime:t,uPx:clamp(1/Math.max(px,1),1/130,1/14)});
   return true;
  }
