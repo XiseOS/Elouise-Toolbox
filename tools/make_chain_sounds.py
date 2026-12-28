@@ -143,15 +143,16 @@ save("rift-close.ogg", space(mix(1.9, (at(.7, .34, .34), 1.5, 0, calm(low(shut, 
 # Nova lifts them: a gentle sigh. HIT .13
 save("chain-release.ogg", space(mix(1.7, (-.46, .6, -.2, sweep), (-.2, .35, .4, pitch(swirl, .85)), (.05, .34, 0, chord(.75, 1.5, .08, .4)), (.16, .22, .2, chord(1.0, 1.4, .08, .4)))), -20)
 
-# Space Laser. It swells the whole way: a pulse at .95, a harder one at 1.75 that cracks space, a long strain, and it bursts. HIT 2.80; the ground splits 1.48 s later and is sealed by 8.4
+# Space Laser. It swells the whole way: a pulse at .95, a harder one at 1.75 that cracks space, a long strain, one breath of silence, and it bursts. HIT 2.80; the ground splits with it, lurches 1.21 s later and is sealed by 8.4
 FIRE = 2.8
 swell, roar, thump = read("laser-swell"), warm(read("laser-burst"), .9), read("laser-pulse")[int(.12 * SR):]
 rumble = calm(low(read("laser-hum"), .7, 1500))
-grow = lambda x: shape(x, [(0, .05), (.6, .14), (.95, .20), (1.4, .28), (1.75, .36), (2.2, .52), (2.6, .82), (FIRE - .02, 1), (FIRE + .03, 0)])
+grow = lambda x: shape(x, [(0, .05), (.6, .14), (.95, .20), (1.4, .28), (1.75, .36), (2.2, .52), (FIRE - .21, 1), (FIRE - .12, .06), (FIRE - .02, .02), (FIRE + .03, 0)])
 flutter = lambda x: x * (1 + .45 * np.clip((np.arange(len(x)) / SR - 1.9) / .9, 0, 1) * np.sin(2 * np.pi * np.cumsum(np.interp(np.arange(len(x)) / SR, [1.9, FIRE], [9, 19])) / SR))      # it shakes, faster and faster
 seals = [(at(k, .34, FIRE + when), g, pan, calm(low(shut, k, 2200))) for when, g, pan, k in ((2.7, .30, -.5, .62), (3.35, .34, .4, .7), (3.95, .30, -.2, .58), (4.5, .26, .55, .74), (5.0, .20, 0, .6))]
-save("laser.ogg", space(mix(8.5, (0, .60, 0, flutter(grow(warm(np.pad(pitch(swell, .78)[int(.2 * SR):], (0, SR)), 1.6)))), (0, .32, .1, flutter(grow(np.pad(rumble[int(.25 * SR):], (0, SR))))), (0, .34, -.3, grow(chord(.5, 3, 2.6, .3))), (1.65, .3, .4, grow(np.pad(pitch(sweep, .7), (0, SR)))),
+hush = lambda x: x * np.interp(np.arange(len(x)) / SR, [FIRE - .20, FIRE - .11, FIRE - .015, FIRE - .005], [1, .06, .06, 1]).reshape((-1,) + (1,) * (x.ndim - 1))      # the echo holds its breath as well
+save("laser.ogg", hush(space(mix(8.5, (0, .60, 0, flutter(grow(warm(np.pad(pitch(swell, .78)[int(.2 * SR):], (0, SR)), 1.6)))), (0, .32, .1, flutter(grow(np.pad(rumble[int(.25 * SR):], (0, SR))))), (0, .34, -.3, grow(chord(.5, 3, 2.6, .3))), (1.65, .3, .4, grow(np.pad(pitch(sweep, .7), (0, SR)))),
                             (.83, .42, 0, warm(thump, .5)), (.95, .30, 0, knock(120, 46, .16)), (1.63, .80, 0, warm(pitch(thump, .85), .8)), (1.75, .6, 0, knock(105, 40, .2)), (at(.66, .38, 1.76), .95, .1, calm(low(first, .66, 2600))),
-                            (FIRE - .01, 1.6, 0, roar), (FIRE - .005, 1.5, 0, knock(130, 34, .32, 1.2)), (at(.55, .38, FIRE + .03), .9, -.25, calm(low(first, .55, 2400))), (FIRE + .05, .35, .4, sweep), (FIRE + .15, .4, -.4, pitch(sweep, .7)),
-                            (FIRE + 1.46, .85, 0, knock(110, 36, .26, 1.0)), (at(.6, .38, FIRE + 1.48), 1.0, .2, calm(low(first, .6, 2500))), (at(.45, .38, FIRE + 1.50), .7, -.3, calm(low(first, .45, 1900))), (FIRE + 1.48, .4, 0, calm(low(split, .5, 1600))),
-                            (FIRE + 1.1, .16, 0, chord(.375, 4.0, .6, 1.3)), *seals), .32, 1.8, 2400), -16.5, 3800)
+                            (FIRE - .01, 1.9, 0, roar), (FIRE - .005, 1.9, 0, knock(130, 34, .32, 1.2)), (at(.55, .38, FIRE + .03), 1.3, -.25, calm(low(first, .55, 2400))), (at(.72, .38, FIRE + .10), .9, .3, calm(low(first, .72, 2600))), (FIRE + .06, .4, 0, calm(low(split, .5, 1600))), (FIRE + .05, .35, .4, sweep), (FIRE + .15, .4, -.4, pitch(sweep, .7)),
+                            (FIRE + 1.21, .85, 0, knock(110, 36, .26, 1.0)), (at(.6, .38, FIRE + 1.22), 1.0, .2, calm(low(first, .6, 2500))), (at(.45, .38, FIRE + 1.26), .7, -.3, calm(low(first, .45, 1900))),
+                            (FIRE + 1.1, .16, 0, chord(.375, 4.0, .6, 1.3)), *seals), .32, 1.8, 2400)), -16.5, 3800)
