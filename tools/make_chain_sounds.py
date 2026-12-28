@@ -1,26 +1,32 @@
 """Makes the sounds of Astral Chains: python3 tools/make_chain_sounds.py  (needs numpy and ffmpeg)
 
-The metal is cut from chain-links.ogg and chain-release.ogg. Glass, creaks, thumps and echoes are synthesized.
+Soft, deep and starry: no metal, no glass, nothing sharp. The pieces in tools/chain-sources were made with ElevenLabs
+sound effects. One chord runs through all of them: it opens low, settles when the chains lock, sinks when an escape
+fails and rises when it succeeds.
 Each clip has one instant that must meet the picture, given here as HIT and in scripts/nova/fx.mjs as `hits`.
 """
+import re
 import subprocess
 from pathlib import Path
 import numpy as np
 
 SR = 48000
-OUT = Path(__file__).resolve().parents[1] / "assets/nova/sounds"
-rng = np.random.default_rng(77)
-T = lambda s: np.arange(int(s * SR)) / SR
+HERE = Path(__file__).resolve().parent
+OUT = HERE.parent / "assets/nova/sounds"
+rng = np.random.default_rng(7)
 
 
 def read(name):
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(OUT / name), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout
-    return np.frombuffer(raw, "<f4").astype(float)
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(HERE / "chain-sources" / f"{name}.mp3"), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, "<f4").astype(float)
+    x -= x.mean(); n = int(.2 * SR); x[-n:] *= np.linspace(1, 0, n) ** 2      # no piece ends with a click
+    return x / np.abs(x).max()
 
 
 def band(x, lo, hi):
-    f = np.fft.rfftfreq(len(x), 1 / SR)
-    return np.fft.irfft(np.fft.rfft(x) / np.sqrt(1 + (lo / np.maximum(f, 1)) ** 6) / np.sqrt(1 + (f / hi) ** 6), len(x))
+    n = len(x) + SR // 2                                                    # silence after it, or its start would sound again at its end
+    f = np.fft.rfftfreq(n, 1 / SR)
+    return np.fft.irfft(np.fft.rfft(x, n) / np.sqrt(1 + (lo / np.maximum(f, 1)) ** 6) / np.sqrt(1 + (f / hi) ** 6), n)[:len(x)]
 
 
 def pitch(x, k):
@@ -28,89 +34,99 @@ def pitch(x, k):
     return np.interp(np.arange(0, len(x) - 1, k), np.arange(len(x)), x)
 
 
-def ring(freqs, decay, s, spread=.0):
-    t = T(s)
-    return sum(rng.uniform(.4, 1) * np.sin(2 * np.pi * f * t + rng.uniform(0, 6.28)) * np.exp(-t / (decay * rng.uniform(.5, 1.2) * (freqs[0] / f) ** .4)) for f in freqs) / len(freqs) ** .5
+def warm(x, k=.55):
+    """Deep notes with enough above them to be heard on small speakers."""
+    return x + k * band(np.tanh(x * 5) + .5 * np.abs(np.tanh(x * 4)), 130, 700)
 
 
-def thump(f0, f1, s, decay):
-    t = T(s)
-    return np.sin(2 * np.pi * np.cumsum(f1 + (f0 - f1) * np.exp(-t * 26)) / SR) * np.exp(-t / decay) * np.minimum(1, t / .002)
+def knock(f0, f1, decay, s=.6):
+    """A soft, round knock that marks the instant."""
+    t = np.arange(int(s * SR)) / SR
+    x = np.sin(2 * np.pi * np.cumsum(f1 + (f0 - f1) * np.exp(-t * 30)) / SR) * np.exp(-t / decay) * np.minimum(1, t / .006)
+    return x + .25 * band(np.tanh(3 * x), 150, 600)
 
 
-def glass(s=.5, n=26, lo=1800, hi=9000):
-    """A sheet giving way: one sharp crack, then splinters."""
-    x = np.zeros(int((s + .4) * SR)); t = T(.03)
-    x[:len(t)] += band(rng.normal(size=len(t)), 900, 14000) * np.exp(-t / .006) * 1.3
-    for i in range(n):
-        at = rng.uniform(0, 1) ** 2.2 * s
-        p = ring(sorted(rng.uniform(lo, hi, 4)), rng.uniform(.012, .05), .3) * rng.uniform(.12, .5) * (1 - .6 * at / s)
-        k = int(at * SR); x[k:k + len(p)] += p[:len(x) - k]
-    return x
+def shape(x, points):
+    """points: (seconds, level)"""
+    at, level = zip(*points)
+    return x * np.interp(np.arange(len(x)) / SR, at, level)
+
+
+def chord(k, length, rise, fall, start=.5):
+    """The starry chord at a pitch, swelling for `rise` and dying away over `fall`."""
+    x = pitch(shimmer, k); x = np.tile(x, 1 + int(length * SR / len(x)))[int(start * SR):][:int(length * SR)]
+    t = np.arange(len(x)) / SR
+    return x * np.minimum(1, t / rise) ** 1.5 * np.exp(-np.maximum(0, t - rise) / fall)
 
 
 def mix(length, *parts):
-    """parts: (seconds, gain, pan from -1 to 1, sound)"""
+    """parts: (seconds, gain, pan from -1 to 1, sound). Before zero the start of a sound is left out."""
     y = np.zeros((int(length * SR), 2))
     for at, g, pan, x in parts:
-        k = int(round(at * SR)); n = min(len(x), len(y) - k)
+        k = int(round(at * SR))
+        if k < 0:
+            x, k = x[-k:].copy(), 0
+            m = int(.03 * SR); x[:m] *= np.linspace(0, 1, m)
+        n = min(len(x), len(y) - k)
         if n > 0:
             y[k:k + n, 0] += x[:n] * g * np.cos((pan + 1) * np.pi / 4) * 1.414
             y[k:k + n, 1] += x[:n] * g * np.sin((pan + 1) * np.pi / 4) * 1.414
     return y
 
 
-def space(y, wet=.22, s=1.1, tone=3800):
+def space(y, wet=.3, s=1.4, tone=2200):
     """A wide, dark echo."""
-    n = int(s * SR); out = y.copy()
+    n = int(s * SR); out = y.copy(); m = 1 << int(np.ceil(np.log2(len(y) + n)))
     for c in (0, 1):
-        ir = band(rng.normal(size=n), 160, tone) * np.exp(-np.arange(n) / SR / (s / 4.5)) * np.minimum(1, np.arange(n) / (.012 * SR))
-        ir /= np.sqrt((ir ** 2).sum()); m = 1 << int(np.ceil(np.log2(len(y) + n)))
+        ir = band(rng.normal(size=n), 220, tone) * np.exp(-np.arange(n) / SR / (s / 4.5)) * np.minimum(1, np.arange(n) / (.02 * SR))
+        ir /= np.sqrt((ir ** 2).sum())
         out[:, c] += wet * np.fft.irfft(np.fft.rfft(y[:, c], m) * np.fft.rfft(ir, m), m)[:len(y)]
     return out
 
 
-def save(name, y, peak=.93):
-    n = int(.06 * SR); y[-n:] *= np.linspace(1, 0, n)[:, None] ** 1.5
-    y = np.tanh(y / np.abs(y).max() * 1.5) / np.tanh(1.5) * peak
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", "-c:a", "libvorbis", "-q:a", "4", "-map_metadata", "-1", str(OUT / name)], input=y.astype("<f4").tobytes(), check=True)
+def save(name, y, loud):
+    """loud: how loud it is heard to be, in LUFS."""
+    y = np.stack([band(y[:, c], 38, 4200) for c in (0, 1)], 1)
+    n = int(.25 * SR); y[-n:] *= np.linspace(1, 0, n)[:, None] ** 1.5
+    y = y / np.abs(y).max() * .8
+    raw = lambda z, *a: subprocess.run(["ffmpeg", "-hide_banner", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", *a], input=z.astype("<f4").tobytes(), capture_output=True, check=True)
+    pad = np.concatenate([y, np.zeros((SR, 2))])
+    for _ in range(3):
+        pad[:len(y)] = y
+        now = float(re.findall(r"I:\s+(-?[\d.]+) LUFS", raw(pad, "-af", "ebur128", "-f", "null", "-").stderr.decode())[-1])
+        y = np.tanh(y * 10 ** ((loud - now) / 20) / .9) * .9
+    raw(y, "-c:a", "libvorbis", "-q:a", "5", "-map_metadata", "-1", str(OUT / name))
 
 
-def swell(s, lo, hi, power=3):
-    t = T(s); return band(rng.normal(size=len(t)), lo, hi) * (t / s) ** power
+shimmer = read("shimmer3")
+opening, burst, closing = warm(read("open2")), warm(read("burst1")), warm(read("close1"), .3)
+swirl, sweep, spiral = read("wrap1"), read("wrap2"), read("wrap3")
+hold, bite, clasp = warm(read("lock1")), warm(read("lock2")), warm(read("lock3"))
+strain, cord = warm(read("strain2"), 1.3), band(read("snap3"), 60, 1600)
 
+# the ground opens: a breath, then a deep bloom. HIT .38
+save("rift-open.ogg", space(mix(2.6, (-.27, 1.0, 0, opening), (-.20, .55, -.35, sweep), (.02, .30, .4, pitch(sweep, .8)), (.10, .30, 0, chord(.5, 2.4, .5, .7)))), -18)
 
-links, loose = read("chain-links.ogg"), read("chain-release.ogg")
-rattle, snap = links[:int(.80 * SR)], links[int(.835 * SR):int(1.5 * SR)]
+# the bands go round, closer each time, and lock. HIT .875
+lock = space(mix(2.6, (-.24, .45, -.7, spiral), (-.02, .50, .7, swirl), (.23, .40, -.3, pitch(sweep, 1.15)), (.868, 1.25, 0, knock(170, 62, .13)), (.855, .6, 0, clasp), (.835, .4, 0, hold), (.86, .42, 0, chord(.75, 1.7, .03, .5)), (.86, .22, 0, chord(.375, 1.7, .05, .7))))
+save("chain-lock.ogg", lock, -17)
+save("chain-links.ogg", lock, -18)
 
-# space draws a breath, shatters, and seven cracks tear open after it. HIT .38
-cuts = [(.38 + .28 + .045 * i, .62 - .03 * i, (-.7, .6, -.3, .8, -.8, .35, 0)[i], glass(.3, 12, 1400, 7000)) for i in range(7)]
-save("rift-open.ogg", space(mix(2.3, (0, .55, 0, swell(.38, 250, 2600)), (.0, .5, 0, swell(.38, 40, 160, 2) * 2), (.38, 1.9, 0, glass(.6, 40)), (.38, .8, 0, thump(150, 38, 1.1, .32)),
-                                (.383, .5, .1, band(rng.normal(size=int(.4 * SR)), 200, 1800) * np.exp(-T(.4) / .07)), *cuts, (.62, .35, 0, thump(90, 34, 1.0, .3))), .34, 1.5))
+# it pulls: a low throb that climbs, never a scrape. HIT 0, and 1.42 s to the end of it
+climb = np.interp(np.cumsum(np.interp(np.linspace(0, 1, int(1.55 * SR)), [0, 1], [.85, 1.25])), np.arange(len(strain)), strain, right=0)
+save("chain-strain.ogg", space(mix(1.75, (0, 1.0, 0, shape(climb, [(0, .3), (.3, .8), (1.3, 1), (1.45, 0)])), (0, .16, 0, shape(chord(.56, 1.5, 1.3, .08), [(0, 1), (1.5, 1)])), (.35, .34, .5, sweep), (.1, .3, -.5, pitch(swirl, .9))), .18, .8), -21)
 
-# chains pour out, whip round and lock. HIT .875
-save("chain-lock.ogg", space(mix(2.5, (0, .8, -.25, links), (.05, .42, .5, pitch(links, .94)[:int(1.2 * SR)]), (.25, .30, -.6, pitch(rattle, 1.18)), (.875, 1.0, 0, thump(120, 46, .9, .2)),
-                                 (.875, .55, .1, ring([196, 311, 523, 830, 1322, 2110], .34, 1.4)), (.70, .30, 0, swell(.175, 400, 3000, 2))), .2, 1.0))
+# held: everything draws tight again and the chord sinks. HIT .06
+save("chain-yank.ogg", space(mix(1.9, (.053, 1.25, 0, knock(180, 58, .14)), (.045, .55, 0, bite), (-.50, .5, -.2, sweep), (.06, .42, 0, chord(.5625, 1.4, .02, .35)), (.06, .22, 0, chord(.375, 1.6, .04, .5)))), -17)
 
-# iron under load: it sticks and slips, faster as it nears its limit. HIT 0, and 1.42 s to the end of it
-t = T(1.5); grow = np.clip(t / 1.35, 0, 1); beat = np.interp(t, [0, .2, .36, .58, .74, 1, 1.34, 1.46, 1.5], [.1, .7, .3, .85, .45, .9, 1, .6, 0])
-phase = np.cumsum(16 + 46 * grow ** 2 + 6 * np.sin(2 * np.pi * 2.3 * t)) / SR
-slips = (np.diff(np.floor(phase), prepend=0) > 0) * rng.uniform(.5, 1, len(t))
-creak = lambda f, d: np.fft.irfft(np.fft.rfft(slips, 1 << 18) * np.fft.rfft(ring(f, d, .4), 1 << 18), 1 << 18)[:len(t)]
-groan = np.sin(2 * np.pi * np.cumsum(58 + 34 * grow) / SR + 1.5 * np.sin(2 * np.pi * 29 * t))
-bed = np.resize(pitch(rattle, .8), len(t))
-save("chain-strain.ogg", space(mix(1.62, (0, 1.0, -.2, creak([410, 655, 1130, 1790, 2900], .05) * beat), (0, .7, .35, creak([290, 505, 930, 2300], .07) * beat), (0, .42, 0, groan * beat), (0, .55, .1, bed * beat ** 1.5)), .14, .7), .8)
+# one band lets go: a soft plucked note. HIT .03
+save("chain-snap.ogg", space(mix(1.0, (.03, .8, 0, cord), (.03, .5, .15, chord(1.0, .8, .008, .12)), (.03, .22, -.2, chord(1.5, .6, .008, .08))), .25, .8), -22)
 
-# yanked back, and the chains bite. HIT .06
-save("chain-yank.ogg", space(mix(1.5, (0, .5, 0, swell(.06, 500, 6000, 2)), (.035, 1.0, -.15, snap), (.06, .6, .35, pitch(snap, .82)), (.06, 1.15, 0, thump(140, 44, .8, .2)), (.06, .5, 0, ring([164, 262, 440, 698, 1108], .3, 1.0))), .2, .8))
+# free: a warm wave outward, and the chord rises. HIT .05
+save("chain-burst.ogg", space(mix(3.0, (.043, .8, 0, knock(150, 50, .2)), (-.01, .9, 0, burst), (-.48, .6, -.4, sweep), (-.30, .4, .5, pitch(sweep, .75)), (.05, .30, 0, chord(.75, 2.5, .05, .6)), (.17, .28, -.3, chord(1.0, 2.4, .08, .6)), (.30, .22, .35, chord(1.125, 2.4, .10, .6)))), -17)
 
-# one chain parting: a bright crack and a string let go. HIT .03
-w = T(.5); twang = np.sin(2 * np.pi * np.cumsum(520 + 900 * np.exp(-w * 16)) / SR) * np.exp(-w / .07)
-save("chain-snap.ogg", space(mix(.95, (.03, 1.0, 0, glass(.12, 10, 2400, 8000)), (.03, .7, -.2, pitch(snap, 1.35)), (.03, .45, .2, twang), (.03, .6, 0, thump(210, 80, .3, .07)), (.03, .5, .2, ring([880, 1410, 2230, 3560], .12, .6))), .16, .6), .85)
+# the ground draws shut: a rush inward and a soft knock. HIT .34
+save("rift-close.ogg", space(mix(1.7, (-.665, 1.0, 0, closing), (-.27, .4, .3, sweep), (.332, .4, 0, knock(130, 60, .09)), (.30, .16, 0, chord(.375, 1.3, .05, .35)))), -21)
 
-# the last one goes and everything bursts: the links fly, and rain down. HIT .05
-rain = [(.18 + rng.uniform(0, 1) ** 1.4 * 1.15, rng.uniform(.10, .3), rng.uniform(-.9, .9), ring(sorted(rng.uniform(900, 5200, 4)), .05, .3)) for _ in range(38)]
-save("chain-burst.ogg", space(mix(2.6, (0, .5, 0, swell(.05, 300, 5000, 2)), (.05, 1.3, 0, thump(170, 32, 1.4, .36)), (.05, .9, 0, glass(.7, 40, 1500, 8000)), (.04, .8, -.3, pitch(loose, .9)), (.08, .6, .45, loose), (.05, .45, 0, band(rng.normal(size=int(.6 * SR)), 120, 1500) * np.exp(-T(.6) / .12)), *rain), .32, 1.5))
-
-# a crack drawing shut: a rush inwards, and a soft knock. HIT .34
-save("rift-close.ogg", space(mix(1.5, (0, .8, -.3, swell(.34, 300, 3400, 3.5)), (0, .6, .3, swell(.34, 180, 1500, 2.5)), (.34, .7, 0, thump(110, 42, .7, .16)), (.34, .55, .2, glass(.18, 10, 2600, 9000)), (.34, .22, 0, ring([523, 784, 1175, 1760], .4, 1.0))), .34, 1.1), .72)
+# Nova lifts them: a gentle sigh. HIT .13
+save("chain-release.ogg", space(mix(1.7, (-.46, .6, -.2, sweep), (-.2, .35, .4, pitch(swirl, .85)), (.05, .34, 0, chord(.75, 1.5, .08, .4)), (.16, .22, .2, chord(1.0, 1.4, .08, .4)))), -20)
