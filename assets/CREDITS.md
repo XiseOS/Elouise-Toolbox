@@ -139,4 +139,6 @@ image files. The original style uses three.js (`scripts/nova/vendor/three.mjs`, 
 
 The invitation to travel (`scripts/nova/invitation.mjs`) is drawn in code around her existing poses. `nova/choice-yes.webp` and
 `nova/choice-no.webp` are the buttons of `nova/dismiss.webp`, lettered anew. `nova/sounds/invite.ogg` and `chain-boom.ogg` are made by
-`tools/make_chain_sounds.py`. `nova/fonts/fredoka.woff2` is a part of Fredoka (SIL Open Font License, `licenses/fredoka-OFL.txt`).
+`tools/make_chain_sounds.py`. `nova/fonts/cormorant.woff2` and
+`nova/fonts/libertinus.woff2` are parts of Cormorant SC and Libertinus Serif (SIL Open Font License, `licenses/cormorantsc-OFL.txt`,
+`licenses/libertinusserif-OFL.txt`).
