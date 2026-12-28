@@ -532,7 +532,7 @@ export function toggleRadialMenu(context = null) {
     const hers = (tok) => tok?.document?.getFlag(MODULE_ID, "masterId") === necro.id;
     const novaToken = novaLink.state(necro.id)?.token ?? null, isNova = (tok) => !!novaToken && tok?.id === novaToken.id;
     const hovered = canvas.tokens?.hover ?? null, herself = hovered?.actor?.id === necro.id;
-    if (wheel && (!(hers(hovered) || herself || isNova(hovered)) || hovered.id === wheelTokenId)) { closeRadialMenu(); return true; }
+    if (wheel?.isOpen && !wheel._busy && (!(hers(hovered) || herself || isNova(hovered)) || hovered.id === wheelTokenId)) { closeRadialMenu(); return true; }
     const thrall = hers(hovered) ? hovered : herself || isNova(hovered) ? null : (canvas.tokens?.controlled ?? []).find(hers) ?? null;
     const held = context?.key ? { codes: [context.key], at: lastPointer, plain: !context.hasModifier } : null;
     const atNova = !thrall && (isNova(hovered) || (!herself && (canvas.tokens?.controlled ?? []).some(isNova)));

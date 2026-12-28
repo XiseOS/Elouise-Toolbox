@@ -470,6 +470,8 @@ export class RadialWheel {
             btn.style.setProperty("--x", `${q.x.toFixed(1)}px`);
             btn.style.setProperty("--y", `${q.y.toFixed(1)}px`);
             btn.style.setProperty("--row", `${q.h}px`);
+            const way = Math.abs(turn(level.dir ? level.base : 0, lay.angles[i])) / 180;
+            btn.style.setProperty("--when", (level.dir ? 60 + 280 * way : 110 + 520 * way).toFixed(0));
         });
         this._thread();
     }
@@ -614,6 +616,8 @@ export class RadialWheel {
         this.backBtn.disabled = root;
         this.subEl.innerHTML = this._find ? `Find <b>${safe(this._find)}</b>` : root ? `<b>${safe(this.title)}</b>` : `<span>${safe(level.parent.title)}</span> › <b>${safe(level.title)}</b>`;
         const say = (name, text, { pic = "", wide = false, cost = 0, meta = "", tone = "" } = {}) => {
+            if (this._said !== name && !this.quiet) this.detailEl.animate?.([{ opacity: .25, transform: "translateY(3px)" }, { opacity: 1, transform: "none" }], { duration: 170, easing: "ease-out" });
+            this._said = name;
             this.nameEl.innerHTML = `<b>${safe(name)}</b>${cost ? `<span class="rw-acts">${acts(cost)}</span>` : ""}${meta ? `<em>${safe(meta)}</em>` : ""}`;
             this.textEl.textContent = text;
             this.textEl.className = `rw-about-text${tone ? ` ${tone}` : ""}`;

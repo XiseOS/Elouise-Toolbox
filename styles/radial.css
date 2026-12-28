@@ -72,6 +72,12 @@
   transition: background 120ms linear, border-color 120ms linear, box-shadow 120ms linear;
 }
 .elouise-radial .is-dense .rw-knot { font-size: 12.5px; letter-spacing: .7px; }
+/* the names slide out from the ring, one after another as the weave comes down to them */
+.elouise-radial .rw-knot { --from: -14px; }
+.elouise-radial .rw-knot.side-l { --from: 14px; }
+.elouise-radial .rw-knot.side-t, .elouise-radial .rw-knot.side-b { --from: 0px; }
+.elouise-radial .rw-level.is-open .rw-name { animation: rw-name 340ms var(--el-ease-out, ease-out) calc(60ms + var(--when, 0) * 1ms) backwards; }
+@keyframes rw-name { from { opacity: 0; transform: translateX(var(--from)) scale(.86); } }
 .elouise-radial .rw-level.is-open .rw-knot { pointer-events: auto; }
 .elouise-radial .rw-knot.side-r { transform: translate(var(--x), var(--y)) translateY(-50%); }
 .elouise-radial .rw-knot.side-l { transform: translate(var(--x), var(--y)) translate(-100%, -50%); }
@@ -120,13 +126,13 @@
   position: absolute; left: 0; top: 0; width: 476px; transform: translate(-50%, var(--cap-y, 190px));
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; padding: 8px 12px 9px; border-radius: 14px; pointer-events: none;
   background: linear-gradient(90deg, rgba(38, 27, 34, .95), rgba(24, 14, 38, .95) 50%, rgba(44, 14, 72, .95));
-  border: 1px solid transparent; background-clip: padding-box; box-shadow: 0 4px 18px rgba(4, 1, 10, .55); opacity: 0; transition: opacity 120ms linear;
+  border: 1px solid transparent; background-clip: padding-box; box-shadow: 0 4px 18px rgba(4, 1, 10, .55); opacity: 0; transition: opacity 160ms linear, clip-path 200ms var(--ease); clip-path: inset(-6px 46% -30px 46% round 16px);
 }
 .elouise-radial .rw-caption::before {     /* its edge runs from her gold into Nova's violet */
   content: ""; position: absolute; inset: -1px; border-radius: 15px; padding: 1.4px; pointer-events: none; background: linear-gradient(90deg, #e9c987, #a98660 40%, #a04fd6 62%, #e58cff);
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
-.elouise-radial.is-open .rw-caption { opacity: 1; pointer-events: auto; transition: opacity 240ms var(--ease) 160ms; }
+.elouise-radial.is-open .rw-caption { opacity: 1; pointer-events: auto; clip-path: inset(-6px -30px -30px -30px round 16px); transition: opacity 200ms linear 160ms, clip-path 520ms var(--el-ease-out, ease-out) 160ms; }
 .elouise-radial .rw-bar { display: flex; align-items: center; gap: 5px; }
 .elouise-radial .rw-sub { flex: 1; min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px / 1.2 var(--serif); color: #b9aecb; letter-spacing: .3px; }
 .elouise-radial .rw-sub b { color: var(--gold-hi); font-weight: 600; }
@@ -173,6 +179,13 @@
 .elouise-radial .rw-left { display: inline-flex; gap: 2px; margin-left: 5px; }
 .elouise-radial .rw-left i { width: 13px; height: 13px; background: #5d4a78; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); }
 .elouise-radial .rw-left i.on { background: #ffdd93; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .elouise-radial:not(.rw-quiet) .rw-left i.on { animation: rw-star 3.4s ease-in-out infinite; }
+  .elouise-radial:not(.rw-quiet) .rw-left i.on:nth-child(2) { animation-delay: .35s; }
+  .elouise-radial:not(.rw-quiet) .rw-left i.on:nth-child(3) { animation-delay: .7s; }
+}
+@keyframes rw-star { 0%, 70%, 100% { transform: none; } 82% { transform: scale(1.28) rotate(45deg); filter: brightness(1.3); } }
 
 /* The wheel's button among a token's own (a right-click on it) */
 .elouise-wheel-open img { width: 100%; height: 100%; object-fit: contain; border: 0; }
