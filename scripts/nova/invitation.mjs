@@ -1,9 +1,8 @@
 // "Are you willing?" What a player sees when Nova wants to take their character through space: a gilded gate opens on their screen onto a
-// small galaxy, she floats out of it, and their own token hovers beside her as a bubble whose starlight is already drifting into the gate.
-// Yes: both are drawn in, and the view follows them through. No: the bubble floats off, she turns to starlight and the gate closes.
-// One calm movement at a time: nothing springs, shakes or changes its drawing halfway.
+// small galaxy. Nova leaps out of it and lands on the clouds, their own token tumbles out after her in a bubble, bounces twice and is lifted
+// again by the pull. Yes: both jump back in, and the view follows them through. No: the bubble hops away and she goes home alone.
 import {dismissal,readArt} from "./ui.mjs";
-const W=1200,H=880,HUB={x:600,y:318,r:182},GROUND=546,DEN={x:366,y:GROUND},NEST={x:838,y:356,r:136},LAND=1.75,YES=1.95,NO=1.75;
+const W=1200,H=880,HUB={x:600,y:318,r:182},GROUND=546,DEN={x:826,y:GROUND},NEST={x:350,y:366,r:132,ground:424},JUMP=.62,LAND=1.26,TOSS=1.12,DROP=1.76,YES=2.2,NO=2.15;
 const TAU=Math.PI*2,clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lin=(a,b,t)=>clamp((t-a)/(b-a)),ph=(a,b,t)=>{const x=lin(a,b,t);return x*x*(3-2*x);},mix=(a,b,k)=>a+(b-a)*k;
 const soft=(a,b,t)=>{const x=lin(a,b,t);return x*x*x*(x*(x*6-15)+10);},out=(a,b,t)=>1-(1-lin(a,b,t))**3,rnd=i=>{const x=Math.sin(i*127.1+3.3)*43758.5453;return x-Math.floor(x);},frac=x=>x-Math.floor(x);
 export const WORDS=["You feel a force attempt to pull you through space,","are you willing?"];
@@ -101,14 +100,24 @@ function bank(c,sky,puffs,{t,mood,k,back,y,show,density}){
 }
 const cell=(i)=>[i%3*512,Math.floor(i/3)*512];
 // her drawings that share one body: only her head and ears move between them
-const POSES={calm:{sheet:"keep",frame:2,foot:486},glad:{sheet:"keep",frame:3,foot:486},laugh:{sheet:"keep",frame:4,foot:486},sad:{sheet:"leave",frame:1,foot:497}};
-/** Nova at her feet | h: height of the whole cell, sway: how far her head and tail lean, in units, light: how far she is made of light */
+const at=(sheet,frame,foot,mass)=>({sheet,frame,foot,mass}),POSES={calm:at("keep",2,486,254),glad:at("keep",3,486,249),laugh:at("keep",4,486,250),
+ sad1:at("leave",1,497,290),sad2:at("leave",2,497,316),sad3:at("leave",3,471,331),sad4:at("leave",4,471,376),sob:at("leave",5,471,376),
+ dive:at("leap",0,440,216),leap:at("leap",1,447,215),reach:at("leap",2,507,235),land:at("leap",3,468,243),squash:at("leap",4,468,287),rise:at("leap",5,471,270)};
+/** How high something thrown is, 0 to 1 to 0 */
+const arc=u=>4*u*(1-u);
+/** One hop of hers, u 0 to 1: she gathers herself, is in the air, and lands softly. up: 0 to 1, press: how far she is pressed down */
+const hop=u=>u<=0||u>=1?{up:0,press:0}:u<.24?{up:0,press:Math.sin(Math.PI/2*u/.24)}:u<.76?{up:arc((u-.24)/.52),press:-.55*Math.sin(Math.PI*(u-.24)/.52)+(1-ph(.24,.34,u))}:{up:0,press:Math.sin(Math.PI*((u-.76)/.24)**.7)*.8};
+/** Nova at her feet, or in the air at the middle of her body (air) | h: height of the whole cell, sway: how far her head and tail lean, in units, light: how far she is made of light */
 let bent=null;
-function nova(c,art,name,x,y,h,{sx=1,sy=1,alpha=1,sway=0,light=0}={}){
- if(alpha<=.004)return;const {sheet,frame,foot}=POSES[name],img=art[sheet],[u,v]=cell(frame),k=h/512,Q=640,edge=(Q-512)/2;bent??=document.createElement("canvas");if(bent.width!==Q){bent.width=Q;bent.height=512;}
+function nova(c,art,name,x,y,h,{sx=1,sy=1,alpha=1,sway=0,light=0,air=false,turn=0,flip=1}={}){
+ if(alpha<=.004)return;const {sheet,frame,foot,mass}=POSES[name],img=art[sheet],[u,v]=cell(frame),k=h/512,Q=640,edge=(Q-512)/2;bent??=document.createElement("canvas");if(bent.width!==Q){bent.width=Q;bent.height=512;}
  const b=bent.getContext("2d");b.globalCompositeOperation="source-over";b.clearRect(0,0,Q,512);for(let y=0;y<512;y+=4)b.drawImage(img,u,v+y,512,4,edge+sway/k*Math.max(0,(foot-y-2)/foot)**1.7,y,512,4);
  if(light>.004){b.globalCompositeOperation="source-atop";const g=b.createLinearGradient(0,0,0,512),a=.80*clamp(light);g.addColorStop(0,`rgba(255,232,255,${a})`);g.addColorStop(1,`rgba(190,120,255,${a})`);b.fillStyle=g;b.fillRect(0,0,Q,512);}
- c.save();c.globalAlpha*=alpha;c.translate(x,y);c.scale(sx,sy);c.drawImage(bent,-(256+edge)*k,-foot*k,Q*k,512*k);c.restore();}
+ c.save();c.globalAlpha*=alpha;c.translate(x,y);c.rotate(turn);c.scale(sx*flip,sy);c.drawImage(bent,-(248+edge)*k,-(air?mass:foot)*k,Q*k,512*k);c.restore();}
+/** A puff of cloud where something lands, u 0 to 1 */
+function puff(c,x,y,u,size=1){if(u<=0||u>=1)return;const w=1-(1-u)**2.6;for(let i=0;i<13;i++){const a=Math.PI*i/12,d=(56+(70+34*rnd(i))*w)*size;c.globalAlpha=(1-u)*.95;c.fillStyle=i%3?"#cdb2ff":"#fff0ff";c.beginPath();c.arc(x-Math.cos(a)*d,y-Math.sin(a)*d*.34,(21+13*rnd(i+3))*(1-u)**.8*size,0,TAU);c.fill();}c.globalAlpha=1;}
+/** Sparks thrown out where somebody bursts through the gate */
+function burst(c,x,y,u,far){if(u<=0||u>=1)return;const w=1-(1-u)**3;for(let i=0;i<16;i++){const a=i/16*TAU+rnd(i)*.3,d=far*(.35+.65*w)*(.75+.5*rnd(i+4));c.globalAlpha=1-u;spark(c,x+Math.cos(a)*d,y+Math.sin(a)*d,(8+12*rnd(i+7))*(1-u*.6),["#fff6ff","#ffc4f3","#ffe6b4"][i%3],a);}c.globalAlpha=1;}
 /** The player's token, ready to fill the bubble: a round one as it is, a square picture through a round window. Never stretched */
 function readToken(image){
  const w=image?.videoWidth||image?.naturalWidth||image?.width||0,h=image?.videoHeight||image?.naturalHeight||image?.height||0;if(!w||!h)return null;
@@ -144,21 +153,27 @@ function gate(c,s){
 }
 /** Everything in front of the galaxy. s: {t, mood, yes, no: seconds since the answer or -1, still, zoom: the flight through, px, py: how far the nearest things lean after the mouse, face, dip} */
 export function paintInvitation(c,art,guest,s,sky){
- const {t,yes,no,density}=s,glad=Math.max(0,s.mood),sad=Math.max(0,-s.mood),k=out(.1,1.15,t),leave=yes>=0?soft(.75,1.25,yes):no>=0?soft(.75,1.45,no):0,cloud=k*(1-leave);
- const banks={t,mood:s.mood,k:mix(.9,1,k),show:cloud,density},rise=(1-k)*46;
+ const {t,yes,no,density}=s,glad=Math.max(0,s.mood),sad=Math.max(0,-s.mood),k=out(.1,1.15,t),leave=yes>=0?soft(.95,1.45,yes):no>=0?soft(1.25,1.85,no):0,cloud=k*(1-leave);
+ // the clouds give a little under everything that lands on them
+ const give=[[LAND,15],[DROP,17],[DROP+.40,8]].reduce((v,[a,b])=>t>a&&!s.still?v+b*Math.exp(-(t-a)*6.5)*Math.sin((t-a)*13):v,0)+s.give*7;
+ const banks={t,mood:s.mood,k:mix(.9,1,k),show:cloud,density},rise=(1-k)*46+give;
  // things nearer to the eye lean further, and pass by sooner
  const layer=(near,draw,rush=near)=>{const z=1+(s.zoom-1)*rush;c.save();c.translate(HUB.x+s.px*near,HUB.y+s.py*near);c.scale(z,z);c.translate(-HUB.x,-HUB.y);draw();c.restore();};
  layer(.12,()=>{for(let i=0;i<46;i++){const x=s.view.x+rnd(i+200)*s.view.w,y=s.view.y+rnd(i+320)*s.view.h,z=(1.6+4*rnd(i+90)**2)*(.75+.25*Math.sin(t*(.5+.5*rnd(i))+i*2))*k*(1-leave);spark(c,x,y,z,i%5?"rgba(226,208,255,.7)":"rgba(255,226,176,.8)",i);}});
  layer(.35,()=>gate(c,s),1);
  layer(.8,()=>{c.save();c.globalCompositeOperation="screen";glow(c,HUB.x,GROUND+10,480,sad>.3?"70,90,190":"150,70,230",.34*cloud);c.restore();bank(c,sky,REAR,{...banks,back:1,y:GROUND+22+rise});});
  layer(1,()=>{
-  // where the token is: one slow breath of floating, and a slow longing for the gate
-  const here=soft(1.15,2.15,t),longing=.5-.5*Math.cos(Math.max(0,t-2)*TAU/5.2),R=NEST.r,nx=NEST.x-(10*longing+20*glad)*(1-sad)+16*sad,ny=NEST.y+7*Math.sin(t*1.05)+10*sad-6*glad,pull=yes>=0?soft(.05,.98,yes):0,off=no>=0?soft(-.15,1.0,no):0;
-  // both are drawn in on a quarter turn, slow at first
-  const into=(x,y,p,way)=>{const a=way*p*1.5,q=1-p,dx=x-HUB.x,dy=y-HUB.y;return [HUB.x+(dx*Math.cos(a)-dy*Math.sin(a))*q,HUB.y+(dx*Math.sin(a)+dy*Math.cos(a))*q];};
-  const [bx0,by0]=into(nx,ny,pull,-1),bx=bx0+70*off,by=by0-36*off,size=R*mix(.86,1,here)*mix(1,.07,pull)*mix(1,.9,off),seen=here*(1-soft(.74,.95,pull))*(1-soft(.25,.95,off));
+  const R=NEST.r,still=s.still,H0=368;
+  // the token: thrown out of the gate, two bounces, then the pull lifts it off the cloud again
+  const toss=still?1:lin(TOSS,DROP,t),b1=lin(DROP,DROP+.40,t),b2=lin(DROP+.40,DROP+.66,t),lift=still?1:soft(DROP+.72,DROP+1.75,t),beat=s.beat,longing=.5-.5*Math.cos(Math.max(0,t-3.4)*TAU/5.2);
+  let bx,by,size=R,seen=ph(0,.12,toss),roll=0,lit=1-ph(.05,.5,toss);
+  if(toss<1){bx=mix(HUB.x,NEST.x,toss);by=mix(HUB.y,NEST.ground,toss)-arc(toss)*175;size=R*mix(.10,1,ph(0,.72,toss));roll=TAU*(1-toss)**1.4;}
+  else{bx=NEST.x+(14*longing+22*glad)*(1-sad)*lift-16*sad;by=mix(NEST.ground-(still?0:(b1<1?arc(b1)*78:0)+(b2<1&&b1>=1?arc(b2)*24:0)),NEST.y+7*Math.sin(t*1.25)+34*sad-24*beat*glad,lift);roll=(still?0:.13*Math.exp(-(t-DROP)*2.6)*Math.sin((t-DROP)*8.5))+(.035*Math.sin(t*1.1)+.09*glad*Math.sin(t*4.03))*lift;}
+  const go=yes>=0?lin(.30,1.0,yes):0;let off=0;
+  if(go>0){const u=go*go*(1.6-.6*go);bx=mix(bx,HUB.x,u);by=mix(by,HUB.y,u)-arc(u)*130;size=R*mix(1,.06,u);roll+=TAU*1.25*u;lit=ph(.55,1,u);seen=1-ph(.86,1,u);}
+  if(no>=0){off=lin(.0,1.15,no);const n=off*3,i=Math.min(2,Math.floor(n)),u=n-i;bx-=(i+u)*56;by=(i?NEST.ground:mix(by,NEST.ground,u))-(off<1?arc(u)*[46,58,44][i]:0);roll-=(i+u)*80/R;seen=1-ph(.55,.95,off);}
   // its starlight drifts into the gate, the way it would go itself
-  const flow=ph(1.9,2.9,t)*(1-.8*sad)*(yes>=0?1-ph(.5,.95,yes):no>=0?1-ph(0,.4,no):1);
+  const flow=ph(DROP+.9,DROP+1.9,t)*(1-.85*sad)*(yes>=0?1-ph(.05,.35,yes):no>=0?1-ph(0,.25,no):1);
   if(flow>.01){
    const path=(u,o)=>{const a0=Math.atan2(by-HUB.y,bx-HUB.x)+o*.34,d0=Math.hypot(bx-HUB.x,by-HUB.y)-size*.62,a=a0-u*u*(2.5+o*.35),d=mix(d0,16,u**.92);return [HUB.x+Math.cos(a)*d,HUB.y+Math.sin(a)*d];};
    c.save();c.globalCompositeOperation="screen";
@@ -167,43 +182,52 @@ export function paintInvitation(c,art,guest,s,sky){
     c.globalAlpha=al*flow*(1+.25*glad);c.fillStyle=col;c.beginPath();for(const q of A.concat(B))c.lineTo(...q);c.closePath();c.fill();}
    c.globalAlpha=1;for(let i=0;i<26;i++){const u=frac(rnd(i)+t*(.13+.05*rnd(i+9))),p=path(u,(rnd(i+31)-.5)*2.6),z=(5+9*rnd(i+4)**2)*flow*Math.sin(Math.PI*u)**.6*(1-.4*u);glow(c,p[0],p[1],z*2.6,"235,150,255",.5*flow);spark(c,p[0],p[1],z,i%3?"#fff6ff":"#ffe3a6",i+t*.3);}
    c.restore();}
-  // Nova: she floats out of the gate as light, and becomes herself on the way
-  const come=s.still?1:soft(.62,LAND,t),go=yes>=0?soft(.16,1.0,yes):0,fade=no>=0?soft(.05,1.0,no):0,H0=368,mid=170;
-  if(come>0){
-   let [x,y]=[mix(HUB.x,DEN.x,come),mix(HUB.y+10,GROUND-mid,come)-Math.sin(Math.PI*come)*34];if(go>0)[x,y]=into(x,y,go,-1);
-   const z=mix(.10,1,come)*mix(1,.06,go),breath=.008*Math.sin(t*1.7)*(1-go),touch=s.still?0:.022*Math.sin(Math.PI*lin(LAND-.12,LAND+.5,t)),dip=s.dip+touch,light=Math.max(1-soft(.35,.95,come),soft(.25,.95,go),fade*.9);
-   c.save();c.globalAlpha=.40*soft(.75,1,come)*(1-soft(0,.35,go))*(1-fade)*cloud;c.fillStyle="#1c0c4a";c.beginPath();c.ellipse(DEN.x+4,GROUND-2,118,14,0,0,TAU);c.fill();c.restore();
-   const halo=Math.max(1-soft(.7,1,come),soft(.15,.6,go)*(1-soft(.9,1,go)),Math.sin(Math.PI*fade));if(halo>.01){c.save();c.globalCompositeOperation="screen";glow(c,x,y,230*z+30,"222,140,255",.6*halo);c.restore();}
-   nova(c,art,s.face,x,y+mid*z-fade*14,H0*z,{sx:1+dip*.6-breath*.5,sy:1-dip+breath,alpha:ph(0,.16,come)*(1-soft(.74,.95,go))*(1-soft(.35,1,fade)),light,sway:(4.5*Math.sin(t*.95)+5*glad*Math.sin(t*1.9))*(1-go)});
-   // starlight she sheds as she comes, and as she goes
-   c.save();c.globalCompositeOperation="screen";const shed=come<1?Math.sin(Math.PI*come):go>0?Math.sin(Math.PI*go):0;
-   if(shed>.01)for(let i=0;i<18;i++){const p=clamp((go>0?go:come)-.02-i*.014);let q=[mix(HUB.x,DEN.x,go>0?1:p),mix(HUB.y+10,GROUND-mid,go>0?1:p)-(go>0?0:Math.sin(Math.PI*p)*34)];if(go>0)q=into(q[0],q[1],p,-1);const w=(1-i/20)*shed*(z*.6+.4);spark(c,q[0]+(rnd(i+5)-.5)*150*z,q[1]+(rnd(i+8)-.5)*190*z,(5+9*rnd(i))*w,i%3?"#ffdcff":"#ffe6b4",i);}
-   if(fade>0&&fade<1)for(let i=0;i<34;i++){const u=clamp(fade*1.7-rnd(i+2)*.7);if(u>0&&u<1)spark(c,DEN.x+(rnd(i+5)-.5)*220+(HUB.x-DEN.x)*.5*u*u,GROUND-20-rnd(i+8)*270-90*u,(5+9*rnd(i))*Math.sin(Math.PI*u),i%3?"#dfe4ff":"#ffe6b4",i);}
-   c.restore();
+  // Nova: thrown out in one leap, reaching for the cloud, pressed flat by the landing, and up again
+  const come=still?1:lin(JUMP,LAND,t),body=(name)=>GROUND-(POSES[name].foot-POSES[name].mass)*H0/512,shade=a=>{if(a<=.01)return;c.save();c.globalAlpha=.42*a*cloud;c.fillStyle="#1c0c4a";c.beginPath();c.ellipse(DEN.x-4,GROUND-2,122*(.6+.4*a),14,0,0,TAU);c.fill();c.restore();};
+  const trail=(f,u,z)=>{c.save();c.globalCompositeOperation="screen";for(let i=0;i<16;i++){const w=u-.03-i*.022;if(w<=0)break;const q=f(w);spark(c,q[0]+(rnd(i+5)-.5)*110*z,q[1]+(rnd(i+8)-.5)*130*z,(15-.8*i)*(.5+.5*rnd(i))*(.4+.6*z),i%3?"#ffd9ff":"#ffe2a0",i);}c.restore();};
+  const home=yes>=0?lin(.20,.84,yes):no>=0?lin(.62,1.26,no):0,gather=yes>=0?ph(0,.18,yes):no>=0?ph(.40,.60,no):0;
+  if(come>0&&come<1){
+   const f=u=>[mix(HUB.x,DEN.x,u),mix(HUB.y+6,body("reach"),u)-arc(u)*150],[x,y]=f(come),z=mix(.08,1,ph(0,.74,come)),reach=come>.60;
+   shade(ph(.5,1,come));trail(f,come,z);
+   nova(c,art,reach?"reach":"leap",x,y,H0*z,{air:true,turn:reach?mix(-.10,.02,lin(.60,1,come)):mix(-.98,-.12,ph(.05,.60,come)),sx:1-.05*Math.sin(Math.PI*come),sy:1+.07*Math.sin(Math.PI*come),alpha:ph(0,.10,come),light:1-ph(.04,.34,come)});
+  }else if(come>=1&&home<=0){
+   const a=still?9:t-LAND,breath=.010*Math.sin(t*2),h=s.hop,first=a<.34;
+   // land, squash, rise: every drawing is pressed to the height of the next one before it gives way
+   let face=s.face,press=.085*h.press,up=h.up*s.high,sway=4.5*Math.sin(t*1.15)+6*glad*Math.sin(t*4.03);
+   if(a<.06){face="land";press=.10*a/.06;}else if(a<.22){face="squash";press=.05*Math.sin(Math.PI*lin(.06,.22,a));}else if(first){face="rise";press=mix(.09,-.03,ph(.22,.34,a));}else if(a<.62)press-=.05*Math.sin(Math.PI*lin(.34,.62,a));
+   if(gather>0){press=.16*gather;up=0;sway*=1-gather;if(gather>.55){face="squash";press=.03;}}
+   shade(1-.45*h.up);nova(c,art,face,DEN.x,GROUND-up-s.low*46*(gather>.55?0:1),H0,{sx:1+press*.55-breath*.5,sy:1-press+breath,sway:first?0:sway*(1-s.low*.6),flip:gather>.55?-1:1});
+  }else if(home>0&&home<1){
+   const f=u=>[mix(DEN.x,HUB.x,u),mix(body("squash"),HUB.y+4,u)-arc(u)*150],w=home**1.12,[x,y]=f(w),z=mix(1,.05,w**1.6),dive=home>.52;
+   shade(1-ph(0,.4,home));trail(f,w,z);
+   nova(c,art,dive?"dive":"leap",x,y,H0*z,{air:true,flip:-1,turn:dive?mix(.05,-.45,lin(.52,1,home)):mix(.62,-.02,ph(0,.52,home)),sx:1-.05*Math.sin(Math.PI*home),sy:1+.07*Math.sin(Math.PI*home),alpha:1-ph(.9,1,home),light:ph(.62,1,home)});
   }
+  if(!still){puff(c,DEN.x,GROUND+6,lin(LAND,LAND+.6,t));puff(c,NEST.x,GROUND+8,lin(DROP,DROP+.6,t),.95);puff(c,NEST.x,GROUND+8,lin(DROP+.40,DROP+.85,t),.6);if(no>=0)for(let i=0;i<1;i++)puff(c,NEST.x-16-56*(i+1),GROUND+8,lin(.383*(i+1),.383*(i+1)+.45,no),.55);
+   burst(c,HUB.x,HUB.y,lin(JUMP,JUMP+.55,t),190);burst(c,HUB.x,HUB.y,lin(TOSS,TOSS+.5,t),170);if(yes>=0)burst(c,HUB.x,HUB.y,lin(.80,1.3,yes),200);if(no>=0)burst(c,HUB.x,HUB.y,lin(1.2,1.65,no),130);}
   // the token is the bubble
-  if(seen>0&&guest){
+  if(toss>0&&seen>.004&&guest){
    c.save();c.globalAlpha=seen;c.globalCompositeOperation="screen";glow(c,bx,by,size*1.62,sad>.3?"110,140,255":"205,110,255",.50+.14*glad);c.restore();
    c.save();c.globalAlpha=seen;c.translate(bx,by);
    const glass=c.createRadialGradient(0,-size*.2,size*.2,0,0,size);glass.addColorStop(0,"rgba(120,80,210,.30)");glass.addColorStop(1,"rgba(60,24,140,.62)");c.fillStyle=glass;c.beginPath();c.arc(0,0,size,0,TAU);c.fill();
-   c.save();c.beginPath();c.arc(0,0,size*(guest.round?.955:1),0,TAU);c.clip();const f=size*(guest.round?.955:.945)/guest.r;c.drawImage(guest.image,-guest.x*f,-guest.y*f,guest.w*f,guest.h*f);c.restore();
+   c.save();c.rotate(roll);c.beginPath();c.arc(0,0,size*(guest.round?.955:1),0,TAU);c.clip();const f=size*(guest.round?.955:.945)/guest.r;c.drawImage(guest.image,-guest.x*f,-guest.y*f,guest.w*f,guest.h*f);c.restore();
    // glass over it: a shade at the rim, two lights, a rim that shimmers
    const rim=c.createRadialGradient(0,0,size*.74,0,0,size);rim.addColorStop(0,"rgba(190,130,255,0)");rim.addColorStop(.8,"rgba(196,130,255,.22)");rim.addColorStop(1,"rgba(255,214,255,.60)");c.fillStyle=rim;c.beginPath();c.arc(0,0,size,0,TAU);c.fill();
    const w=t*.35,col=c.createLinearGradient(-size*Math.cos(w),-size*Math.sin(w),size*Math.cos(w),size*Math.sin(w));for(const [q,v] of [[0,"#fff6ff"],[.3,"#ffb8ee"],[.55,"#a99bff"],[.8,"#9fe2ff"],[1,"#fff1cf"]])col.addColorStop(q,v);
    c.strokeStyle=col;c.lineWidth=4*size/R;c.beginPath();c.arc(0,0,size,0,TAU);c.stroke();
    c.lineCap="round";c.strokeStyle="rgba(255,255,255,.80)";c.lineWidth=7*size/R;c.beginPath();c.arc(0,0,size*.885,Math.PI*1.13,Math.PI*1.33);c.stroke();c.beginPath();c.arc(0,0,size*.885,Math.PI*1.39,Math.PI*1.415);c.stroke();c.strokeStyle="rgba(255,255,255,.32)";c.lineWidth=4*size/R;c.beginPath();c.arc(0,0,size*.90,Math.PI*.14,Math.PI*.32);c.stroke();
-   const lit=Math.max(1-soft(.35,1,here),soft(.35,.95,pull));if(lit>.004){c.globalAlpha=seen*lit*.8;c.fillStyle="#fbe6ff";c.beginPath();c.arc(0,0,size,0,TAU);c.fill();}
+   if(lit>.004){c.globalAlpha=seen*lit*.8;c.fillStyle="#fbe6ff";c.beginPath();c.arc(0,0,size,0,TAU);c.fill();}
    c.restore();
   }
-  if(glad>.03)for(let i=0;i<7;i++){const left=i%2,u=frac(rnd(i+40)+t*(.17+.05*rnd(i+3))),x=(left?DEN.x+16:bx)+(rnd(i+17)-.5)*220+Math.sin(t*1.1+i)*8,y=(left?GROUND-250:by-R*.86)-u*96,z=(9+7*rnd(i+23))*Math.sin(Math.PI*u)*glad*(yes>=0?1-ph(0,.35,yes):1);glow(c,x,y,z*2.6,"255,110,190",.35*glad);heart(c,x,y,z,i%3?"#ff9fd2":"#ffd0e8",.12*Math.sin(t*1.4+i));}
+  if(glad>.03)for(let i=0;i<11;i++){const left=i%2,u=frac(rnd(i+40)+t*(.24+.08*rnd(i+3))),x=(left?DEN.x+16:bx)+(rnd(i+17)-.5)*220+Math.sin(t*1.1+i)*8,y=(left?GROUND-250:by-R*.86)-u*96,z=(9+7*rnd(i+23))*Math.sin(Math.PI*u)*glad*(yes>=0?1-ph(0,.3,yes):1);glow(c,x,y,z*2.6,"255,110,190",.35*glad);heart(c,x,y,z,i%3?"#ff9fd2":"#ffd0e8",.12*Math.sin(t*1.4+i));}
  });
+if(s.low>.5&&no<0)layer(1,()=>{for(let i=0;i<2;i++){const u=frac(t*.42+i*.5),x=DEN.x+(i?103:59),y=GROUND-46*s.low-(i?38:33)+u*u*17,z=4.6*Math.sin(Math.PI*u)**.6*(s.low-.5)*2;c.fillStyle="rgba(120,176,255,.95)";c.beginPath();c.moveTo(x,y-z*2);c.bezierCurveTo(x+z*1.3,y,x+z,y+z*1.2,x,y+z*1.2);c.bezierCurveTo(x-z,y+z*1.2,x-z*1.3,y,x,y-z*2);c.fill();}});
  // the bank in front, over their feet
  layer(1.45,()=>bank(c,sky,BANK,{...banks,back:0,y:GROUND+30+rise}));
  layer(1.1,()=>{for(let i=0;i<14;i++){const u=frac(rnd(i+70)+t*(.03+.03*rnd(i))),x=HUB.x+(rnd(i+11)-.5)*940+Math.sin(t*.5+i)*12,y=GROUND+40-u*440,z=(3+6*rnd(i+5))*Math.sin(Math.PI*u)*cloud;glow(c,x,y,z*2.6,"190,130,255",.4);spark(c,x,y,z,i%4?"#f6e6ff":"#ffe3ac",i);}});
  // it opens and closes with a soft light, and the way through is one long bloom
- const wake=Math.sin(Math.PI*lin(0,1,t)),wink=no>=0?Math.sin(Math.PI*lin(.8,1.5,no)):0,f=Math.max(wake*.7,wink*.55);
+ const wake=Math.sin(Math.PI*lin(0,.8,t)),wink=no>=0?Math.sin(Math.PI*lin(1.4,2.0,no)):0,f=Math.max(wake*.7,wink*.55);
  if(f>.004&&!s.still){c.save();c.globalCompositeOperation="screen";glow(c,HUB.x,HUB.y,300*f,"235,170,255",f);c.restore();spark(c,HUB.x,HUB.y,96*f,"#fffaff",0);}
- if(yes>.7){const u=lin(.7,1.9,yes),far=Math.hypot(s.view.w,s.view.h)*.62;c.save();c.globalCompositeOperation="screen";c.lineCap="round";c.translate(HUB.x,HUB.y);
+ if(yes>.9){const u=lin(.9,2.15,yes),far=Math.hypot(s.view.w,s.view.h)*.62;c.save();c.globalCompositeOperation="screen";c.lineCap="round";c.translate(HUB.x,HUB.y);
   for(let i=0;i<44;i++){const v=lin(rnd(i)*.45,rnd(i)*.45+.55,u);if(v<=0||v>=1)continue;const a=i/44*TAU+rnd(i+9)*.12,r0=far*v**2.4+40,len=30+260*v*v,x0=Math.cos(a),y0=Math.sin(a),g=c.createLinearGradient(x0*r0,y0*r0,x0*(r0+len),y0*(r0+len)),q=["255,240,255","255,193,244","182,156,255","159,216,255"][i%4];g.addColorStop(0,`rgba(${q},0)`);g.addColorStop(1,`rgba(${q},.75)`);c.globalAlpha=Math.sin(Math.PI*v);c.strokeStyle=g;c.lineWidth=1.4+3.6*v;c.beginPath();c.moveTo(x0*r0,y0*r0);c.lineTo(x0*(r0+len),y0*(r0+len));c.stroke();}
   c.restore();c.save();c.globalCompositeOperation="screen";glow(c,HUB.x,HUB.y,mix(60,far*.95,soft(0,1,u)),"246,216,255",.9*soft(0,.45,u));c.restore();}
 }
@@ -211,7 +235,7 @@ export function paintInvitation(c,art,guest,s,sky){
 function plainGalaxy(c,s){const r=HUB.r*s.open;if(r<2)return;glow(c,HUB.x,HUB.y,r*1.8,"150,80,255",.5);const g=c.createRadialGradient(HUB.x,HUB.y,0,HUB.x,HUB.y,r);g.addColorStop(0,"#fff0fb");g.addColorStop(.2,"#b06bff");g.addColorStop(.7,"#2c1270");g.addColorStop(1,"#ffc6f5");c.fillStyle=g;c.beginPath();c.arc(HUB.x,HUB.y,r,0,TAU);c.fill();
  c.save();c.translate(HUB.x,HUB.y);c.rotate(-s.spin);c.lineWidth=5;for(let i=0;i<6;i++){c.rotate(TAU/6);c.strokeStyle=i%2?"#ff9df0aa":"#8f6bffaa";c.beginPath();for(let q=0;q<=1;q+=.05){const a=q*2.6;c.lineTo(Math.cos(a)*r*q,Math.sin(a)*r*q);}c.stroke();}c.restore();}
 let font=null;const letters=()=>font??=Promise.all([["libertinus","400"],["cormorant","600"]].map(async([file,weight])=>{const f=new FontFace("Nova Invitation",`url("${new URL("../../assets/nova/fonts/"+file+".woff2",import.meta.url).href}")`,{weight});document.fonts.add(await f.load());})).catch(()=>{});
-const sheets=()=>Promise.all(["keep-poses.webp","leave-poses.webp"].map(readArt)).then(([keep,leave])=>({keep,leave}));
+const sheets=()=>Promise.all(["keep-poses.webp","leave-poses.webp","leap.webp"].map(readArt)).then(([keep,leave,leap])=>({keep,leave,leap}));
 const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 const letterRow=(cls,text,from)=>{const p=node("p",cls);p.setAttribute("aria-hidden","true");let i=0;if(cls==="big")p.append(node("i"));for(const w of text.split(" ")){const s=node("span","w");for(const ch of w){const b=node("b","",ch);if(b.textContent==="?")b.className="ask";b.style.setProperty("--in",(from+.021*i)+"s");i++;s.append(b);}p.append(s," ");}if(cls==="big")p.append(node("i"));return p;};
 // the first of these that can be shown; a moving token moves here too
@@ -238,16 +262,16 @@ export function askWilling({name,picture,onReply,onShow}){
 function show({name,art,image,reply,onShow,handle}){return new Promise(resolve=>{
  const calm=matchMedia("(prefers-reduced-motion: reduce)").matches||!!globalThis.game?.settings?.get?.("core","photosensitiveMode");
  const dlg=node("dialog","nova-invite"),stage=node("div","nova-invite-stage"),sky=art?galaxy():null,front=art?node("canvas"):null;dlg.tabIndex=-1;dlg.setAttribute("aria-label",WORDS.join(" ")+(name?" ("+name+")":""));
- const say=node("div","nova-invite-say");say.append(letterRow("small",WORDS[0],1.5),letterRow("big",WORDS[1],2.25));
+ const say=node("div","nova-invite-say");say.append(letterRow("small",WORDS[0],1.95),letterRow("big",WORDS[1],2.6));
  const row=node("div","nova-invite-row"),yes=node("button","nova-invite-yes"),no=node("button","nova-invite-no");
  for(const [b,text,plate] of [[yes,"Yes","choice-yes.webp"],[no,"No","choice-no.webp"]]){const i=node("img");i.alt=text;i.draggable=false;i.src=new URL("../../assets/nova/"+plate,import.meta.url).href;b.type="button";b.setAttribute("aria-label",text);b.append(i,node("i"));row.append(b);}
  if(sky)dlg.append(sky.el);if(front)dlg.append(front);stage.append(say,row);dlg.append(stage);if(calm)dlg.classList.add("still");
  const guest=readToken(image);
- let mood=0,spin=0,want=null,hover=null,focus=null,raf=0,last=performance.now(),answer=null,said=0,closed=false,px=0,py=0,mx=0,my=0,fine=1,slow=0,face="calm",next="calm",turned=-9,heed=null,since=0;const began=last;
+ let mood=0,spin=0,want=null,hover=null,focus=null,raf=0,last=performance.now(),answer=null,said=0,closed=false,px=0,py=0,mx=0,my=0,fine=1,slow=0,face="calm",heed=null,since=0,level=0,stepped=0,low=0,jump=-9,joy=false,idle=0,give=0;const began=last;
  const end=()=>{if(closed)return;closed=true;cancelAnimationFrame(raf);sky?.end();image?.pause?.();if(dlg.open)dlg.close();dlg.remove();resolve();};
  function decide(v){if(answer!==null)return;answer=v;said=performance.now();dlg.classList.add(v?"yes":"no");yes.disabled=no.disabled=true;want=v?"stay":"end";
   if(calm||!art){reply(v);end();return;}
-  setTimeout(()=>reply(v),v?620:420);setTimeout(()=>dlg.classList.add("gone"),v?1400:1220);setTimeout(end,(v?YES:NO)*1000);}
+  setTimeout(()=>reply(v),v?760:420);setTimeout(()=>dlg.classList.add("gone"),v?1640:1640);setTimeout(end,(v?YES:NO)*1000);}
  const feel=()=>{if(answer===null)want=hover??focus;};
  for(const [b,v,m] of [[yes,true,"stay"],[no,false,"end"]]){b.onclick=e=>{e.stopPropagation();decide(v);};b.onpointerenter=()=>{hover=m;feel();};b.onpointerleave=()=>{if(hover===m)hover=null;feel();};b.onfocus=()=>{focus=b.matches(":focus-visible")?m:null;feel();};b.onblur=()=>{focus=null;feel();};}
  dlg.addEventListener("cancel",e=>{e.preventDefault();decide(false);});
@@ -260,18 +284,24 @@ function show({name,art,image,reply,onShow,handle}){return new Promise(resolve=>
   // she minds a choice only once the mouse rests on it
   if(want!==heed){since+=dt;if(since>.10||answer!==null||calm){heed=want;since=0;}}else since=0;
   const goal=heed==="stay"?1:heed==="end"?-1:0;mood=calm?goal:mood+(goal-mood)*(1-Math.exp(-dt*4.2));
-  const y=answer===true?(now-said)/1000:-1,n=answer===false?(now-said)/1000:-1,gulp=y>=0?soft(.1,1.1,y):0,ease=1-Math.exp(-dt*2.6);spin+=dt*(.30+.28*Math.max(0,mood)-.14*Math.max(0,-mood)+1.7*gulp)*(calm?0:1);
+  const y=answer===true?(now-said)/1000:-1,n=answer===false?(now-said)/1000:-1,gulp=y>=0?soft(.1,1.2,y):0,ease=1-Math.exp(-dt*2.6);spin+=dt*(.30+.28*Math.max(0,mood)-.14*Math.max(0,-mood)+1.7*gulp)*(calm?0:1);
   px+=(-mx*9-px)*ease;py+=(-my*5-py)*ease;
-  // a new face comes at the bottom of a small bow, where the change of drawing cannot be seen
-  const u=calm?1:(t-turned)/.34,laugh=heed==="stay"&&!calm&&u>1&&(t-turned)%4.4>3.6,mine=heed==="stay"?laugh||(face==="laugh"&&(t-turned)%4.4>3.6)?"laugh":"glad":heed==="end"?"sad":"calm";
-  if(u>=1&&t>LAND+.1){if((face==="glad"||face==="laugh")&&(mine==="glad"||mine==="laugh"))face=next=mine;else if(mine!==next){next=mine;turned=t;}}
-  const v=clamp((t-turned)/.34);if(calm||v>=.45)face=next;const dip=calm?0:.045*Math.sin(Math.PI*v**.85)*(v<1);
-  const shut=n>=0?1-soft(.4,1.35,n):1;
+  // her little play: hops while she is welcome, one now and then while she waits, and down on the cloud when she is not
+  const LONG=joy?.62:.70,free=t-jump>=LONG,down=heed==="end";
+  if(calm){level=down?4:0;low=down?1:0;}
+  else if(t>LAND+.62&&y<0&&n<0){
+   if(free){if(heed==="stay"&&!level){jump=t;joy=true;}else if(!level&&!down){if(!idle)idle=t+2.6;if(t>idle){jump=t;joy=false;idle=t+4.6;}}}
+   if(t-stepped>.085&&(down?free&&level<4:level>0)){level+=down?1:-1;stepped=t;}
+   low+=((level/4)-low)*(1-Math.exp(-dt*11));
+  }
+  const air=calm?1:clamp((t-jump)/LONG),leapt=hop(y>=0||n>=0?0:air);give+=((air>.76&&air<1?1:0)-give)*(1-Math.exp(-dt*14));
+  face=level?(level===4&&!calm&&t%3.9<.17?"sob":"sad"+level):!calm&&t<LAND+1.5?"laugh":air<1?(air>.2&&air<.9?"laugh":"glad"):heed==="stay"?"glad":"calm";
+  const shut=n>=0?1-soft(1.2,1.85,n):1;
   // the picture is as large as the window; its own 1200 by 880 lie on the stage
   if(!calm&&t>1){slow=dt>.036?slow+1:Math.max(0,slow-.5);if(slow>14&&fine>.45){fine*=.78;slow=0;}}
   const box=stage.getBoundingClientRect(),scale=box.width/W||1,d=Math.min(2,devicePixelRatio||1),VW=innerWidth,VH=innerHeight,few=(max)=>Math.min(d,Math.sqrt(max/(VW*VH))),fq=few(3.2e6*fine),gq=Math.min(few(1.15e6*fine),1.5);
   const fw=Math.round(VW*fq),fh=Math.round(VH*fq),view={x:-box.left/scale,y:-box.top/scale,w:VW/scale,h:VH/scale};
-  const s={t,mood,spin,gulp,yes:y,no:n,still:calm,px,py,face,dip,view,density:gq*scale,zoom:y>=0?Math.exp(2.7*soft(.55,2.05,y)):1,gateIn:calm?1:out(.25,1.5,t),gateOut:n>=0?1-soft(.4,1.2,n):1,open:Math.max(0,(calm?1:out(.12,1.35,t))*shut*(1+.03*Math.max(0,mood)-.07*Math.max(0,-mood)+.006*Math.sin(t*1.2)))};
+  const s={t,mood,spin,gulp,yes:y,no:n,still:calm,px,py,face,hop:leapt,high:joy?34:46,low,give,beat:.5-.5*Math.cos(t*4.03*2),view,density:gq*scale,zoom:y>=0?Math.exp(2.7*soft(.80,2.3,y)):1,gateIn:calm?1:out(.12,.95,t),gateOut:n>=0?1-soft(1.15,1.75,n):1,open:Math.max(0,(calm?1:out(.05,.80,t))*shut*(1+.03*Math.max(0,mood)-.07*Math.max(0,-mood)+.006*Math.sin(t*1.2)))};
   if(front.width!==fw||front.height!==fh){front.width=fw;front.height=fh;}const c=front.getContext("2d");c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,fw,fh);c.setTransform(fq*scale,0,0,fq*scale,box.left*fq,box.top*fq);c.imageSmoothingQuality="high";
   sky?.size(Math.round(VW*gq),Math.round(VH*gq));if(!sky||sky.lost())plainGalaxy(c,s);
   paintInvitation(c,art,guest,s,sky);sky?.draw(s);
