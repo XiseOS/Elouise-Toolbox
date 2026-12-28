@@ -13,9 +13,10 @@ function primaryLayer(elevation){
  c.sortLayer=(P?.SORT_LAYERS?.TOKENS??700)-3;c.sort=0;c.zIndex=0;c.elevation=elevation;
  primary.addChild(c);primary.sortDirty=true;return c;
 }
-function frontLayer(){
+/** low: a shared crack, whose light stays beneath every chain. */
+function frontLayer(low){
  const c=new PIXI.Container(),home=canvas.interface??canvas.stage;
- c.zIndex=-1e6;home.addChildAt(c,0);if("sortDirty" in home)home.sortDirty=true;return c;
+ c.zIndex=low?-1e6-1:-1e6;c.astralLow=low;home.addChildAt(c,low?0:home.children.filter(o=>o.astralLow).length);if("sortDirty" in home)home.sortDirty=true;return c;
 }
 const still=c=>{c.eventMode="none";c.interactiveChildren=false;c.calculateBounds=nothing;c._calculateBounds=nothing;return c;};
 
@@ -80,7 +81,7 @@ export function createStage(renderer,{quality="high"}={}){
    this.back=still(new PIXI.Container());this.front=still(new PIXI.Container());
    this.all=canWarp?swarm():null;this.behind=swarm();this.before=swarm();this.lights=swarm();this.kind=this.style=-1;
    const pal=new Float32Array(21),slip=new Float32Array(2),tok=new Float32Array(4);
-   this.u={uT:0,pal,uW:blank,uF:copy,uFull:new Float32Array(2),uRect:new Float32Array(4),uPane:new Float32Array(4),uBox:new Float32Array(4),rA:new Float32Array(16),rB:new Float32Array(16),wl:new Float32Array(32),T:new Float32Array(4),uBody:new Float32Array(48),uKeep:new Float32Array(80),uDim:0,uGlow:0,uHasFloor:1,uRS:1,uS:1};
+   this.u={uT:0,pal,uW:blank,uF:copy,uFull:new Float32Array(2),uRect:new Float32Array(4),uPane:new Float32Array(4),uBox:new Float32Array(4),rA:new Float32Array(16),rB:new Float32Array(16),wl:new Float32Array(32),T:new Float32Array(4),uBody:new Float32Array(48),uKeep:new Float32Array(80),uDim:0,uGlow:0,uHasFloor:1,uRS:1,uS:1,uBusy:1,uFlare:0,uHole:new Float32Array(4)};
    const one=(extra={})=>({uT:0,pal,uSlip:slip,...extra});
    if(canWarp){this.warpTo=PIXI.RenderTexture.create({width:16,height:16,resolution:1,type:PIXI.TYPES.HALF_FLOAT,format:PIXI.FORMATS.RGBA,scaleMode:PIXI.SCALE_MODES.LINEAR});this.warp=mesh(this.all.geometry,P.warp(),one());this.warp.blendMode=PIXI.BLEND_MODES.ADD;}
    const start=[...ready].find(k=>k.startsWith("body-"))?.slice(5)|0;
@@ -106,15 +107,15 @@ export function createStage(renderer,{quality="high"}={}){
   set(d){
    this.cracks(d.look.kind);this.links(d.look.style);
    if(this.back.parent!==canvas.primary||this.back.elevation!==d.elevation){this.back.parent?.removeChild(this.back);const b=primaryLayer(d.elevation);still(b);b.addChild(...this.back.removeChildren());this.back.destroy();this.back=b;}
-   if(!this.front.parent){const f=still(frontLayer());f.addChild(...this.front.removeChildren());this.front.destroy();this.front=f;}
+   if(!this.front.parent){const f=still(frontLayer(!!d.shared));f.addChild(...this.front.removeChildren());this.front.destroy();this.front=f;}
    for(const c of [this.back,this.front]){c.position.set(d.x,d.y);c.scale.set(d.grid);c.visible=true;}
-   const u=this.u;this.pal.set(d.look.pal);u.uT=d.t;u.uBox.set(d.box);u.rA.set(d.rA);u.rB.set(d.rB);u.wl.fill(0);d.wells.slice(0,8).forEach((q,i)=>u.wl.set(q,i*4));u.T.set(d.T);u.uDim=d.dim;u.uRS=d.rs;u.uS=d.near;
-   u.uKeep.fill(0);d.keep.slice(0,20).forEach((q,i)=>u.uKeep.set(q,i*4));u.uBody.fill(0);d.bodies.slice(0,12).forEach((q,i)=>u.uBody.set(q,i*4));
-   for(const m of [this.ground,this.glow]){const s=m.shader.uniforms;for(const k of ["uT","uDim","uRS","uS"])s[k]=u[k];}
+   const u=this.u;this.pal.set(d.look.pal);u.uT=d.t;u.uBox.set(d.box);u.rA.set(d.rA);u.rB.set(d.rB);u.wl.fill(0);d.wells.slice(0,8).forEach((q,i)=>u.wl.set(q,i*4));u.T.set(d.T);u.uDim=d.dim;u.uRS=d.rs;u.uS=d.near;u.uBusy=d.busy??1;u.uFlare=d.flare??0;u.uHole.set(d.hole??[0,0,0,0]);
+   u.uKeep.fill(0);d.keep.slice(0,20).forEach((q,i)=>u.uKeep.set(q,i*4));u.uBody.fill(0);d.bodies.slice(0,12).forEach((q,i)=>u.uBody.set(q.slice(0,4),i*4));
+   for(const m of [this.ground,this.glow]){const s=m.shader.uniforms;for(const k of ["uT","uDim","uRS","uS","uBusy","uFlare"])s[k]=u[k];}
    this.glow.shader.uniforms.uGlow=d.dark;this.glow.visible=d.dark>.02;this.ground.visible=true;
    this.tok.set(d.body);this.tok[3]=d.look.style?.62:.34;u.uPane.set(d.pane??[0,0,0,0]);
-   // Only what is hidden by the creature itself has to lie under it.
-   const under=l=>l.z<0&&Math.hypot(l.x-d.body[0],l.y-d.body[1])<1.16*d.body[2];
+   // What the creature itself hides lies under it, and so does whatever only passes by somebody else.
+   const others=d.bodies.filter(q=>!q[4]),under=l=>{const e=Math.hypot(l.x-d.body[0],l.y-d.body[1])/d.body[2];return e<1.16?l.z<0:others.some(q=>Math.hypot(l.x-q[0],l.y-q[1])<1.02*q[2]);};
    const row=(l,half)=>[l.x,l.y,l.a,l.s,l.al,l.R,l.th,half,l.h,l.sd,l.A,l.z<-.05&&under(l)?1:0];
    // Links truly pass through one another: over at one crossing, under at the next.
    const woven=L=>{const o=L.filter(l=>l.odd),e=L.filter(l=>!l.odd);return [...o.map(l=>row(l,1)),...e.map(l=>row(l,1)),...e.map(l=>row(l,-1)),...o.map(l=>row(l,-1))];};
