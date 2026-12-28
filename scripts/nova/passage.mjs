@@ -110,6 +110,15 @@ export function answerPassage({name,landing,initial,onReply,mount=document.body}
  return {get dest(){return dest},preview:landing,select(p){const v=landing(p);if(!v||v.error)return update(v?.error||"Choose an empty tile.");dest=v;update()},
   decline:()=>answer(false),remove(){closed=true;bar.node.remove()}};
 }
+/** Where Nova arrives. */
+export function chooseArrival({onSummon,onCancel,mount=document.body}){
+ const bar=buildBar(mount,"Summon Nova","within 5 ft");
+ bar.add("Cancel",onCancel);const go=bar.add("Summon here",onSummon,true);go.disabled=true;
+ let last="";
+ return {remove:()=>bar.node.remove(),
+  place(top){bar.node.style.top=top?"min(90px,10vh)":"";bar.node.style.bottom=top?"auto":"";},
+  say(text,warn=false,ready=false){const k=text+warn+ready;if(k===last)return;last=k;bar.say(text,warn);go.disabled=!ready;}};
+}
 export function waitingPassage({text,onCancel,mount=document.body}){
  const bar=buildBar(mount,"Star Passage","2 actions");
  bar.say(text);bar.add("Cancel",onCancel);

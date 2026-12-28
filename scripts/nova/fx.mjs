@@ -629,3 +629,24 @@ export function playFX(kind,getPoints,base,elapsedMs=0,mute=false){
  }
  draw(performance.now());return stop;
 }
+/** A place where Nova could arrive. p: {x,y,w,h} on the screen */
+export function drawArrival(c,p,time,free,chosen){
+ if(!p||![p.x,p.y,p.w,p.h].every(Number.isFinite))return;
+ const w=p.w*.92,h=p.h*.92,r=Math.min(w,h)/2,beat=.5+.5*Math.sin(time*2.6);
+ c.save();c.translate(p.x,p.y);
+ const col=free?"168,120,255":"150,140,170";
+ c.beginPath();c.roundRect(-w/2,-h/2,w,h,r*.22);
+ const g=c.createRadialGradient(0,0,0,0,0,r*1.3);
+ if(free&&chosen){g.addColorStop(0,"rgba(12,5,34,.86)");g.addColorStop(.55,"rgba(70,30,150,.62)");g.addColorStop(1,"rgba(200,150,255,.42)");}
+ else{g.addColorStop(0,`rgba(${col},${free?.10:.03})`);g.addColorStop(1,`rgba(${col},${free?.24+.12*beat:.08})`);}
+ c.fillStyle=g;c.fill();
+ c.lineWidth=chosen?2.6:1.5;c.strokeStyle=free?(chosen?"#f3e6ff":`rgba(196,160,255,${.55+.35*beat})`):"rgba(170,160,190,.35)";
+ if(free){c.shadowBlur=chosen?16:7;c.shadowColor="#9a5cff";}c.stroke();c.shadowBlur=0;
+ if(!free){c.strokeStyle=chosen?"#ff879f":"rgba(170,160,190,.45)";c.lineWidth=chosen?2.6:1.5;c.beginPath();c.moveTo(-r*.28,-r*.28);c.lineTo(r*.28,r*.28);c.moveTo(r*.28,-r*.28);c.lineTo(-r*.28,r*.28);c.stroke();}
+ else if(chosen){                                                    // a small portal turning
+  c.globalCompositeOperation="lighter";
+  for(let k=0;k<3;k++){c.save();c.rotate(time*(1.1+.5*k)*(k&1?-1:1));c.scale(1,.86);c.beginPath();c.arc(0,0,r*(.38+.17*k),k,k+3.9);c.lineWidth=2.4-.5*k;c.strokeStyle=["#ffd9f6","#c07bff","#6f7bff"][k];c.stroke();c.restore();}
+  for(let i=0;i<9;i++){const u=(time*.55+i/9)%1,a=i*2.4+time*.7+u*2.2,d=r*.92*(1-u),q=1.1+1.7*(1-u);c.globalAlpha=Math.sin(Math.PI*u);c.fillStyle=i%3?"#e9d8ff":"#ff9de0";c.beginPath();c.arc(Math.cos(a)*d,Math.sin(a)*d,q,0,Math.PI*2);c.fill();}
+ }else{const q=r*(.10+.03*beat);c.fillStyle=`rgba(236,220,255,${.55+.4*beat})`;c.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4,d=i&1?q*.35:q*1.6;c.lineTo(Math.cos(a)*d,Math.sin(a)*d);}c.fill();}
+ c.restore();
+}

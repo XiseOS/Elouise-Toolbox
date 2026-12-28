@@ -1,15 +1,15 @@
 import {gateGM} from "./gate-gm.mjs";
 import {site,traveler,sizeOf} from "./passage-rules.mjs";
-import {choosePassage,answerPassage,waitingPassage,paintPassage,marker,route} from "./passage.mjs";
+import {chooseArrival,choosePassage,answerPassage,waitingPassage,paintPassage,marker,route} from "./passage.mjs";
 import {travelMs,travelling,isLanding,isPlaying,poseOf,clockOf,MAX_STOPS,goHome,homeBeats,initTravel,depart} from "./travel.mjs";
-import {powers,planCast,shapeOf,vacant,landing} from "./rules.mjs";
+import {powers,planCast,shapeOf,vacant,landingSpots} from "./rules.mjs";
 import {resolve,rollBeam,rollBubbles,expireChains,bonds,ownBonds,releasePlan,actionRecord,spend} from "./actions.mjs";
 import {escapeDC,penalties,resultLine,outcome} from "./chain-check.mjs";
 import {escapeBonds,escapeState,offerFor,matchOffer} from "./escape.mjs";
 import {escapePanel} from "./escape-ui.mjs";
 import {allocations} from "./healing.mjs";
 import {showMenu,confirmEnd,prepareMenu,chooseBubbles,chooseChains} from "./ui.mjs";
-import {setChainVolume,preloadFX,playFX,playScore,drawAura,drawAim,drawBonds,drawBubbleChoices,drawChainChoice} from "./fx.mjs";
+import {setChainVolume,preloadFX,playFX,playScore,drawAura,drawAim,drawBonds,drawArrival,drawBubbleChoices,drawChainChoice} from "./fx.mjs";
 
 import {adoptNova} from "./adopt.mjs";
 import {regatherSpirit} from "../thralls/system/spirit-form.js";
@@ -108,11 +108,49 @@ async function activate(){
  const nova=mark(d)?d:novaFor(d);
  if(nova)return dismiss(nova);
  if(d.actor.hasCondition("unconscious"))warn("Elouise must be conscious to summon Nova.");
- else await request(d,"summon");
+ else beginSummon(d);
 }
-async function summon(d,user){
+/* ---- where she arrives: one of the places next to Elouise, chosen before anything plays ---- */
+function beginSummon(d){
+ if(!game.users.activeGM)return warn("An active GM is needed for Nova.");
+ if(liveOffer)return warn("Finish your current invitation first.");
+ if(!d.object?.visible)return warn("Select Elouise’s token.");
+ close();stopAim();
+ if(!arrivals(d).some(s=>s.free))return warn("Nova needs an empty space next to Elouise.");
+ aim={t:d.object,kind:"summon",spot:null};
+ aim.picker=chooseArrival({onCancel:stopAim,onSummon:()=>arrive(aim?.spot)});
+ aim.picker.say("Click a glowing space next to Elouise.");
+}
+const arrivals=d=>landingSpots(d,t=>game.user.isGM||(!t.hidden&&!!t.object?.visible)).map(s=>{const g=d.parent.grid.size;return {...s,point:{x:s.x+g/2,y:s.y+g/2}};});
+const inside=(s,p,g)=>p.x>=s.x&&p.x<s.x+g&&p.y>=s.y&&p.y<s.y+g;
+function arrive(spot){
+ const d=aim?.t.document;if(!d||!spot)return;
+ const now_=arrivals(d).find(s=>s.x===spot.x&&s.y===spot.y);
+ if(!now_?.free)return aim.picker.say("Something stands there. Choose a glowing space.",true);
+ stopAim();request(d,"summon",{x:spot.x,y:spot.y}).catch(err=>warn(err.message));
+}
+function clickArrival(p){
+ const d=aim.t.document,s=arrivals(d).find(s=>inside(s,p,d.parent.grid.size));
+ if(!s)return aim.picker.say("Too far. Choose a glowing space next to Elouise.",true);
+ arrive(s);
+}
+function paintArrival(c,ms){
+ const d=aim.t.document;
+ if(d.parent!==canvas.scene||!d.parent.tokens.get(d.id)||!aim.t.visible||novaFor(d)||d.actor?.hasCondition("unconscious")){stopAim();return;}
+ const g=d.parent.grid.size,all=arrivals(d),at=mouse&&scenePoint({clientX:mouse.x,clientY:mouse.y}),over=at&&all.find(s=>inside(s,at,g));
+ if(over)aim.spot=over;                                              // the last one pointed at stays chosen for the button and Enter
+ else if(aim.spot)aim.spot=all.find(s=>s.x===aim.spot.x&&s.y===aim.spot.y)??null;
+ const pick=aim.spot,low=all.length?Math.max(...all.map(s=>landingMarker(s)).map(p=>p.y+p.h/2)):0;aim.picker.place(low>innerHeight*.72);   // the bar never lies over a space
+ for(const s of all)if(s!==pick)drawArrival(c,landingMarker(s),ms/1000,s.free,false);
+ if(pick)drawArrival(c,landingMarker(pick),ms/1000,pick.free,true);
+ if(pick)aim.picker.say(pick.free?"Nova arrives here. Click to summon her.":"Something stands there. Choose a glowing space.",!pick.free,pick.free);
+}
+async function summon(d,user,at){
  if(novaFor(d)||mark(d)||d.actor.hasCondition("unconscious"))return;
- const pos=landing(d);if(!pos)return whisper(user,"Nova needs an empty space next to Elouise.");
+ const spots=landingSpots(d),want=at&&Number.isFinite(at.x)&&Number.isFinite(at.y)?spots.find(s=>Math.hypot(s.x-at.x,s.y-at.y)<1):null;
+ if(!spots.some(s=>s.free))return whisper(user,"Nova needs an empty space next to Elouise.");
+ if(at&&!want?.free)return whisper(user,"Nova cannot arrive there. Summon her again and choose another space next to Elouise.");
+ const {x,y}=want??spots.find(s=>s.free),pos={x,y};
  const tokenId=uid(),ownership={...d.actor.ownership};
  for(const u of game.users)if(!u.isGM&&owns(d,u))ownership[u.id]=3;
  const token={name:"Nova",actorLink:true,texture:{src:portrait},movementAction:"blink",width:1,height:1,disposition:d.disposition,sight:{enabled:true}};
@@ -159,7 +197,7 @@ async function farewell(d){
 }
 async function handle(q,user){
  const d=game.scenes.get(q.scene)?.tokens.get(q.token);if(!d?.actor||!owns(d,user))return;
- if(q.kind==="summon")return summon(d,user);
+ if(q.kind==="summon")return summon(d,user,q.target);
  if(q.kind==="escape")return resolveEscape(d,q.target,user);
  const s=mark(d);if(!s||s.nonce!==q.nonce)return;
  const caster=d.parent.tokens.get(s.caster);if(!caster?.actor||!owns(caster,user))return;
@@ -629,6 +667,7 @@ document.addEventListener("pointerdown",e=>{
  const t=under(scenePoint(e));if(!aim){open(t);return;}
  e.preventDefault();e.stopImmediatePropagation();
  const {t:n,kind}=aim;
+ if(kind==="summon"){clickArrival(scenePoint(e));return;}
  if(!ready(n.document)||casting(n.document)||!n.visible){stopAim();return;}
  if(kind==="passage"){aim.picker.select(t?.id,scenePoint(e));return;}
  if(kind==="heal"||kind==="unbind"){if(t)aim.picker.select(t.id);else stopAim();return;}
@@ -636,7 +675,8 @@ document.addEventListener("pointerdown",e=>{
  if(!planCast(n.document,kind,target,[])?.shape.valid)return warn(powers[kind].hint);
  stopAim();request(n.document,kind,target).catch(err=>warn(err.message));
 },true);
-document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(liveOffer)answer(liveOffer.event.type==="waiting"?{cancel:true}:{point:null});stopAim();close();}});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&aim?.kind==="summon"&&aim.spot&&!e.target.closest?.("input,textarea,button,[contenteditable]")){e.preventDefault();e.stopImmediatePropagation();arrive(aim.spot);return;}
+ if(e.key==="Escape"){if(liveOffer)answer(liveOffer.event.type==="waiting"?{cancel:true}:{point:null});stopAim();close();}});
 document.addEventListener("contextmenu",e=>{if(aim||liveOffer){if(liveOffer)answer(liveOffer.event.type==="waiting"?{cancel:true}:{point:null});stopAim();e.preventDefault();e.stopImmediatePropagation();}},true);
 function paint(ms){
  frame=requestAnimationFrame(paint);if(!canvas.ready)return;
@@ -646,7 +686,7 @@ function paint(ms){
  if(held.size)void prepareRifts();
  if(holdRifts(held))liftSound(.4);
  const tokens=canvas.tokens.placeables.filter(t=>t.visible&&(ready(t.document)||isPlaying(t.id)));
- if(!tokens.length&&liveOffer?.event.type!=="offer"){hud?.remove();hud=null;stopAim();close();return;}
+ if(!tokens.length&&liveOffer?.event.type!=="offer"&&aim?.kind!=="summon"){hud?.remove();hud=null;stopAim();close();return;}
  if(!hud){hud=document.createElement("canvas");hud.style.cssText="position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:5";document.body.append(hud);}
  if(hud.width!==innerWidth||hud.height!==innerHeight){hud.width=innerWidth;hud.height=innerHeight;}
  const c=hud.getContext("2d");c.clearRect(0,0,hud.width,hud.height);
@@ -667,6 +707,7 @@ function paint(ms){
  }
  if(liveOffer?.event.type==="offer"){offerPaint(c,ms);return;}
  if(!aim)return;
+ if(aim.kind==="summon"){paintArrival(c,ms);return;}
  if(!tokens.includes(aim.t)||casting(aim.t.document)){stopAim();return;}
  if(aim.kind==="passage"){
   if(aim.nonce!==mark(aim.t.document)?.nonce){stopAim();return;}

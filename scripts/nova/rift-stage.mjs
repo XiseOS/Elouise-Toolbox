@@ -51,16 +51,17 @@ function heated(m,hot,rim,rimP=2.4){m.customProgramCacheKey=()=>m.uuid;m.onBefor
 const P=o=>new THREE.MeshPhysicalMaterial(o);const pools=[];
 function pool(geo,mat,n,shadow=true){const m=new THREE.InstancedMesh(geo,mat,n);m.frustumCulled=false;m.castShadow=shadow;m.receiveShadow=shadow;m.n=0;m.max=n;geo.setAttribute('heat',m.heat=new THREE.InstancedBufferAttribute(new Float32Array(n),1));scene.add(m);pools.push(m);return m}
 const linkM=P({color:'#b4b0cf',roughness:.34,metalness:1,clearcoat:.5,clearcoatRoughness:.15});const MAT={};{const g=linkGeo(.112,q.link[0],q.link[1]);const p=g.attributes.position;for(let i=0;i<p.count;i++){const z=p.getZ(i);p.setZ(i,z*.92)}g.computeVertexNormals();heated(linkM,[1.9,1.05,4.4],[.16,.09,.62],3.);const h=linkM.onBeforeCompile;linkM.onBeforeCompile=s=>{h(s);Object.assign(s.uniforms,RU,{uCam:U.uCam,uT:U.uT});s.vertexShader=s.vertexShader.replace('attribute float heat;','attribute float heat;attribute float rid;varying float vR;varying vec3 vWp;').replace('vH=heat;','vH=heat;vR=rid;').replace('#include <project_vertex>','#include <project_vertex>\nvWp=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;');
- s.fragmentShader=s.fragmentShader.replace('varying float vH;','varying float vH;varying float vR;varying vec3 vWp;uniform vec3 uCam;'+RF).replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(vR>-.5&&vWp.z<'+ZR+'&&!inRift(vWp,uCam,int(vR+.5)))discard;').replace('#include <opaque_fragment>','if(vR>-.5){float k=smoothstep('+ZR+',-2.4,vWp.z);outgoingLight=mix(outgoingLight*(1.+.5*smoothstep(-.5,.3,vWp.z)*step(vWp.z,'+ZR+')),vec3(.16,.07,.6),k*.93);}\n#include <opaque_fragment>')};
+ s.fragmentShader=s.fragmentShader.replace('varying float vH;','varying float vH;varying float vR;varying vec3 vWp;uniform vec3 uCam;'+RF).replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(vR>-.5&&vWp.z<'+ZR+'&&!inRift(vWp,uCam,int(vR+.5)))discard;').replace('#include <opaque_fragment>','if(vR>-.5){float k=smoothstep('+ZR+',-1.1,vWp.z);outgoingLight=mix(outgoingLight*(1.+.5*smoothstep(-.5,.3,vWp.z)*step(vWp.z,'+ZR+')),vec3(.16,.07,.6),k*.93);}\n#include <opaque_fragment>')};
  const m=pool(g,linkM,4200);g.setAttribute('rid',m.rid=new THREE.InstancedBufferAttribute(new Float32Array(4200),1));MAT.link=m;
  const b=new THREE.OctahedronGeometry(1).toNonIndexed().scale(1.5,.42,.34);b.translate(.55,0,0);b.computeVertexNormals();MAT.barb=pool(b,heated(P({color:'#b9aef0',roughness:.16,metalness:1,flatShading:true}),[1.9,1.05,4.4],[.5,.3,1.4]),40)}
 const _m=new THREE.Matrix4(),_q=new THREE.Quaternion(),_s=V3(),_o=V3();
 function put(p,pos,q,s,heat=0,rid=-1){if(p.n>=p.max)return;_s.set(...(Array.isArray(s)?s:[s,s,s]));_m.compose(pos,q,_s);p.setMatrixAt(p.n,_m);p.heat.array[p.n]=heat;if(p.rid)p.rid.array[p.n]=rid;p.n++}
 // links ride a path: the chain is paid out from its start, so every link travels. tip = how much of the path is reached
-function chain(path,{tip=1,size=.3,heat=0,rid=-1,inside=0,from=0,burst=0,seed=0,spread=1,barb=0}={}){const N=path.length-1;const L=[0];for(let i=1;i<=N;i++)L.push(L[i-1]+path[i].distanceTo(path[i-1]));const all=L[N],end=all*tip,pitch=size*.765,n=Math.ceil(end/pitch);let j=N;const T=V3(),A=V3(),B=V3(),M=new THREE.Matrix4();
+function chain(path,{tip=1,size=.3,heat=0,rid=-1,inside=0,from=0,burst=0,seed=0,spread=1,barb=0}={}){const N=path.length-1;const L=[0];for(let i=1;i<=N;i++)L.push(L[i-1]+path[i].distanceTo(path[i-1]));const all=L[N],end=all*tip,pitch=size*.765,deep=inside*all;let j=N;const T=V3(),A=V3(),B=V3(),M=new THREE.Matrix4();
  const at=d=>{while(j>1&&L[j-1]>d)j--;while(j<N&&L[j]<d)j++;const k=(d-L[j-1])/Math.max(1e-6,L[j]-L[j-1]);T.subVectors(path[j],path[j-1]).normalize();return path[j-1].clone().lerp(path[j],k)};
  const basis=()=>{const u=Math.abs(T.z)>.9?V3(0,1,0):V3(0,0,1);A.crossVectors(u,T).normalize();B.crossVectors(T,A);return new THREE.Quaternion().setFromRotationMatrix(M.makeBasis(T,A,B))};
- for(let i=0;i<n;i++){const d=end-(i+.62)*pitch;if(d<0)break;if(d<from*all)break;const pos=at(d),q=basis();q.multiply(spin(V3(1,0,0),.4+(i&1)*Math.PI/2+.16*Math.sin(i*1.3+seed)));let s=size;const u=d/all;let h=typeof heat==='function'?heat(u,d):heat;
+ for(let i=0,d=end-.62*pitch,far=1;d>=0&&d>=from*all;d-=pitch*far,i++){far=d<deep?.42+.58*d/deep:1;   // the further away in the crack, the smaller
+  const pos=at(d),q=basis();q.multiply(spin(V3(1,0,0),.4+(i&1)*Math.PI/2+.16*Math.sin(i*1.3+seed)));let s=size*far;const u=d/all;let h=typeof heat==='function'?heat(u,d):heat;
   if(burst>0){const e=out(burst),r=rnd(i*3.1+seed*17);r.x+=(pos.x-spread.x)*1.1;r.y+=(pos.y-spread.y)*1.1;pos.addScaledVector(r,e*spread.k*(.45+hash(i+seed)));pos.z=Math.max(.06,pos.z+spread.k*(2*burst-2.7*burst*burst)*(.4+hash(i*7+seed)));q.premultiply(spin(rnd(i+seed*5),burst*(5+10*hash(i+3))));s*=1-burst**4;h+=(1-burst)**2*.22}
   put(MAT.link,pos,q,s,h,u<inside?rid:-1)}
  const p=at(Math.max(0,end-.02));if(barb&&!burst&&end>.02)put(MAT.barb,p,basis(),size*.62*barb,.35,-1);return{p,all}}
@@ -124,8 +125,15 @@ function frame(t,view,draw,scale=1){
 async function warm(){for(const p of [...pools,...quadL])p.visible=true;await renderer.compileAsync(scene,cam)}
 function dispose(){comp.dispose();renderer.dispose();renderer.forceContextLoss()}
 /** One crack: where, how long, which way, which shape. Returns its number, which its chain needs, or -1 when there is no room. */
+/** The middle line of crack v and its two lips, read from its picture: at x (-1 to 1 along it), how far to the side (in lengths). */
+const spines=new Map(),unhalf=h=>{const e=h>>10&31,m=h&1023;return (h&0x8000?-1:1)*(e?2**(e-15)*(1+m/1024):m*2**-24)};
+function crack(v,x,side=0){
+ let T=spines.get(v);
+ if(!T){T=[];for(let i=0;i<=40;i++){const col=v*RS+Math.min(RS-1,Math.floor(((i/20-1)*.96/3+.5)*RS)),row=[0,0,0];let last=-9;for(let j=0;j<RS;j++){const d=unhalf(shapes.a[(j*RS*VN+col)*4]);[-.9,0,.9].forEach((q,k)=>{if(last<q&&d>=q)row[k]=((j+.5)/RS-.5)*3});last=d}T.push(row)}spines.set(v,T)}
+ const f=Math.max(0,Math.min(39.999,(x/.96+1)*20)),i=Math.floor(f),k=f-i,at=c=>T[i][c]+(T[i+1][c]-T[i][c])*k;return side>0?at(1)+(at(2)-at(1))*side:at(1)+(at(1)-at(0))*side;
+}
 function rift(x,y,rot,len,v,open,grow,reachOut,stress,flash){const i=RU.rN.value;if(i>=NR)return -1;RU.rN.value++;RU.rP.value[i].set(x,y,Math.cos(rot),Math.sin(rot));RU.rS.value[i].set(len,open,grow,v);RU.rX.value[i].set(reachOut,stress,flash,0);return i}
 function pane(x,y,r,z,fade){pane_=[x,y,z,fade,r/4]}
-return {el,cam,put,glow,flare,smoke,sparks,beam,lamp,pull,wave,chain,mask,reach,rift,pane,glass:S_.glass,frame,warm,dispose,get lost(){return broken||renderer.getContext().isContextLost()},links:()=>MAT.link.n};
+return {el,cam,put,glow,flare,smoke,sparks,beam,lamp,pull,wave,chain,mask,reach,rift,crack,pane,glass:S_.glass,frame,warm,dispose,get lost(){return broken||renderer.getContext().isContextLost()},links:()=>MAT.link.n};
 }
 export const rnd=s=>V3(hash(s)-.5,hash(s+11.3)-.5,hash(s+23.7)-.5).normalize(),spin=(ax,a)=>new THREE.Quaternion().setFromAxisAngle(ax,a);

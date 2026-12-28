@@ -92,7 +92,9 @@ function lay(b,room){
  // It struggles away from its cracks. The one that holds it back the most snaps last.
  let vx=0,vy=0;for(const o of out){vx-=Math.cos(o.a);vy-=Math.sin(o.a);}
  b.dir=Math.hypot(vx,vy)>.25?Math.atan2(vy,vx):out[0].a+Math.PI/2;
- out.sort((p,q)=>Math.cos(q.a-b.dir)-Math.cos(p.a-b.dir)).forEach((o,j)=>{o.j=j;o.dir=j%2?-1:1;});
+ out.sort((p,q)=>Math.cos(q.a-b.dir)-Math.cos(p.a-b.dir)).forEach((o,j)=>{o.j=j;});
+ // All run the same way round, so that together they make one ring.
+ const way=b.seed&1?1:-1;for(const o of out){o.dir=way;o.turn=n<2?5.7:Math.min(...out.filter(q=>q!==o).map(q=>((way*(q.a-o.a))%TAU+TAU)%TAU))+Math.min(.42,.2+.12/r);}
  b.rifts=out;b.at={x,y};
 }
 const room=()=>SLOTS-[...bonds.values()].reduce((n,b)=>n+b.rifts.length,0);
@@ -189,28 +191,35 @@ function drawRift(s,b,r,m){
  if(b.loud)s.sparks(p,lin(T+.24,T+1,t),N+8,r.len*1.5,r.seed*31,[VIO,WHT],.04);
  s.sparks(p,lin(G+.3,G+1.05,t),N+8,r.len*1.2,r.seed*37,[VIO,WHT],.045);
 }
-// The way a chain runs: from far down in the crack, out over its lip, round the body and across it.
+// The way a chain runs: from far away inside the crack, slantwise up along it, over its near edge, into its own share of the
+// ring round the body and, for some, across it. The links stay readable in the crack because it never dives straight down.
 function route(s,b,r,t,o){
- const {V3,lerp,sat,ZR,THREE}=S,R=b.r,n=b.rifts.length,cam=s.cam.position,c=V3(r.x,r.y,ZR),dir=c.clone().sub(cam).divideScalar(ZR-cam.z),deep=z=>c.clone().addScaledVector(dir,z-ZR),P=[];
- const lo=o.loose,D=Math.hypot(r.x-b.px,r.y-b.py),A=Math.atan2(r.y-b.py,r.x-b.px),rr=R*(1.045+.95*lo-.035*o.tight),z0=.13+(.035+.1*Math.min(R,2))*r.j+lo*.45;
- const tg=Math.acos(Math.min(.95,rr/Math.max(D,rr*1.06))),a0=A+r.dir*Math.min(tg,1.25)*(1-.3*lo),ax=Math.cos(r.rot),ay=Math.sin(r.rot),sg=ax*(b.x-r.x)+ay*(b.y-r.y)+.001*r.dir>0?-1:1;
- for(const [z,k] of [[-2.6,.95],[-1.7,.72],[-.9,.46],[-.3,.22]])P.push(deep(z).add(V3(ax*sg*k*r.len+Math.sin(t*1.7+z*2+r.seed)*.04*r.len,ay*sg*k*r.len+Math.cos(t*1.4+z*2)*.04*r.len,0)));
- P.push(c.clone());const lip=V3(lerp(r.x,b.px,.13),lerp(r.y,b.py,.13),ZR+.24+.35*lo);P.push(lip);
- const e=V3(b.px+Math.cos(a0)*rr,b.py+Math.sin(a0)*rr,z0);for(const k of [.35,.68]){const m=lip.clone().lerp(e,k);m.z+=.2*Math.sin(Math.PI*k)*(1-.75*o.st)*(1-o.tight*.3)+.35*lo;P.push(m);}
- const turn=n===3?[3.6,4.0,5.6][r.j]:n===2?[4.2,5.7][r.j]:5.7,K=Math.round(turn/.32);
- for(let k=0;k<=K;k++){const a=a0+r.dir*turn*k/K,q=rr*(1+.22*lo*Math.sin(k*1.3+t*7));P.push(V3(b.px+Math.cos(a)*q,b.py+Math.sin(a)*q,z0+.04*Math.sin(k*.9+r.seed)+lo*.25*Math.sin(k*.8+t*5)));}
- if(r.j<(b.r>.6?n-1:1)||n===1){                                              // and over the top of it
-  const a=a0+r.dir*turn,d=a+r.dir*(2.35+.3*r.j),p=V3(Math.cos(a)*rr,Math.sin(a)*rr,0),q=V3(Math.cos(d)*rr*.99,Math.sin(d)*rr*.99,0),top=z0+.06+.18*Math.min(R,2)+.06*r.j;
-  for(const [k,z] of [[.12,.75],[.32,1],[.55,1.04],[.78,.95],[.94,.5]]){const m=p.clone().lerp(q,k);P.push(V3(b.px+m.x*.98,b.py+m.y*.98,lerp(z0,top+.3*lo,z)));}P.push(V3(b.px+q.x,b.py+q.y,z0+.02));
+ const {V3,lerp,sat,ZR,THREE}=S,R=b.r,n=b.rifts.length,P=[],size=linkSize(b);
+ const lo=o.loose,D=Math.hypot(r.x-b.px,r.y-b.py),A=Math.atan2(r.y-b.py,r.x-b.px),rr=R*(1.045+.30*lo-.035*o.tight),z0=.16+.04*Math.min(R,2)+lo*.30;
+ const tg=Math.acos(Math.min(.95,rr/Math.max(D,rr*1.06))),a0=A+r.dir*Math.min(tg,1.25)*(1-.3*lo),ex=b.px+Math.cos(a0)*rr,ey=b.py+Math.sin(a0)*rr;
+ const ax=Math.cos(r.rot),ay=Math.sin(r.rot),on=ax*(r.x-ex)+ay*(r.y-ey)>=0?1:-1,L=r.len,cam=s.cam.position,vx=-ay,vy=ax,to=vx*(b.px-r.x)+vy*(b.py-r.y)>=0?1:-1;
+ // k: how far along the crack, side: from its middle line (0) to the lip that faces the body (1) and past it, z: depth
+ const spot=(k,side,z)=>{const x=k*on,y=s.crack(r.v,x,to*Math.min(1,side))+to*Math.max(0,side-1);return V3(r.x+(ax*x+vx*y)*L+(r.x-cam.x)*z/(ZR-cam.z),r.y+(ay*x+vy*y)*L+(r.y-cam.y)*z/(ZR-cam.z),ZR+z);};
+ for(const [k,w,z] of [[.98,0,-1.2],[.68,0,-.84],[.36,.02,-.48],[.06,.22,-.18]]){const q=spot(k,w,z*L),m=.022*L*(-z);q.x+=Math.sin(t*1.5+z*3+r.seed)*m;q.y+=Math.cos(t*1.2+z*3)*m;P.push(q);}
+ const c=spot(-.18,.86,0),lip=spot(-.34,1.17,.07+.12*lo);r.lip=c;P.push(c,lip);
+ const e=V3(ex,ey,z0+.6*size);for(const k of [.35,.68]){const m=lip.clone().lerp(e,k);m.z+=.12*Math.sin(Math.PI*k)*(1-.75*o.st)*(1-o.tight*.3)+.15*lo;P.push(m);}
+ // Its share of the ring reaches just past where the next chain comes in, and slips under it there.
+ const turn=r.turn,K=Math.max(4,Math.round(turn/.30));
+ for(let k=0;k<=K;k++){const v=k/K,a=a0+r.dir*turn*v,q=rr*(1+.05*lo*Math.sin(k*1.1+t*6));P.push(V3(b.px+Math.cos(a)*q,b.py+Math.sin(a)*q,z0+size*(.6-1.2*v)*(n>1?1:.3)+lo*.10*Math.sin(k*.8+t*5)));}
+ if(straps(b,r)){                                              // and over the top of it
+  const a=a0+r.dir*turn,d=a+r.dir*(2.1+.1*r.j),p=V3(Math.cos(a)*rr,Math.sin(a)*rr,0),q=V3(Math.cos(d)*rr,Math.sin(d)*rr,0),top=z0+.10+.18*Math.min(R,2)+size*.9*r.j,g=a+r.dir*.16;
+  P.push(V3(b.px+Math.cos(g)*rr*.95,b.py+Math.sin(g)*rr*.95,z0+size*.2));
+  for(const [k,z] of [[.24,.8],[.42,1],[.6,1],[.8,.85]]){const m=p.clone().lerp(q,k);P.push(V3(b.px+m.x*.98,b.py+m.y*.98,lerp(z0,top+.2*lo,z)));}P.push(V3(b.px+q.x,b.py+q.y,z0+size*.9));
  }
  // the taut run hums, the slack one swings
  const X=new THREE.CatmullRomCurve3(P,false,"centripetal").getPoints(P.length*7),nx=-Math.sin(A),ny=Math.cos(A);
- for(let i=0;i<X.length;i++){const u=sat((i-35)/21),w=Math.sin(Math.PI*u),tail=sat((i-35)/20)*lo,a=w*o.hum*Math.sin(u*TAU+t*70)+w*o.swing*Math.sin(u*5-t*6+r.seed)+tail*.16*R*Math.sin(i*.17-t*13+r.seed);X[i].x+=nx*a;X[i].y+=ny*a;if(i>35)X[i].z=Math.max(.1,X[i].z+w*o.hum*.6*Math.cos(t*61));}
+ for(let i=0;i<X.length;i++){const u=sat((i-35)/21),w=Math.sin(Math.PI*u),tail=sat((i-35)/20)*lo,a=w*o.hum*Math.sin(u*TAU+t*70)+w*o.swing*Math.sin(u*5-t*6+r.seed)+tail*.05*R*Math.sin(i*.13-t*11+r.seed);X[i].x+=nx*a;X[i].y+=ny*a;if(i>35)X[i].z=Math.max(.07,X[i].z+w*o.hum*.6*Math.cos(t*61));}
  return X;
 }
+const linkSize=b=>Math.min(.7,.062+.195*b.r),straps=(b,r)=>r.j<(b.r>.6?b.rifts.length-1:1)||b.rifts.length===1;
 const part=(X,i)=>{let a=0,b=0;for(let k=1;k<X.length;k++){const d=X[k].distanceTo(X[k-1]);a+=d;if(k<=i)b+=d;}return b/a;};
 function drawChain(s,b,r,m){
- const {V3,lin,ph,lerp,sat,bump}=S,{t}=m,size=Math.min(.7,.062+.195*b.r),t0=b.beats.out+.6*r.delay,L=b.beats.lock;if(t<t0||r.slot<0&&m.win<0)return;
+ const {V3,lin,ph,lerp,sat,bump}=S,{t}=m,size=linkSize(b),t0=b.beats.out+.6*r.delay,L=b.beats.lock;if(t<t0||r.slot<0&&m.win<0)return;
  const st=pullOf(b,r,m),sn=m.snap(r.j),hit=m.fail-FAIL_HIT,loud=b.loud?1:.25,unwind=m.free>=0?ph(0,.62,m.free):0;
  const o={loose:1-ph(L-.32,L,t)+unwind*.8,tight:(hit>0?1.2*ph(0,.08,hit)*(1-ph(.5,.8,hit)):0)+.35*Math.max(0,ring(t,m.lock,3,5)),st,
   hum:.022*st+(t<m.lock+.8?.05*Math.abs(ring(t,m.lock,1,6)):0)+(hit>0?.05*Math.exp(-hit*6):0),swing:.035*(1-st)*(1+2.2*Math.max(0,m.haul)*Math.max(0,Math.cos(r.a-b.dir)))};
@@ -218,13 +227,15 @@ function drawChain(s,b,r,m){
  const inside=part(X,30),rid=r.slot;
  const heat=u=>{const p=.42*Math.exp(-(((u-((t*.42+r.j*.23)%1.5))/.045)**2));return .04+p+st*.26*(.5+.5*Math.sin(u*60-t*32))+.28*loud*bump(m.lock-.06,m.lock+.35,t)*Math.exp(-Math.abs(u-.6)*2)+(hit>-.04?.24*bump(-.04,.38,hit):0);};
  if(m.win<sn){
-  const e=s.chain(X,{tip,size,heat,rid,inside,seed:r.seed,barb:1});
+  const e=s.chain(X,{tip,size,heat,rid,inside,seed:r.seed,barb:straps(b,r)?1-.45*ph(L-.1,L+.3,t):1-ph(L-.3,L-.05,t)});
+  // its light on the edge it runs over, and dust knocked loose there under strain
+  s.glow(r.lip,size*1.5,VIO,.30+.5*st);s.glow(r.lip,size*.55,WHT,.16+.5*st);
   if(go<1&&b.loud){s.glow(e.p,size*1.6,VIO,.8);s.flare(e.p,size*2.4,WHT,.55,t*3);s.sparks(V3(r.x,r.y,S.ZR+.1),lin(t0,t0+.8,t),18,r.len*1.3,r.seed*13,[VIO,ICE],.035);}
   return;
  }
  const k=m.win-sn,cut=part(X,46),back=lin(0,.62,k);
  if(back<1&&rid>=0){                                              // the broken end lashes back into the crack
-  const c=lerp(cut,inside*.35,back**1.7),w=bump(-.1,.6,k),Y=X.map((p,i)=>{const u=sat((i-34)/14);return p.clone().add(V3(Math.sin(i*.5-t*34)*.34*u*w,Math.cos(i*.45-t*31)*.34*u*w,.55*u*bump(0,.6,k)));});
+  const c=lerp(cut,inside*.35,back**1.7),w=bump(-.1,.6,k),Y=X.map((p,i)=>{const u=sat((i-34)/14);return p.clone().add(V3(Math.sin(i*.35-t*26)*.14*u*w,Math.cos(i*.32-t*24)*.14*u*w,.25*u*bump(0,.6,k)));});
   s.chain(Y,{tip:c,size,heat:.3*(1-back),rid,inside,seed:r.seed});
  }
  // what was round the body holds until the last one goes, then all of it bursts
