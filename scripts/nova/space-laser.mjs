@@ -3,7 +3,6 @@
 //   above the tokens   a small black hole in front of Nova, and the beam it lets go
 // Tokens, names and bars are never bent. fx.mjs keeps a plain drawing for systems where this cannot run.
 import {primaryLayer,frontLayer,still,floorCopy,compile} from "./scene-layers.mjs";
-import {HOLE_FRAG,PALETTE,REACH} from "./star-passage.mjs";
 import {powers} from "./geometry.mjs";
 /** Seconds from the click. The beam leaves at the moment the rules apply. */
 export const LASER_BEATS=Object.freeze({first:.95,second:1.75,strain:1.90,fire:powers.laser.impact/1000,hold:1.05,rip:1.21,heal:1.7,healed:5.6});
@@ -16,9 +15,9 @@ export function laserFrame(t){
  const strain=seg(t,B.strain,B.fire)**1.6*(a<0?1-black:Math.exp(-12*a)),gone=sm(seg(a,B.hold,B.hold+.18));
  // it only ever grows: two leaps, a creep in between, and a last swelling it cannot hold
  const grown=.11*outC(seg(t,.04,.65))+.10*spring(t,B.first)+.14*spring(t,B.second)+.05*seg(t,.5,B.fire)+.14*seg(t,B.strain,B.fire)**2;
- const size=grown*(a<0?1:.46+.54*Math.exp(-15*a))*(1-gone);
+ const size=grown*(a<0?1:(1+.16*Math.exp(-14*a))*(1-.30*seg(a,.1,B.hold)))*(1-gone);
  return {
-  a,size,back:Math.max(0,AHEAD-.10-.62*grown),mass:outC(seg(t,.04,.45)),disc:outC(seg(t,.10,.60)),light:sm(seg(t,.03,.2))*(1+1.1*Math.exp(-9*Math.abs(t-B.first-.05))+1.3*Math.exp(-9*Math.abs(t-B.second-.05))+.25*seg(t,.5,B.strain)+1.1*strain)*(1-sm(seg(a,B.hold+.08,B.hold+.18)))*(1-.88*black),
+  a,size,back:Math.max(0,AHEAD-.10-.62*grown)+(a<0?0:.13*Math.exp(-6*a)*Math.cos(9*a)+.03*(1-gone)),leak:a<0?.35*outC(seg(t,B.second,B.second+.15))*(1-seg(t,B.second+.2,B.strain+.2))+seg(t,B.strain,B.fire)**1.3:1-gone,open:a<0?0:outC(seg(a,0,.05))*(1-gone),mass:outC(seg(t,.04,.45)),disc:outC(seg(t,.10,.70))*(1-.62*black)*(a<0?1:1-.45*seg(a,.1,B.hold)),light:sm(seg(t,.03,.2))*(1+1.1*Math.exp(-9*Math.abs(t-B.first-.05))+1.3*Math.exp(-9*Math.abs(t-B.second-.05))+.25*seg(t,.5,B.strain)+1.1*strain)*(1-sm(seg(a,B.hold+.08,B.hold+.18)))*(1-.88*black),
   spin:t*1.6+3*Math.max(0,t-B.first)+5*Math.max(0,t-B.second)**1.2,waves:[t-B.first,t-B.second,a],strain,power:(.30*outC(seg(t,.04,.5))+.32*outC(seg(t,B.first,B.first+.2))+.48*outC(seg(t,B.second,B.second+.2))+.6*strain)*(1-.92*black),
   dim:a<0?.22*seg(t,.1,.9)+.20*outC(seg(t,B.first,B.first+.3))+.22*outC(seg(t,B.second,B.second+.3))+.12*seg(t,B.strain,B.fire)+.18*black:.50*seg(a,.02,.22)*(1-sm(seg(a,B.rip+.1,B.rip+1.5))),cracked:t<B.second?0:outC(seg(t,B.second,B.second+.17))*(1+.45*seg(t,B.strain,B.fire)),
   width:a<=0?0:(1+.55*Math.exp(-9*a)+.22*Math.exp(-7*Math.max(0,a-.58))*seg(a,.54,.58))*(1-sm(seg(a,B.hold-.02,B.hold+.12)))+.02,beam:a<=0?0:1-sm(seg(a,B.hold+.12,B.rip)),
@@ -156,21 +155,21 @@ void main(){
  // light and dust dragged in while it gathers, hardest just before it goes
  float gather=(1.-step(0.,uA))*smoothstep(.02,.12,uSize)*smoothstep(4.4,2.6,R);
  if(gather>0.){float an=atan(lo.y,lo.x)+.9*log(R+.05);for(int i=0;i<2;i++){float f=float(i),N=26.+15.*f,v=(an/6.2832+.5)*N,k=floor(v);k=mod(k,N);vec2 j=h2(vec2(k,f*7.+uSeed));float sp=.35+.7*j.x+.9*uPower,u=fract(j.y*7.+uT*sp+R*.0),r=mix(3.6,uSize*1.1,u*u);
-   float dx=(R-r)/(.10+.55*u),dy=(fract(v)-.5)*6.2832/N*R;col+=mix(vec3(1.),mix(cPink,cBlue,step(.5,j.x)),.5)*exp(-dx*dx-dy*dy/(.00035+.0007*j.x))*sin(3.14*u)*gather*(.25+1.15*uPower)*step(j.y,.30+.6*uPower);}}
+   float dx=(R-r)/(.10+.55*u),dy=(fract(v)-.5)*6.2832/N*R;col+=mix(vec3(1.),mix(cPink,cBlue,step(.5,j.x)),.5)*exp(-dx*dx-dy*dy/((.00035+.0007*j.x)*mix(.12,.9,u)))*sin(3.14*u)*gather*(.25+1.15*uPower)*step(j.y,.30+.6*uPower);}}
  for(int i=0;i<3;i++){float a=uWave[i];if(a<=0.||a>.62||i==2)continue;float g=float(i),r=uSize+(1.5+.9*g)*(1.-exp(-a*4.6)),w=(R-r)/(.030+.10*a);col+=mix(vec3(1.,.9,.95),mix(cPink,cArm,.4),smoothstep(0.,.3,a))*(exp(-w*w)+.22*exp(-abs(w)*.5))*pow(1.-a/.62,1.8)*(.34+.42*g);}
  if(uStrain>.002){float an=atan(q.y,q.x),k=0.;for(int i=0;i<2;i++){float f=float(i),N=9.+5.*f,v=(an/6.2832+.5)*N+uT*(.5-f),c=mod(floor(v),N),j=h1(vec2(c,f+uSeed)),w=(fract(v)-.5)/N*6.2832*R;
    k+=exp(-w*w/(.0003+.0011*uStrain*R))*exp(-max(R-uSize,0.)/(.25+1.5*j*uStrain))*step(uSize*.9,R)*step(.35,j)*(.6+.4*sin(uT*38.+j*30.));}
   col+=mix(vec3(1.,.93,.95),cPink,smoothstep(uSize,uSize+1.3,R))*k*uStrain*1.2;}
  if(uA>=0.&&uA<.5){float fw=q.x/max(R,.01),k=exp(-uA*7.),N=52.,v=(atan(q.y,q.x)/6.2832+.5)*N,c=floor(v);vec2 j=h2(vec2(c,uSeed));float r=(2.4+4.6*j.x)*(1.-exp(-uA*(5.+4.*j.y))),dx=(R-r)/(.20+.6*k),dy=(fract(v)-.5)*6.2832/N*R;col+=mix(cGold,vec3(1.),j.y)*exp(-dx*dx-dy*dy*1400.)*smoothstep(.35,.8,fw)*k*1.9;
-  col+=vec3(1.,.94,.96)*(exp(-dot(l,l)*.9)*2.2+exp(-length(l)*.75)*.55)*exp(-uA*9.);}
- if(uA>0.&&uBeam>0.){float x=q.x,T=uT,fro=smoothstep(-.10,.12,x)*smoothstep(uLen+.5,uLen-1.6,x);
+  col+=vec3(1.,.94,.96)*(exp(-dot(l-uDir*.7,l-uDir*.7)*1.5)*2.0+exp(-length(l-uDir*.5)*1.1)*.45)*exp(-uA*11.);}
+ if(uA>0.&&uBeam>0.){float S=max(uSize,.02),x=q.x+uBack,xm=.73*S,M=.64*S,T=uT,fro=smoothstep(0.,.045,x-xm+.19*S*sqrt(max(1.-q.y*q.y/(M*M),0.)))*smoothstep(uLen+.5,uLen-1.6,x);
   // first a needle of light, all the way; then everything follows it
   float needle=smoothstep(.30,.03,uWidth)*fro*uBeam;col+=(vec3(1.,.96,.98)*exp(-q.y*q.y*1300.)*1.9+cPink*exp(-abs(q.y)*11.)*.45)*needle;
   float s=uA-.01-.05*x/uLen;if(s>0.&&uWidth>.03){
    float W=(1.-exp(-s*70.)),fl=exp(-s*7.),thin=min(1.,uWidth*2.);
    // whoever stands in it parts the stream
    float open_=0.;vec2 bend=q;for(int i=0;i<8;i++){vec4 h=uHit[i];if(h.z<=0.)continue;vec2 d=q-vec2(dot(h.xy,uDir),dot(h.xy,vec2(-uDir.y,uDir.x)));float r2=dot(d,d)/(h.z*h.z*1.3);float rr=length(d),in_=smoothstep(h.z*1.55,h.z*.75,rr);bend.y-=d.y*.30*in_;open_=max(open_,smoothstep(h.z*1.35,h.z*.55,rr)*.95);}
-   float H=uHalf*uWidth*W*mix(.22,1.,smoothstep(-.1,2.4,x))*(1.+.05*sin(x*1.7-T*21.)),y=bend.y/max(H,.02),a=abs(y);vec3 b=vec3(0.);float body=0.;
+   float flare=smoothstep(xm,xm+1.9,x),H=mix(M*.94*min(uWidth*1.2,1.),uHalf*uWidth*W,flare*flare*(.6+.4*flare))*(1.+.05*sin(x*1.7-T*21.)),y=bend.y/max(H,.02),a=abs(y);vec3 b=vec3(0.);float body=0.;
    // shells inside one another, each turning, each with a far side and a near side
    for(int i=0;i<4;i++){float f=float(i),rr=.34+.20*f+.05*(vn(vec2(x*1.1-T*(13.-f),f*9.+sign(y)))-.5)*(1.+f);if(a>=rr)continue;float sn=y/rr,cs=sqrt(max(1.-sn*sn,.0)),ph=asin(clamp(sn,-1.,1.)),turn=T*(3.4-.7*f)*(i==1||i==3?-1.:1.),path=min(1./(cs+.16),3.2);
     vec3 hue=i==0?mix(vec3(1.),cGold,.45):i==1?mix(cPink,cGold,.30):i==2?mix(cPink,cArm,.55):mix(cArm,cBlue,.60);float sp=21.-3.6*f;
@@ -178,12 +177,12 @@ void main(){
      float n=vn(u)*.62+vn(u*vec2(2.3,2.6)+3.)*.38,ri=1.-abs(2.*n-1.),fil=pow(ri,9.),mist=n*n;b*=1.-near*.16*fil;b+=hue*(fil*(.35+1.55*near)*mix(.7,1.3,cs)+mist*(.05+.13*near)*path)*(1.12-.14*f);}
     body=max(body,smoothstep(0.,.35,cs));}
    // the heart, too bright to look at, with bolts running through it
-   float hy=bend.y/max(H,.02),bolt=pow(vn(vec2((x-T*30.)*.55,2.)),3.),core=exp(-hy*hy*(190.-120.*bolt))*3.2+exp(-hy*hy*38.)*(.80+1.2*bolt);b+=vec3(1.,.95,.93)*core+cGold*exp(-a*7.5)*.55+cPink*exp(-a*3.4)*.34;
+   float hy=bend.y/max(H,.02),bolt=pow(vn(vec2((x-T*30.)*.55,2.)),3.),root=exp(-max(x-xm,0.)*1.15),knot=root*(.5+.5*cos((x-xm)*7.5-T*3.)),core=exp(-hy*hy*(190.-120.*bolt)*mix(1.,.10,root))*3.2+exp(-hy*hy*38.*mix(1.,.16+.25*(1.-knot),root))*(.80+1.2*bolt+1.1*knot);b+=vec3(1.,.95,.93)*core+cGold*exp(-a*7.5)*.55+cPink*exp(-a*3.4)*.34;
    // arcs coiled round it: large and bright where they come toward us, small and dim behind
    for(int i=0;i<2;i++){float f=float(i),ph=x*(.95+.12*f)-T*(10.5+f)+f*2.0944,z=cos(ph),jag=(vn(vec2(x*5.-T*30.,f*7.))-.5)*.13+(vn(vec2(x*13.-T*50.,f*3.))-.5)*.05,yy=(.90+.10*z)*sin(ph)+jag,d=abs(y-yy)*H,near=.5+.5*z,th=mix(.010,.034,near*near),live=smoothstep(.25,.55,vn(vec2(x*.45-T*6.,f*5.+T)));
     float hide=mix(clamp(1.-core*.7,0.,1.),1.,step(0.,z));vec3 hue=i==0?cGold:i==1?cPink:mix(cBlue,vec3(1.),.25);b+=(vec3(1.,.97,.98)*exp(-d*d/(th*th))*(.35+1.7*near)+hue*exp(-d/(th*4.5))*(.10+.75*near))*live*hide*smoothstep(.2,1.4,x);}
    // rings of force it punches through the air: a near half in front, a far half behind
-   for(int i=0;i<2;i++){float u=fract(T*.95+float(i)/2.),cx=u*(uLen+.5)+.3,hh=uHalf*uWidth*W*(1.02+.34*u)*smoothstep(0.,.08,u),wx=.30+.26*u;vec2 e2=vec2((x-cx)/wx,q.y/max(hh,.05));float e=length(e2),near=smoothstep(-.35,.6,e2.x),d=(e-1.)*mix(hh,wx,abs(e2.x)/max(e,.01)),th=mix(.012,.040,near);
+   for(int i=0;i<2;i++){float u=fract(T*.95+float(i)/2.),cx=xm+u*(uLen+.5),fk=smoothstep(0.,1.9,cx-xm),hh=mix(M*1.15,uHalf*uWidth*W*(1.02+.34*u),fk*fk*(.6+.4*fk)),wx=hh*.30;vec2 e2=vec2((x-cx)/wx,q.y/max(hh,.05));float e=length(e2),near=smoothstep(-.35,.6,-e2.x),d=(e-1.)*mix(hh,wx,abs(e2.x)/max(e,.01)),th=mix(.012,.040,near);
     float hide=mix(clamp(1.-core*.8-body*.45,0.,1.),1.,near);vec3 g=(vec3(1.,.96,.95)*exp(-d*d/(th*th))+mix(cPink,cArm,u)*exp(-abs(d)/(th*3.2))*.55)*(.30+1.0*near)*hide*(1.-u*.75)*thin;b+=g;body=max(body,max(g.r,g.b)*.6);}
    b+=vec3(1.,.93,.95)*fl*3.2*smoothstep(1.05,.45,a);b*=.82+.55*smoothstep(.50,.95,vn(vec2(x*.55-T*17.,1.5)))+.6*exp(-pow((uA-.60)*8.,2.));
    float env=smoothstep(1.06,.80,a),spill=exp(-max(a-.75,0.)*H*2.6)*.26;b+=mix(cPink,cArm,smoothstep(.8,1.8,a))*spill*step(.02,uWidth);
@@ -193,8 +192,9 @@ void main(){
     col+=(vec3(1.,.97,.95)*exp(-w*w)*1.5+mix(cGold,cPink,.5)*exp(-abs(r_-rd)*7.)*.55)*smoothstep(.0,.75,fc)*str*(.55+.9*(rough+.5));
     vec2 g=vec2(an*9.,0.);float ck=floor(g.x);vec2 j=h2(vec2(ck,float(i)+uSeed));float u=fract(j.x+T*(2.4+2.*j.y)),rr=rd+u*(.7+1.5*j.y)*(.6+h.z),dx=(r_-rr)/(.07+.22*u),dy=(fract(g.x)-.5)/9.*r_;col+=mix(vec3(1.),cGold,u)*exp(-dx*dx-dy*dy*1700.)*(1.-u)*1.9*str*smoothstep(-.95,-.2,fc);}
   }
-  float m2=dot(l,l)/(uSize*uSize*2.2+.05);col+=mix(vec3(1.),cGold,.25)*exp(-m2*2.)*(.35+1.1*exp(-uA*5.))*uBeam*min(uWidth,1.)*step(0.,q.x+uSize*.4);
  }
+ // spent, it falls in on itself: one last spark
+ if(uA>HOLD+.10&&uA<RIP+.6){float z=max(uA-RIP+.05,0.),k=exp(-z*9.)*smoothstep(HOLD+.10,RIP-.04,uA),f=length(l);col+=(vec3(1.,.96,.98)*exp(-f*f*60.)*2.+cPink*exp(-f*5.)*.6+vec3(1.,.9,.97)*(exp(-abs(q.x)*34.-abs(q.y)*2.2)+exp(-abs(q.y)*34.-abs(q.x)*3.5))*.8)*k;}
  if(uA>0.&&uA<HOLD+2.4){vec2 upq=vec2(-uDir.y,-uDir.x);float c0=floor(q.x/.72);
   for(int w=0;w<2;w++)for(int i=-4;i<=4;i++)for(int k=0;k<2;k++){vec2 p;float up,big;vec3 sp;rock(c0+float(i),k==0?1.:-1.,float(w),p,up,big,sp);if(big<=0.)continue;float sz=big*(1.+.42*up);vec2 d=q-p-upq*up*.95;if(dot(d,d)>sz*sz*2.6)continue;
    float ca=cos(sp.x),sa=sin(sp.x);vec2 e=mat2(ca,sa,-sa,ca)*d/sz;e.x*=.80+.35*sp.y;float poly=-9.,face=0.;for(int n=0;n<6;n++){float an=(float(n)+.55*(h1(vec2(float(n),sp.y*91.))-.5))*1.0472,v=dot(e,vec2(cos(an),sin(an)))-(.62+.30*h1(vec2(float(n),sp.z*77.)));if(v>poly){poly=v;face=an;}}
@@ -207,10 +207,54 @@ void main(){
  for(int i=0;i<8;i++){vec4 h=uHit[i];if(h.z<=0.)continue;float s=uA-h.w;if(s<0.||s>1.6)continue;vec2 d=l-h.xy;float r=length(d),k=exp(-s*3.2),w=(r-h.z*(1.+.55*(1.-exp(-s*5.))))/(.02+.05*s),an=atan(d.y,d.x);
   float ray=pow(.5+.5*sin(an*7.+h1(vec2(float(i),uSeed))*20.),14.)*exp(-pow(r/(h.z*1.9),2.));col+=(mix(cPink,vec3(1.),.6)*(exp(-w*w)*.8*exp(-s*6.))+cPink*exp(-r/h.z*1.3)*.22)*k;}
  col=film(col);float mc=max(col.r,max(col.g,col.b)),al=clamp(max(mc*.88+dark*(1.-mc),dark),0.,1.);o=vec4(min(col,vec3(1.)),al);}`;
-const HOLE_VERT=`precision highp float;attribute vec2 aVertexPosition;uniform mat3 projectionMatrix,translationMatrix;uniform float uSpan;varying vec2 vP;
-void main(){vP=aVertexPosition*${REACH.toFixed(1)};gl_Position=vec4((projectionMatrix*translationMatrix*vec3(aVertexPosition*uSpan,1.)).xy,0.,1.);}`;
+// The orb: a ball of squeezed space. q: in its own radii, x the way it fires. Its axis leans a little toward the viewer, so the side it opens on is in sight
+const ORB=`#version 300 es
+precision highp float;in vec2 l;out vec4 o;
+uniform vec2 uDir;uniform float uSize,uBack,uT,uSeed,uLight,uDisc,uPower,uStrain,uLeak,uOpen,uSpin;uniform vec2 uShiver;
+${NOISE}
+mat2 rot(float a){float c=cos(a),d=sin(a);return mat2(c,d,-d,c);}
+vec3 film(vec3 c){float m=max(c.r,max(c.g,c.b));if(m>.8)c*=(.8+.2*(1.-exp((.8-m)/.5)))/m;return min(c+max(m-1.5,0.)*.13,vec3(1.));}
+vec3 heat(float h){vec3 c=mix(vec3(1.,.95,.90),cGold,smoothstep(0.,.22,h));c=mix(c,cPink,smoothstep(.12,.45,h));c=mix(c,cArm,smoothstep(.40,.75,h));return mix(c,cBlue,smoothstep(.70,1.05,h));}
+// burning gas going round: it shears as it goes, but is renewed before it can wind up into lines
+float gas(vec2 p,float r,float speed){float n=0.;vec2 d=p/max(r,.01);for(int k=0;k<2;k++){float f=fract(uT*.55+.5*float(k)),w=1.-abs(2.*f-1.);vec2 c=rot(-uSpin*speed-(f-.5)*4.2/r-1.7*log(r))*d;
+  float a=vn(c*2.1+vec2(r*1.9,uSeed+9.*float(k))),b=vn(c*5.2+vec2(uSeed,r*4.6+a*1.5+5.*float(k)));n+=w*(a*.55+b*.45);}return n;}
+float shell(vec2 g){vec2 n=floor(g),f=fract(g),mr=vec2(0.),mg=vec2(0.);float b=9.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 c=vec2(i,j),v=c+.05+.9*h2(n+c+uSeed)-f;float d=dot(v,v);if(d<b){b=d;mr=v;mg=c;}}
+ float e=9.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 c=mg+vec2(i,j),v=c+.05+.9*h2(n+c+uSeed)-f;if(dot(mr-v,mr-v)>.0001)e=min(e,dot(.5*(mr+v),normalize(v-mr)));}return e;}
+void main(){
+ if(uSize<.003)discard;vec2 w=l+uDir*uBack-uShiver,q=vec2(dot(w,uDir),dot(w,vec2(-uDir.y,uDir.x)))/uSize;float px=length(vec2(dFdx(l.x),dFdy(l.y)))/uSize*.7;
+ // swollen, it does not hold its shape
+ float an=atan(q.y,q.x);q/=1.+uStrain*.045*sin(an*3.+uT*31.)+uStrain*.03*sin(an*5.-uT*43.);float R=length(q);if(R>4.6)discard;
+ vec3 col=vec3(0.),glow=vec3(0.);float cover=0.,fade=smoothstep(4.6,2.6,R)*mix(1.,mix(.30,1.,smoothstep(-1.35,.25,q.x)),smoothstep(1.02,1.35,R)),in_=smoothstep(1.+px,1.-px,R);
+ // the light it bends round itself: the far side of the disc, seen over the top of the ball
+ if(R>.9){float n=gas(q,R,.8),x=R-1.,tongue=smoothstep(.30,.85,n+.28-x*(.62-.16*min(uPower,1.5))),lick=pow(n,2.)*exp(-x*1.5);
+  col+=heat(x*.62+.32*(1.-n))*(tongue*1.7+lick*.7)*exp(-x*1.25)*(.55+.45*uDisc)*(1.-in_);glow+=mix(cPink,cArm,smoothstep(0.,1.6,x))*exp(-x*1.7)*.34*(1.-in_);}
+ // the disc: thin, and seen almost from its edge. The far half passes behind the ball, the near half in front
+ vec2 d=vec2(q.x/.30,q.y);float r=length(d),outer=1.35+1.75*uDisc;vec4 disc=vec4(0.);
+ if(r>1.1&&r<outer*1.25){float n=gas(d,r,1.),h=(r-1.3)/max(outer-1.3,.1),e=smoothstep(1.18,1.42,r)*(1.-smoothstep(.55,1.10,h+.45*(n-.5))),fil=smoothstep(.34,.78,n),toward=1.+.20*q.y/r;
+  disc=vec4(heat(h*.95+.10*(1.-n))*(.22+1.9*fil)*(1.25-.45*h)*toward*toward*e,e*(.35+.6*fil));}
+ float near=smoothstep(.02,-.02,q.x);col=mix(col+disc.rgb*(1.-in_)*(1.-near),col,0.);cover=max(cover,disc.a*(1.-in_)*(1.-near)*.7);
+ // the ball
+ if(in_>0.){float z=sqrt(max(1.-R*R,0.)),rim=pow(1.-z,2.6);vec2 e=rot(-uSpin*.35-1.9*(1.-R))*q/(.42+z);
+  vec3 c=cVoid*.25;float n=fbm(e*1.5+vec2(uSeed,uT*.25)),m=fbm(e*2.6-vec2(uT*.3,uSeed));c+=(cArm*pow(n,3.)*2.2+cPink*pow(m,4.)*2.6+cBlue*pow(n*m,2.)*2.5)*smoothstep(.10,.95,R)*(.35+.35*uPower);
+  vec2 g=e*3.4,k=floor(g),j=h2(k+uSeed);float sd=length(fract(g)-.2-.6*j);c+=mix(vec3(1.),cPink,j.x*.6)*exp(-sd*sd*mix(700.,160.,j.y))*step(.55,h1(k+3.))*(.5+.5*sin(uT*5.+30.*j.x))*1.3;
+  c+=mix(cArm,cPink,.45+.4*q.y)*rim*(.75+.55*uPower);c+=vec3(.75,.65,1.)*pow(max(dot(vec3(q,z),normalize(vec3(-.35,-.62,.70))),0.),26.)*.16;
+  // it cracks like a shell, and what is inside shines through
+  if(uLeak>.01){vec2 u=vec2(q.x-.55,q.y)/(.55+z);u+=(vec2(vn(u*3.1+uSeed),vn(u*3.1+uSeed+9.))-.5)*.42+(vec2(vn(u*11.),vn(u*11.+5.))-.5)*.09;float far=length(q-vec2(.72,0.)),a=shell(u*1.55),b=shell(u*3.6+7.)+.16*smoothstep(.62,.38,vn(u*1.9+3.)),reach=(1.-smoothstep(.15+1.45*uLeak,.55+1.75*uLeak,far+.5*(vn(u*2.4+uSeed*2.)-.5)))*(.8+.2*sin(uT*47.)),wd=(.012+.060*uLeak)*(.35+1.1*vn(u*2.7+4.))*(1.25-.45*far);
+   glow+=(vec3(1.,.95,.98)*smoothstep(wd,wd*.3,a)*1.9+mix(cPink,cGold,.2)*exp(-a*11.)*(.35+.85*uLeak)+vec3(1.,.72,.88)*smoothstep(.030,.004,b)*.8*uLeak)*reach*min(uLeak*2.,1.4)*in_;}
+  col=mix(col,c,in_);cover=max(cover,in_);}
+ float rr=(R-1.015)/max(.028,px*1.2);col+=vec3(1.,.93,.92)*(exp(-rr*rr)*1.25+exp(-abs(rr)*.30)*.24)*(.60+.40*gas(q,1.,1.4)+.35*uPower);
+ col=mix(col,disc.rgb,disc.a*near*.96);col+=disc.rgb*near*.35;cover=max(cover,disc.a*near);
+ // sparks held in orbit, more with every pulse
+ for(int i=0;i<4;i++){float f=float(i),on=smoothstep(.18+.30*f,.34+.30*f,uPower)*uDisc;if(on<=0.)continue;vec2 v=rot(.55+f*1.9+.12*uT)*q;float rad=1.42+.24*f;v.y/=.26+.10*f;float vr=length(v),dl=abs(vr-rad)*mix(1.,.33,abs(v.y)/max(vr,.01)),ph=fract(atan(v.y,v.x)/6.2832-uT*(1.05-.12*f)*(mod(f,2.)<.5?1.:-1.)+f*.37);if(mod(f,2.)>.5)ph=1.-ph;
+  float tail=pow(ph,7.)*smoothstep(1.,.97,ph),front=v.y>0.?1.:1.-in_;col+=(vec3(1.,.96,.97)*exp(-dl*dl/(.0002+.0011*tail+px*px))*1.5+mix(cPink,cBlue,f*.33)*exp(-dl*13.)*.45)*tail*front*on;}
+ // the blade of light along the disc when it leaps
+ glow+=mix(vec3(1.,.9,.95),cPink,smoothstep(0.,2.5,abs(q.y)))*exp(-abs(q.x)*(17.-7.*uStrain))*exp(-abs(q.y)*.85)*(.15*uPower+.65*uStrain)*(1.-in_*.75);
+ // broken open: the lip of the mouth, and the inside lit by what comes out
+ if(uOpen>0.){vec2 m=vec2((q.x-.73)/.19,q.y/.64);float e=length(m),dm=(e-1.)*mix(.64,.19,abs(m.x)/max(e,.01));glow+=(vec3(1.,.96,.97)*exp(-dm*dm*900.)*2.2+vec3(1.,.70,.82)*exp(-abs(dm)*7.)*.95+cPink*exp(-abs(dm)*2.4)*.35)*uOpen*(R<1.?1.:exp(-(R-1.)*3.));}
+ col=film((col*uLight+glow*max(uLight,min(uLeak*1.1,1.)))*fade);float lum=max(col.r,max(col.g,col.b)),al=clamp(max(cover*fade*smoothstep(0.,.12,max(uLight,uLeak)),lum*.92),0.,1.);
+ o=vec4(col,al);}`;
 const programs=()=>({floor:PIXI.Program.from(VERT,FLOOR,"nova-laser-floor"),beam:PIXI.Program.from(VERT,BEAM,"nova-laser-beam"),
- orb:PIXI.Program.from(HOLE_VERT,"#define STEPS 80\n#define OCT 3\n"+HOLE_FRAG.replace("else ba=shade;","else ba=0.;"),"nova-laser-orb")});   // the floor below does the bending and the shade
+ orb:PIXI.Program.from(VERT,ORB,"nova-laser-orb")});
 const F=n=>new Float32Array(n);
 let ready=false,failed=false,warming=null,copier=null;const live=new Map();
 const fail=e=>{failed=true;console.warn("Elouise Toolbox | Space Laser keeps its plain look on this system.",e);stopLasers();};
@@ -243,9 +287,7 @@ class Shot{
   this.ground=mesh(p.floor,ground());this.glow=mesh(p.floor,ground());
   const hit=F(32);targets.slice(0,8).forEach((t,i)=>{const x=t.x/G-at.x,y=t.y/G-at.y;hit.set([x,y,Math.max(.2,t.r/G),.02+.05*clamp((x*ux+y*uy)/len)],i*4);});
   this.beam=mesh(p.beam,{...u,uBox:F(4),uWidth:0,uStrain:0,uPower:0,uHit:hit});
-  const [edge,arm,heart,core,void_]=[PALETTE.edge,PALETTE.arm,PALETTE.heart,PALETTE.core,PALETTE.void_],none=PIXI.Texture.EMPTY;
-  this.orb=mesh(p.orb,{cEdge:edge,cArm:arm,cHeart:heart,cCore:core,cVoid:void_,uTok:none,uTokScale:[1,1],uMap:none,uMapO:[0,0],uMapS:[0,0],uHasMap:0,uRoll:Math.atan2(-ux,uy),uSeed:seed,uPx:1/60,uMass:0,uDisc:0,uLight:0,uPull:1,uSpin:0,uTime:0,uToken:0,
-   uJet:0,uShoot:0,uFray:0,uBurst:0,uHeat:0,uSize:1,uInner:1,uSpark:0,uOther:F(24),uKeep:F(32),uSpan:0});
+  this.orb=mesh(p.orb,{uDir:[ux,uy],uSeed:seed,uBox:F(4),uSize:0,uBack:0,uT:0,uLight:0,uDisc:0,uPower:0,uStrain:0,uLeak:0,uOpen:0,uSpin:0,uShiver:[0,0]});
   this.box={};const draw=this.ground._render,box=this.box;
   this.ground._render=function(r){const s=this.shader.uniforms,got=copier.take(r,box,s);if(got===null)return;s.uHasFloor=got?1:0;draw.call(this,r);};
   // the boxes the drawing needs, in squares from the orb
@@ -267,8 +309,8 @@ class Shot{
   const g=this.glow.shader.uniforms;g.uGlow=dark*.9;this.glow.visible=dark>.02;
   if(dark>.02){g.uBody.fill(0);canvas.tokens.placeables.filter(o=>o.visible).map(o=>[o.center.x/G-this.at.x,o.center.y/G-this.at.y,Math.min(o.w,o.h)/2/G]).sort((a,b)=>Math.hypot(a[0],a[1])-Math.hypot(b[0],b[1])).slice(0,16).forEach((b,i)=>g.uBody.set([...b,0],i*4));}
   const b=this.beam.shader.uniforms;shake(this,f.jolt,t);b.uBox.set(f.a>0?this.slim:[-4.6,-4.6,9.2,9.2]);Object.assign(b,{uT:t,uSize:f.size,uBack:f.back,uA:f.a,uWidth:f.width,uBeam:f.beam,uPower:f.power,uStrain:f.strain,uWave:f.waves});
-  this.orb.visible=f.size>.004&&f.light>.004;this.orb.position.set(.045*f.strain*Math.sin(t*91)-f.back*this.ux,.045*f.strain*Math.sin(t*117+1)-f.back*this.uy);const h=this.orb.shader.uniforms,px=f.size*G*Math.hypot(this.front.worldTransform.a,this.front.worldTransform.b)/G;
-  Object.assign(h,{uSpan:f.size*REACH,uMass:f.mass,uDisc:f.disc,uLight:f.light,uSpin:f.spin,uTime:t,uPx:clamp(1/Math.max(px,1),1/130,1/14)});
+  this.orb.visible=f.size>.004;const h=this.orb.shader.uniforms,e=f.size*4.6+.05;h.uBox.set([-this.ux*f.back-e,-this.uy*f.back-e,2*e,2*e]);
+  Object.assign(h,{uSize:f.size,uBack:f.back,uT:t,uLight:f.light,uDisc:f.disc,uPower:f.power,uStrain:f.strain,uLeak:f.leak,uOpen:f.open,uSpin:f.spin,uShiver:[.045*f.strain*Math.sin(t*91),.045*f.strain*Math.sin(t*117+1)]});
   return true;
  }
  end(){shake(this,0,0);for(const m of [this.ground,this.glow,this.beam,this.orb])if(!m.destroyed){m.parent?.removeChild(m);m.destroy();}for(const c of [this.back,this.front])if(c&&!c.destroyed){c.parent?.removeChild(c);c.destroy();}try{this.rect.destroy();}catch{}}
