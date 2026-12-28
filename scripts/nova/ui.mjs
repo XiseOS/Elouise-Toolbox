@@ -1,12 +1,12 @@
 import {drawOrb} from "./orbs.mjs";
 import {bubbleLimit} from "./healing.mjs";
-import {buttons as choices,design,paintBase,paintMenu,createPerformance,samplePerformance} from "./reactions.mjs";
+import {buttons as choices,design,paintBase,paintMenu,inviteScene,createPerformance,samplePerformance} from "./reactions.mjs";
 const asset = name => new URL("../../assets/nova/"+name, import.meta.url).href;
 const powers = [
   {id:"laser",name:"Space Laser",cost:"3 actions",range:"100 × 15 ft",art:"laser-card.webp",detail:"Aim in any direction. Nova crushes space into a small black hole in front of her, which swells twice and bursts into a fixed beam through every creature in its path for 12d6 force damage.",save:"Basic Reflex · DC 36"},
   {id:"heal",name:"Healing Bubble",cost:"2 actions",range:"60 ft",art:"heal-card.webp",detail:"Restore 6d8 + 15 HP to each of two creatures, or click one twice to double the roll. Healing stops at maximum HP."},
   {id:"bind",name:"Astral Chains",cost:"2 actions",range:"60 ft",art:"bind-card.webp",detail:"Everyone in the 20 ft circle is bound through their next turn. A captive can spend 1 action to Escape with Athletics, Acrobatics or an unarmed check.",save:"No initial save · Escape DC 36"},
-  {id:"passage",name:"Star Passage",cost:"2 actions",range:"Anywhere on this map",art:"passage-card.webp",detail:"Choose one or two willing characters. Mark an open tile for each. Their players can accept, change the tile or decline. Nova stays behind.",save:"One or two travelers · 2 actions total"},
+  {id:"passage",name:"Star Passage",cost:"2 actions",range:"Anywhere on this map",art:"passage-card.webp",detail:"Choose one or two willing characters. Mark an open tile for each. Their players are asked whether they are willing. Whoever says no stays, and so does Nova.",save:"One or two travelers · 2 actions total"},
 ];
 const stat = {id:"stats",name:"Nova",art:"nova.webp"};
 function el(tag,cls,text) {
@@ -330,15 +330,40 @@ export function prepareMenu(){
 
 export function confirmEnd(){
  if(releasePromise)return Promise.resolve(false);
+ return askNova({title:"Dismiss Nova?",note:"Nova will return to the stars. Elouise will fall unconscious when the Axiom ends.",picture:artNames.original,focus:"stay",escape:"stay",
+  labels:choices.map(b=>b.label),plate:paintBase}).then(choice=>choice==="end");
+}
+const invitation="You feel a force attempt to pull you through space, are you willing?",invitePlate="willing-stage.webp";
+/** Ask a player whether Nova may take their character along. onReply(true or false) is called once, never after remove(). */
+export function askWilling({name,picture,onReply}){
+ let gone=false,shut=null;
+ const guest={image:null,x:0,y:0,w:1,h:1},job=new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(Error("no picture"));i.src=picture;});
+ job.catch(()=>readArt("passage-orb.webp")).then(i=>{const w=i.naturalWidth||256,h=i.naturalHeight||256;Object.assign(guest,{image:i,w,h});}).catch(()=>{});
+ (async()=>{
+  while(releasePromise)await releasePromise;                      // one window at a time
+  if(gone)return;
+  const plate=await Promise.race([readArt(invitePlate).catch(()=>null),new Promise(r=>setTimeout(r,1500,null))]);
+  while(releasePromise)await releasePromise;
+  if(gone)return;
+  let left=0;const scene=inviteScene(guest,()=>left?Math.min(1,(performance.now()-left)/520):0);
+  const choice=await askNova({title:"Come with Nova?",note:invitation,who:name,picture:invitePlate,escape:"end",labels:["Yes","No"],
+   plate:plate?c=>{c.clearRect(0,0,design.w,design.h);c.drawImage(plate,0,0,design.w,design.h);}:null,scene:(...a)=>{if(guest.image)scene(...a);},
+   handle:close=>{shut=close;},parting:choice=>{if(choice==="stay"){left=performance.now();return 560;}return 0;}});
+  if(!gone){gone=true;onReply(choice==="stay");}
+ })().catch(e=>{console.warn("Nova invitation",e);if(!gone){gone=true;onReply(false);}});
+ return {remove(){gone=true;shut?.();}};
+}
+/** The window with Nova in it. Resolves to "stay" (left button), "end" (right button) or what Escape stands for. */
+function askNova({title:heading,note:words,who,picture:pictureName,focus=null,escape,labels,plate:paintPlate,scene,handle,parting}){
  active?.remove();
  const dlg=el("dialog","nova-ui-release");
  dlg.setAttribute("aria-labelledby","nova-release-title");
  dlg.setAttribute("aria-describedby","nova-release-note");
- const title=el("h2","nova-release-copy","Dismiss Nova?");
+ const title=el("h2","nova-release-copy",who?heading+" ("+who+")":heading);
  title.id="nova-release-title";
- const note=el("p","nova-release-copy","Nova will return to the stars. Elouise will fall unconscious when the Axiom ends.");
+ const note=el("p","nova-release-copy",words);
  note.id="nova-release-note";
- const picture=image(asset(artNames.original),"nova-release-picture");
+ const picture=image(asset(pictureName),"nova-release-picture");
  const layer=el("canvas","nova-release-live");
  layer.setAttribute("aria-hidden","true");
  dlg.append(picture,layer,title,note);
@@ -350,7 +375,7 @@ export function confirmEnd(){
  }
  dlg.addEventListener("keydown",e=>{
   if(e.key==="Escape"){
-   e.preventDefault();e.stopPropagation();dlg.close("stay");return;
+   e.preventDefault();e.stopPropagation();leave(escape);return;
   }
   if(e.key==="Tab"||e.key==="ArrowLeft"||e.key==="ArrowRight"){
    e.stopPropagation();
@@ -363,23 +388,31 @@ export function confirmEnd(){
   }
  });
  dlg.addEventListener("pointermove",e=>{
-  if(e.pointerType==="touch")return;
+  if(e.pointerType==="touch"||leaving)return;
   const choice=e.target.closest?.(".nova-choice")?.value??null;
   if(keyboard||hover!==choice){keyboard=false;hover=choice;update();}
  });
- for(const def of choices){
+ let leaving=false;
+ /** Close with this answer, after its little farewell if it has one. */
+ function leave(answer){
+  if(leaving)return;leaving=true;const wait=render&&!reduced.matches?parting?.(answer)??0:0;
+  if(wait){hover=answer;update();setTimeout(()=>dlg.close(answer),wait);}else dlg.close(answer);
+ }
+ if(!focus)dlg.tabIndex=-1;                   // it may appear while somebody types: no button is ready to be pressed
+ dlg.addEventListener("cancel",e=>{e.preventDefault();leave(escape);});
+ for(const [i,def] of choices.entries()){
   const button=el("button","nova-choice");
-  button.type="button";button.value=def.id;button.autofocus=def.id==="stay";
-  button.setAttribute("aria-label",def.label);
-  button.append(el("span","nova-release-copy",def.label));
+  button.type="button";button.value=def.id;button.autofocus=def.id===focus;
+  button.setAttribute("aria-label",labels[i]);
+  button.append(el("span","nova-release-copy",labels[i]));
   for(const [prop,px,total] of [["left",def.left,design.w],["top",def.top,design.h],["width",def.right-def.left,design.w],["height",def.bottom-def.top,design.h]]){
    button.style.setProperty("--region-"+prop,100*px/total+"%");
   }
   button.addEventListener("pointerenter",()=>{keyboard=false;hover=def.id;update();});
-  button.addEventListener("pointerleave",()=>{if(hover===def.id){hover=null;update();}});
+  button.addEventListener("pointerleave",()=>{if(hover===def.id&&!leaving){hover=null;update();}});
   button.addEventListener("focus",()=>{focused=def.id;update();});
   button.addEventListener("blur",()=>{if(focused===def.id)focused=null;update();});
-  button.addEventListener("click",e=>{e.stopPropagation();dlg.close(def.id);});
+  button.addEventListener("click",e=>{e.stopPropagation();leave(def.id);});
   dlg.append(button);
  }
  // Use the supplied artwork as a fallback on a slow connection.
@@ -402,14 +435,15 @@ export function confirmEnd(){
    stopped=true;clearTimeout(fallback);clearTimeout(showText);
    cancelAnimationFrame(raf);reduced.removeEventListener?.("change",refreshMotion);
    render=null;dlg.remove();releasePromise=null;
-   resolve(dlg.returnValue==="end");
+   resolve(dlg.returnValue||escape);
   },{once:true});
-  dlg.showModal();
+  dlg.showModal();if(!focus)dlg.focus();
  });
+ handle?.(()=>{if(dlg.open)dlg.close(escape);});
  run.then(art=>{
-  if(!art||stopped||!dlg.open)return;
+  if(!art||!paintPlate||stopped||!dlg.open)return;
   const plate=el("canvas");plate.width=design.w;plate.height=design.h;
-  paintBase(plate.getContext("2d"),art);
+  paintPlate(plate.getContext("2d"),art);
   clearTimeout(fallback);clearTimeout(showText);
   dlg.classList.add("nova-has-art");
   const ctx=layer.getContext("2d");
@@ -425,7 +459,7 @@ export function confirmEnd(){
    ctx.setTransform(w/design.w,0,0,h/design.h,0,0);
    const t=Math.max(0,(now-start)/1000);
    const sample=samplePerformance(perf,dlg.dataset.reaction,t,reduced.matches);
-   paintMenu(ctx,plate,art,sample,t);
+   paintMenu(ctx,plate,art,sample,t,scene);
    if(!dlg.classList.contains("nova-playing")){
     dlg.classList.add("nova-playing");dlg.classList.remove("nova-pending");
    }

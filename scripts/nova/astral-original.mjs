@@ -142,6 +142,8 @@ export function letGo(id){
  const b=bonds.get(id);if(!b||["win","release"].includes(b.act?.kind))return;
  b.act={kind:"release",at:Math.max(seconds()-b.born,b.beats.out)};
 }
+/** Where the chains of these creatures come out, in squares with y down, which way they are shot, and when after the click. */
+export const riftSpots=ids=>ids.flatMap(i=>{const b=bonds.get(i);return !b||!b.loud?[]:b.rifts.map(r=>({x:r.x,y:-r.y,a:b.below?Math.atan2(-Math.sin(r.a),Math.cos(r.a)):Math.atan2(r.y-b.y,b.x-r.x),at:b.beats.out+.6*r.delay+(b.below?.10:.02)}));});
 /** Is this creature's binding drawn in full now? */
 export const boundInFull=id=>bonds.has(id)&&riftsReady();
 /** Called every frame with the ids of everyone who has the condition and can be seen. Returns true when a binding has just run out. */
@@ -243,7 +245,7 @@ function drawChain(s,b,r,m){
  const st=pullOf(b,r,m),sn=m.snap(r.j),hit=m.fail-FAIL_HIT,loud=b.loud?1:.25,unwind=m.free>=0?ph(0,.62,m.free):0;
  const o={loose:1-ph(L-.32,L,t)+unwind*.8,tight:(hit>0?1.2*ph(0,.08,hit)*(1-ph(.5,.8,hit)):0)+.35*Math.max(0,ring(t,m.lock,3,5)),st,
   hum:.022*st+(t<m.lock+.8?.05*Math.abs(ring(t,m.lock,1,6)):0)+(hit>0?.05*Math.exp(-hit*6):0),swing:.035*(1-st)*(1+2.2*Math.max(0,m.haul)*Math.max(0,Math.cos(r.a-b.dir)))};
- const X=r.path=route(s,b,r,t,o),go=lin(t0,L-.1,t);let tip=lerp(part(X,14),1,go**1.25*(3-2*go));if(unwind)tip*=1-unwind;if(tip<=.01)return;
+ const X=r.path=route(s,b,r,t,o),go=lin(t0,L-.1,t);let tip=lerp(part(X,14),1,Math.min(1,go**1.5*(1.35-.35*go)));if(unwind)tip*=1-unwind;if(tip<=.01)return;
  const inside=part(X,30),rid=r.slot;
  const heat=u=>{const p=.42*Math.exp(-(((u-((t*.42+r.j*.23)%1.5))/.045)**2));return .04+p+st*.26*(.5+.5*Math.sin(u*60-t*32))+.28*loud*bump(m.lock-.06,m.lock+.35,t)*Math.exp(-Math.abs(u-.6)*2)+(hit>-.04?.24*bump(-.04,.38,hit):0);};
  if(m.win<sn){
@@ -270,8 +272,8 @@ function drawBands(s,b,m,effect){
  const {V3,lin,ph,sat,bump,ZR}=S,{t}=m,L=b.beats.lock,hit=m.fail-FAIL_HIT,over=m.win>=0?lin(WIN_BURST,WIN_BURST+.55,m.win):m.free>=0?ph(.1,.8,m.free):0,list=[];
  const tight=(hit>0?1.5*ph(0,.08,hit)*(1-ph(.4,.9,hit)):0)+2.2*grip(b,m),shut=ph(L-.08,L+.08,t),pit=b.below?pitOf(b,m):0;
  for(const r of b.rifts){
-  const t0=b.beats.out+.6*r.delay,sn=m.snap(r.j),k=m.win-sn,st=k>0?0:pullOf(b,r,m),go=lin(t0,L-.44,t),free=m.free>=0?ph(.08,.75,m.free):0,back=k>0?ph(0,.62,k):free;
-  const loose=.95-.60*ph(L-.46,L-.16,t)-.35*lin(L-.13,L+.01,t)**2+(k>0?1.1*S.out(lin(0,.5,k)):0)+free*.7,tip=go*go*(3-2*go)*(1-back);
+  const t0=b.beats.out+.6*r.delay,sn=m.snap(r.j),k=m.win-sn,st=k>0?0:pullOf(b,r,m),go=lin(t0+.08,L-.34,t),free=m.free>=0?ph(.08,.75,m.free):0,back=k>0?ph(0,.62,k):free;
+  const loose=.95-.60*ph(L-.46,L-.16,t)-.35*lin(L-.13,L+.01,t)**2+(k>0?1.1*S.out(lin(0,.5,k)):0)+free*.7,tip=go**1.8*(1.6-.6*go)*(1-back);
   if(["stardust","lightning"].includes(effect)&&r.slot>=0)r.path=route(s,b,r,t,{loose:0,tight:0,st,hum:0,swing:0});
   const out_=b.below?1.22*b.r:0;list.push({x:out_?b.x+Math.cos(r.a)*out_:r.x,y:out_?b.y+Math.sin(r.a)*out_:r.y,from:b.below?1-ph(.12,.60,pit):0,tip,loose,tight,strain:sat(st*1.1+.55*bump(m.lock+TUG-.06,m.lock+TUG+.30,t)*(b.loud?1:0)),heat:sat(.55*bump(m.lock-.06,m.lock+.5,t)*(b.loud?1:.2)+(hit>-.04?.8*bump(-.04,.5,hit):0)+.5*st+(k>0?.8*(1-back):0)),seed:r.seed});
   if(go>0&&go<1&&b.loud)s.sparks(V3(r.x,r.y,ZR+.1),lin(t0,t0+.8,t),16,r.len*1.2,r.seed*13,[VIO,ICE],.03);
@@ -286,7 +288,7 @@ function drawBody(s,b,m){
  s.mask(b.px,b.py,b.r*1.28+.50+Math.min(2,.28+.62*b.r)*.8);
  const im=lin(m.lock-.03,m.lock+.65,t);
  if(loud){
-  if(im>0&&im<1){s.sparks(p,im,46,b.r*1.8,b.seed%50*41,[VIO,WHT],.045);if(chainLook().chains==="original")s.flare(p,b.r*2.2*(1-im)**2,WHT,.28);s.wave(b.x,b.y,im*3*b.r+.1,.15*b.r*(1-im));}
+  if(im>0&&im<1){s.sparks(p,im,46,b.r*1.8,b.seed%50*41,[VIO,WHT],.045);if(chainLook().chains==="original")s.flare(p,b.r*2.2*(1-im)**2,WHT,.28);s.wave(b.x,b.y,im*3.6*b.r+.1,.27*b.r*(1-im)**1.3);}
   s.pull(b.x,b.y,b.r*1.9,b.r*.34*bump(m.lock-.22,m.lock+.2,t));s.lamp(b.px,b.py,1.3+b.r*.5,"#8a5cff",4*b.r*bump(m.lock-.05,m.lock+.4,t));
  }
  const h=Math.max(0,m.haul),dx=Math.cos(b.dir),dy=Math.sin(b.dir),k=.6+.4*b.r;
@@ -310,7 +312,7 @@ function drawCast(s,c){
  if(a<1){s.reach(c.from.x,c.from.y,1.4);for(let i=0;i<80;i++){const u=Math.max(0,Math.min(1,a*1.7-hash(i)*.7));if(u<=0||u>=1)continue;const e=ph(0,1,u),w=(hash(i+5)-.5)*Math.min(2.2,.5+L*.25)*Math.sin(Math.PI*u);(i%7?s.glow:s.flare)(V3(lerp(c.from.x,c.x,e)+nx*w,lerp(c.from.y,c.y,e)+ny*w,.6+1.6*Math.sin(Math.PI*u)*(.4+hash(i+8)*.7)),i%7?.06+.05*hash(i):.38,[VIO,ICE,PNK][i%3],1.9*Math.sin(Math.PI*u));}}
  const g=lin(burst-.02,burst+1.0,t),fade=1-ph(lock-.5,lock+.55,t),k=c.r/4;
  if(fade>0&&g>0){s.pane(c.x,c.y,c.r,1.22*out(g),fade);s.mask(c.x,c.y,c.r*1.45);}
- const w=t-burst;if(w>0&&w<1.1)s.wave(c.x,c.y,w*4.2*k,.24*k*(1-w/1.1));
+ const w=t-burst;if(w>0&&w<1.1)s.wave(c.x,c.y,w*5*k,.34*k*(1-w/1.1));
  s.reach(c.x,c.y,1.5);s.flare(V3(c.x,c.y,.5),3.2*k*bump(burst-.1,burst+.44,t),WHT,.5);s.sparks(V3(c.x,c.y,.3),lin(burst,burst+1.1,t),60,2.6*k,5,[VIO,ICE,WHT],.05);
 }
 function view(){

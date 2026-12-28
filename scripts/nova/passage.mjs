@@ -95,20 +95,6 @@ export function choosePassage({lookup,landing,onCast,onCancel,mount=document.bod
   preview(p){if(!p||trip.index<0)return;return landing(trip.rows[trip.index].id,p,trip.rows.filter(r=>r.point))}};
 }
 // A GM invitation is local to the designated owner. No answer is a refusal.
-export function answerPassage({name,landing,initial,onReply,mount=document.body}){
- const bar=buildBar(mount,"Travel with Nova?",name);
- let closed=false,dest=initial;
- const decline=bar.add("Decline",()=>answer(false));
- const accept=bar.add("Accept",()=>answer(true),true);
- function answer(yes){if(closed)return;closed=true;bar.node.remove();onReply(yes?dest.point:null)}
- function update(msg){
-  accept.disabled=!!dest.error;
-  bar.say(msg||dest.error||"Use the marked tile or click another open tile.",!!(msg||dest.error));
- }
- update();
- return {get dest(){return dest},preview:landing,select(p){const v=landing(p);if(!v||v.error)return update(v?.error||"Choose an empty tile.");dest=v;update()},
-  decline:()=>answer(false),remove(){closed=true;bar.node.remove()}};
-}
 /** Where Nova arrives. */
 export function chooseArrival({onSummon,onCancel,mount=document.body}){
  const bar=buildBar(mount,"Summon Nova","within 5 ft");

@@ -269,12 +269,13 @@ export function prepareLaser(){
 const darkness=()=>canvas.environment?.darknessLevel??canvas.darknessLevel??canvas.scene?.environment?.darknessLevel??0;
 const floorOf=()=>{let low=Infinity;for(const o of canvas.tokens.placeables)if(o.visible)low=Math.min(low,o.document.elevation??0);const level=canvas.level?.elevation?.bottom;if(Number.isFinite(level))low=Math.max(low,level);return Number.isFinite(low)?low:0;};
 // The blow is felt: the whole picture jolts a few pixels, as one. Nothing in the scene itself moves, and those who asked for calm are left alone.
-const calm=()=>{try{return !!game.settings.get("core","photosensitiveMode")||matchMedia("(prefers-reduced-motion: reduce)").matches;}catch{return false;}};
+export const calm=()=>{try{return !!game.settings.get("core","photosensitiveMode")||matchMedia("(prefers-reduced-motion: reduce)").matches;}catch{return false;}};
 let shaker=null;
-function shake(who,force,t){
+/** who: {ux, uy: the way it is thrown, calm} | force: 0 to 1 | t: seconds. The strongest blow wins. */
+export function shake(who,force,t){
  const view=canvas?.app?.view;if(!view?.style)return;
  if(force<.02||who.calm){if(shaker===who){shaker=null;view.style.translate="";}return;}
- if(shaker&&shaker!==who&&live.size>1&&shaker.force>force){who.force=force;return;}
+ if(shaker&&shaker!==who&&shaker.force>force){who.force=force;return;}
  shaker=who;who.force=force;const px=Math.min(11,force*11);view.style.translate=`${(px*(Math.sin(t*71)*.7+who.ux*Math.cos(t*53)*.6)).toFixed(1)}px ${(px*(Math.sin(t*89+1)*.7+who.uy*Math.cos(t*53)*.6)).toFixed(1)}px`;
 }
 class Shot{

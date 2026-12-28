@@ -1,6 +1,6 @@
 import {gateGM} from "./gate-gm.mjs";
 import {site,traveler,sizeOf} from "./passage-rules.mjs";
-import {chooseArrival,choosePassage,answerPassage,waitingPassage,paintPassage} from "./passage.mjs";
+import {chooseArrival,choosePassage,waitingPassage,paintPassage} from "./passage.mjs";
 import {travelMs,travelling,isLanding,isPlaying,poseOf,clockOf,MAX_STOPS,goHome,homeBeats,initTravel,depart} from "./travel.mjs";
 import {powers,planCast,shapeOf,vacant,landingSpots} from "./rules.mjs";
 import {resolve,rollBeam,rollBubbles,expireChains,bonds,ownBonds,releasePlan,actionRecord,spend} from "./actions.mjs";
@@ -8,7 +8,7 @@ import {escapeDC,penalties,resultLine,outcome} from "./chain-check.mjs";
 import {escapeBonds,escapeState,offerFor,matchOffer} from "./escape.mjs";
 import {escapePanel} from "./escape-ui.mjs";
 import {allocations} from "./healing.mjs";
-import {showMenu,confirmEnd,prepareMenu,chooseBubbles,chooseChains} from "./ui.mjs";
+import {showMenu,confirmEnd,askWilling,prepareMenu,chooseBubbles,chooseChains} from "./ui.mjs";
 import {setChainVolume,preloadFX,playFX,playScore,drawAura,drawBonds} from "./fx.mjs";
 import {caption,drawAim,drawArrivals,drawBubbleChoices,drawChainChoice,ghost,marker,nova as novaPicture,route} from "./aim-look.mjs";
 import {bubbleShapes,chainShapes,powerShapes,tile,tripShapes} from "./aim-shapes.mjs";
@@ -18,8 +18,9 @@ import {adoptNova} from "./adopt.mjs";
 import {regatherSpirit} from "../thralls/system/spirit-form.js";
 import {projectCast} from "./geometry.mjs";
 import {prepareLaser,fireLaser} from "./space-laser.mjs";
+import {prepareImpacts,castImpact} from "./chain-impact.mjs";
 import {prepareGlobs,spitGlobs} from "./healing-glob.mjs";
-import {initRifts,prepareRifts,castRifts,struggle,letGo,holdRifts,boundInFull,startRifts,haltRifts,BEATS,FAIL_HIT,winSnaps,WIN_BURST,chainVolume} from "./astral-rifts.mjs";
+import {initRifts,prepareRifts,castRifts,struggle,letGo,holdRifts,boundInFull,startRifts,haltRifts,BEATS,FAIL_HIT,winSnaps,WIN_BURST,chainVolume,riftSpots} from "./astral-rifts.mjs";
 const ID="elouise-toolbox",base="modules/"+ID+"/assets/nova/",portrait=base+"nova.webp";
 // The standalone nova-axiom module does all of this too. While it is on, this copy stays asleep.
 let awake=true;
@@ -313,11 +314,9 @@ function nextOffer(){
  if(e.type==="waiting"){
   state.picker=waitingPassage({text:"Waiting for the travelers to accept their tiles.",onCancel:()=>answer({cancel:true})});return;
  }
- if(!canvas.ready||canvas.scene!==scene||!nova||!target||!owns(target,game.user)||!target.object?.visible){
-  warn("Star Passage needs your character’s scene open. Nova can invite you again.");return answer({point:null});
- }
- const landing=p=>site(nova,target,p,[],false);
- state.picker=answerPassage({name:target.name,initial:landing(e.point),landing,onReply:point=>answer({point})});
+ if(!nova||!target||!owns(target,game.user))return answer({point:null});
+ const pic=target.texture?.src,isStill=src=>src&&!/\.(webm|mp4|m4v|ogv)(\?|$)/i.test(src);
+ state.picker=askWilling({name:target.name,picture:isStill(pic)?foundry.utils.getRoute?.(pic)??pic:target.actor?.img,onReply:yes=>answer({point:yes?e.point:null})});
 }
 function receiveOffer(msg){
  const e=msg.getFlag(ID,"novaPassage");
@@ -338,22 +337,6 @@ function face(d){
 }
 /** Whoever will stand in this space, as a ghost of them. */
 function standIn(c,v,img,ms){const p=landingMarker(v);if(!p||!img)return;c.save();c.translate(p.x,p.y);ghost(c,img,p.r*.9,ms/1000);c.restore();}
-function offerPaint(c,ms){
- const {picker,target}=liveOffer;
- if(!target?.object?.visible||target.parent!==canvas.scene)return;
- if(floorWorks()){
-  const at=mouse&&scenePoint({clientX:mouse.x,clientY:mouse.y}),other=at&&picker.preview(at),out=tripShapes(target.object,picker.dest,0);
-  standIn(c,picker.dest,face(target),ms);
-  if(other?.point&&(other.x!==picker.dest.x||other.y!==picker.dest.y)){out.push(...tripShapes(null,other,1));if(!other.error)standIn(c,other,face(target),ms);}
-  return out;
- }
- const a=screen(target.object),b=landingMarker(picker.dest);
- route(c,a,b,0,ms/1000);marker(c,a,0,ms/1000);marker(c,b,0,ms/1000,true,false,face(target));
- if(mouse){
-  const at=scenePoint({clientX:mouse.x,clientY:mouse.y});
-  marker(c,landingMarker(picker.preview(at)),1,ms/1000,true,true,face(target));
- }
-}
 
 /** Her range on the screen, in pixels. */
 function reachOf(t,kind){
@@ -524,7 +507,7 @@ function cue(d){
  }
  const old=age(bornKey(d),s.born),key="wake"+d.uuid+s.born;
  if(old<3800&&!seen.has(key)){
-  void prepareRifts();void prepareLaser();void prepareGlobs();
+  void prepareRifts();void prepareLaser();void prepareGlobs();void prepareImpacts();
   seen.add(key);mask(t,3540-old);playFX("wake",()=>t.visible?[screen(t)]:[],base,old);
  }
  const c=s.cast;
@@ -537,7 +520,11 @@ function cue(d){
   solid=chains?castRifts({id:c.id,shape:c.shape,ids:c.ids,nova:d.id,age:since()}):c.kind==="heal"?spitGlobs({id:c.id,where:globs,count:visible().length,stacked:c.ids.length===2&&c.ids[0]===c.ids[1],age:since()}):c.kind==="laser"&&fireLaser({id:c.id,shape:c.shape,age:since(),seen:()=>t.visible,targets:visible().map(v=>({x:v.object.center.x,y:v.object.center.y,r:Math.min(v.object.w,v.object.h)/2}))});
  if(c.kind==="laser"&&solid)playScore(base,[{clip:"laser",at:powers.laser.impact/1000}],since);
  if(c.kind==="heal"&&solid)playScore(base,[{clip:"heal",at:powers.heal.impact/1000}],since);
- if(chains)playScore(base,[...(solid?[{clip:"open",at:BEATS.burst}]:[]),{clip:"lock",at:powers.bind.impact/1000}],()=>(performance.now()-began)/1000);
+ if(chains&&solid)castImpact({id:c.id,beats:BEATS,age:since(),where:()=>{
+  const v=visible();if(!canvas.ready||canvas.scene.id!==d.parent.id||!t.visible&&!v.length)return null;const G=canvas.dimensions?.size??canvas.grid.size;
+  return {cast:{x:c.shape.end.x/G,y:c.shape.end.y/G,r:c.shape.r/G},bodies:v.map(d=>{const o=round(d.object);return {x:o.x/G,y:o.y/G,r:Math.max(.25,o.r/G)};}),jets:riftSpots(v.map(d=>d.id))};
+ }});
+ if(chains)playScore(base,[...(solid?[{clip:"open",at:BEATS.burst},{clip:"boom",at:BEATS.burst,volume:.40},{clip:"boom",at:BEATS.lock,volume:.95}]:[]),{clip:"lock",at:powers.bind.impact/1000}],()=>(performance.now()-began)/1000);
  if(!solid)playFX(c.kind,()=>{
   if(!canvas.ready||canvas.scene.id!==d.parent.id||!t.visible)return [];
   const targets=visible();
@@ -662,7 +649,7 @@ function open(t){
  const hp=t.actor.system.attributes.hp,state=mark(t.document);
  const canDismiss=releaseOwner(t.document.parent.tokens.get(state.caster),state,game.user);
  menu=showMenu(()=>canvas.ready&&t.visible&&ready(t.document)?screen(t):null,{hp:hp.value+" / "+hp.max,speed:"60 ft",ac:36},kind=>{
-  close();if(kind==="passage")return beginPassage(t);aim={t,kind};if(kind==="bind")void prepareRifts();if(kind==="laser")void prepareLaser();if(kind==="heal")void prepareGlobs();
+  close();if(kind==="passage")return beginPassage(t);aim={t,kind};if(kind==="bind"){void prepareRifts();void prepareImpacts();}if(kind==="laser")void prepareLaser();if(kind==="heal")void prepareGlobs();
   if(kind!=="heal")return ui.notifications.info(powers[kind].hint+" Press Escape or right-click to cancel.");
   aim.picker=chooseBubbles({
    lookup(id){
@@ -691,9 +678,6 @@ document.addEventListener("pointermove",e=>{
 });
 document.addEventListener("pointerdown",e=>{
  if(!canvas.ready||e.target!==board()||e.button!==0)return;
- if(liveOffer?.event.type==="offer"){
-  e.preventDefault();e.stopImmediatePropagation();liveOffer.picker.select(scenePoint(e));return;
- }
  const t=under(scenePoint(e));if(!aim){open(t);return;}
  e.preventDefault();e.stopImmediatePropagation();
  const {t:n,kind}=aim;
@@ -707,7 +691,7 @@ document.addEventListener("pointerdown",e=>{
 },true);
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&aim?.kind==="summon"&&aim.spot&&!e.target.closest?.("input,textarea,button,[contenteditable]")){e.preventDefault();e.stopImmediatePropagation();arrive(aim.spot);return;}
  if(e.key==="Escape"){if(liveOffer)answer(liveOffer.event.type==="waiting"?{cancel:true}:{point:null});stopAim();close();}});
-document.addEventListener("contextmenu",e=>{if(aim||liveOffer){if(liveOffer)answer(liveOffer.event.type==="waiting"?{cancel:true}:{point:null});stopAim();e.preventDefault();e.stopImmediatePropagation();}},true);
+document.addEventListener("contextmenu",e=>{if(aim||liveOffer?.event.type==="waiting"){if(liveOffer)answer({cancel:true});stopAim();e.preventDefault();e.stopImmediatePropagation();}},true);
 function paint(ms){
  frame=requestAnimationFrame(paint);if(!canvas.ready)return;
  if(menu&&wheelOpen())close();
@@ -741,7 +725,6 @@ function paint(ms){
 }
 /** What the one who aims sees. Gives back the light that belongs in the floor; where that cannot be drawn, all of it is drawn on the screen. */
 function paintAim(c,ms,tokens){
- if(liveOffer?.event.type==="offer")return offerPaint(c,ms);
  if(!aim)return;
  if(aim.kind==="summon")return paintArrival(c,ms);
  const inFloor=floorWorks();
@@ -798,7 +781,7 @@ function paintAim(c,ms,tokens){
   drawAim(c,"heal",[screen(t),{...mouse,r:16}],ms/1000,false,undefined,reachOf(t,kind));
  }
 }
-on("canvasReady",()=>{setTimeout(()=>{if(canvas.ready)floorWorks();},4000);startRifts();if(Array.from(canvas.scene.tokens).some(mark))setTimeout(()=>{void prepareRifts();void prepareLaser();void prepareGlobs();},2500);cancelAnimationFrame(frame);frame=requestAnimationFrame(paint);for(const d of canvas.scene.tokens)cue(d);});
+on("canvasReady",()=>{setTimeout(()=>{if(canvas.ready)floorWorks();},4000);startRifts();if(Array.from(canvas.scene.tokens).some(mark))setTimeout(()=>{void prepareRifts();void prepareLaser();void prepareGlobs();void prepareImpacts();},2500);cancelAnimationFrame(frame);frame=requestAnimationFrame(paint);for(const d of canvas.scene.tokens)cue(d);});
 on("canvasTearDown",()=>{haltRifts();cancelAnimationFrame(frame);hud?.remove();hud=null;close();stopAim();seen.clear();
  for(const cue of cues.values())clearTimeout(cue);
  cues.clear();

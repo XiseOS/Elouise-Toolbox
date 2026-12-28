@@ -28,10 +28,12 @@ export function gateGM({mark,owns,ready,casting,lead,now,uid,whisper,enqueue,esc
   if((record?.turn??null)!==batch.turn)return {error:"Nova’s turn changed. Choose the travelers again."};
   if(record?.spent>1)return {error:"Nova needs two actions for Star Passage."};
   if(now()>=batch.until)return {error:"The invitation expired."};
-  const plan=validate(d,batch.picks);
+  // Whoever declined stays where they are. The others go.
+  const going=batch.picks.map((p,i)=>i).filter(i=>!batch.stays?.has(i));
+  const plan=validate(d,going.map(i=>batch.picks[i]));
   if(plan.error)return plan;
   const owners=plan.routes.map(({t})=>approver(t,game.users,game.users.activeGM,user)?.id);
-  if(owners.some(o=>!o)||batch.owners?.some((o,i)=>o!==owners[i]))return {error:"A traveler’s owner is offline or has changed."};
+  if(owners.some(o=>!o)||batch.owners&&going.some((i,n)=>batch.owners[i]!==owners[n]))return {error:"A traveler’s owner is offline or has changed."};
   return {d,s,record,owners,routes:plan.routes};
  }
  async function commit(batch){
@@ -65,10 +67,11 @@ export function gateGM({mark,owns,ready,casting,lead,now,uid,whisper,enqueue,esc
   if(d.parent.tokens.get(d.id)&&mark(d)?.nonce===s.nonce)
    await d.setFlag(ID,"novaSummon",{...mark(d),nonce:uid(),actions,lastPassage:{start:begun,turn:record?.turn??null}});
   const names=moved.map(v=>escapeHtml(v.t.name)).join(" and ");
+  const stayed=batch.stays.size?" "+[...batch.stays].map(i=>escapeHtml(batch.names[i])).join(" and ")+" would rather stay.":"";
   const left=actions?" · "+(3-actions.spent)+" action"+(actions.spent===2?"":"s")+" left":"";
   const issue=moved.length!==routes.length||!result||routes.some(r=>result[r.id]===false)?" Some movement was interrupted. Check the field.":"";
   await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:d.actor,token:d}),
-   content:"<b>Star Passage · 2 actions</b>"+left+"<p>Nova transports "+names+"."+issue+"</p>",
+   content:"<b>Star Passage · 2 actions</b>"+left+"<p>Nova transports "+names+"."+stayed+issue+"</p>",
    flags:{[ID]:{novaPassage:{type:"end",id:batch.id}}}});
  }
  async function start(d,picks,user,s,record){
@@ -80,6 +83,7 @@ export function gateGM({mark,owns,ready,casting,lead,now,uid,whisper,enqueue,esc
   if(plan.error)return whisper(user,plan.error);
   batch.owners=plan.owners;
   batch.picks=plan.routes.map(({id,key,point})=>({id,key,point}));
+  batch.names=plan.routes.map(({t})=>t.name);batch.stays=new Set();
   batch.accepted=plan.owners.map(o=>o===user.id);
   if(batch.accepted.every(Boolean))return commit(batch);
   pending.set(id,batch);
@@ -91,7 +95,7 @@ export function gateGM({mark,owns,ready,casting,lead,now,uid,whisper,enqueue,esc
     if(batch.accepted[i])continue;
     const recipient=plan.owners[i];
     await send([recipient],{...common,type:"offer",recipient,index:i,traveler:row.id,point:row.point},
-      "<b>Star Passage</b> · Nova invites "+escapeHtml(row.t.name)+" to teleport. Choose a tile or decline in the field.");
+      "<b>Star Passage</b> · Nova invites "+escapeHtml(row.t.name)+" to teleport. Answer in the window on your screen.");
    }
   }catch(e){console.error(ID,e);await finish(batch,"Invitation failed. No actions spent.")}
  }
@@ -100,12 +104,12 @@ export function gateGM({mark,owns,ready,casting,lead,now,uid,whisper,enqueue,esc
   if(q.cancel&&user.id===batch.user.id)return finish(batch,"Star Passage cancelled. No actions spent.");
   const i=q.index;
   if(!Number.isInteger(i)||batch.owners[i]!==user.id||batch.accepted[i])return;
-  if(!q.point)return finish(batch,"A traveler declined. No one moved and no actions were spent.");
-  if(!Number.isFinite(q.point.x)||!Number.isFinite(q.point.y))return;
-  batch.picks[i].point={x:q.point.x,y:q.point.y};
+  if(!q.point){
+   batch.stays.add(i);
+   if(batch.stays.size===batch.picks.length)return finish(batch,batch.names[i]+" would rather stay. No one moved and no actions were spent.");
+  }
   const v=check(batch);
   if(v.error)return finish(batch,v.error+" No actions spent.");
-  batch.picks[i].point=v.routes[i].point;
   batch.accepted[i]=true;
   if(batch.accepted.every(Boolean))return commit(batch);
  }

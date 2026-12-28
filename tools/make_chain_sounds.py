@@ -123,6 +123,11 @@ lock = space(mix(2.6, (-.24, .45, -.7, spiral), (-.02, .50, .7, swirl), (.23, .4
 save("chain-lock.ogg", lock, -17)
 save("chain-links.ogg", lock, -18)
 
+# the weight of a blow, under the burst and under the lock: air drawn in, then a deep round thud that rolls away. HIT .30
+t_ = np.arange(int(1.5 * SR)) / SR
+roll = band(np.random.default_rng(7).standard_normal(len(t_)), 38, 150) * np.minimum(1, t_ / .01) * np.exp(-t_ / .32)
+save("chain-boom.ogg", space(mix(1.9, (-.17, .22, 0, pitch(sweep, .8)), (.294, 1.3, 0, warm(knock(150, 40, .30, 1.4), .7)), (.294, .55, 0, knock(320, 95, .05)), (.30, .75, .1, roll / np.abs(roll).max()), (.31, .16, -.2, chord(.375, 1.4, .02, .4))), .28, 1.4, 900), -15, 2600)
+
 # it pulls: a low throb that climbs, never a scrape. HIT 0, and 1.42 s to the end of it
 climb = np.interp(np.cumsum(np.interp(np.linspace(0, 1, int(1.55 * SR)), [0, 1], [.85, 1.25])), np.arange(len(strain)), strain, right=0)
 save("chain-strain.ogg", space(mix(1.75, (0, 1.0, 0, shape(climb, [(0, .3), (.3, .8), (1.3, 1), (1.45, 0)])), (0, .16, 0, shape(chord(.56, 1.5, 1.3, .08), [(0, 1), (1.5, 1)])), (.35, .34, .5, sweep), (.1, .3, -.5, pitch(swirl, .9))), .18, .8), -21)

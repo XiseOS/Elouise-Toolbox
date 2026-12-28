@@ -23,6 +23,7 @@ export const chainVolume=()=>{try{return Math.max(0,Math.min(1,Number(game.setti
 export const BEATS=original.BEATS,FAIL_HIT=original.FAIL_HIT,WIN_BURST=original.WIN_BURST;
 export const winSnaps=()=>one.WIN_SNAPS;
 export const level=()=>one.level(),riftsReady=()=>one.riftsReady(),prepareRifts=()=>{follow();return one.prepareRifts();},castRifts=c=>one.castRifts(c),struggle=(id,free)=>one.struggle(id,free),letGo=id=>one.letGo(id),boundInFull=id=>one.boundInFull(id),holdRifts=held=>one.holdRifts(held);
+export const riftSpots=ids=>one.riftSpots?.(ids)??[];
 export function startRifts(){follow();running=true;one.startRifts();}
 export function haltRifts(){running=false;original.haltRifts();space.haltRifts();}
 export const riftState=()=>({...one.riftState(),engine:one===original?"original":"space",look:(({colour,cracks,chains,effect})=>[colour,cracks,chains,effect].join("/"))(chainLook())});
