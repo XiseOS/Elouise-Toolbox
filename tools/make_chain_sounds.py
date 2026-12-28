@@ -157,8 +157,19 @@ save("laser.ogg", hush(space(mix(8.5, (0, .60, 0, flutter(grow(warm(np.pad(pitch
                             (FIRE + 1.21, .85, 0, knock(110, 36, .26, 1.0)), (at(.6, .38, FIRE + 1.22), 1.0, .2, calm(low(first, .6, 2500))), (at(.45, .38, FIRE + 1.26), .7, -.3, calm(low(first, .45, 1900))),
                             (FIRE + 1.1, .16, 0, chord(.375, 4.0, .6, 1.3)), *seals), .32, 1.8, 2400)), -16.5, 3800)
 
-# Healing Bubble. Worked up, spat at .66, and lands with a wet slap; then it sinks in with a soft shimmer. HIT 1.70, the second glob .12 behind
-LAND = 1.7
+# Healing Bubble. Worked up, and spat into a rift at .56; another opens at .76, it drips from there, lets go at 1.60 and lands with a wet slap. HIT 2.00, the second glob .12 behind
+def plip(f, s=.16):
+    """One drop falling into something soft."""
+    t = np.arange(int(s * SR)) / SR
+    return np.sin(2 * np.pi * np.cumsum(f * (1 + 1.1 * (t / .05).clip(0, 1) ** 2)) / SR) * np.minimum(1, t / .004) * np.exp(-t / .035)
+
+
+LAND = 2.0
 spit, splat, glow = calm(read("glob-spit")), calm(low(read("glob-splat")[int(.21 * SR):], 1, 5200)), read("glob-glow")[int(.42 * SR):]
-save("glob.ogg", space(mix(3.7, (-.09, .60, 0, spit), (.72, .10, .1, shape(pitch(sweep, .8), [(0, 1), (.8, .5), (1.0, 0)])), (LAND - .01, 1.0, .05, splat), (LAND + .11, .50, -.25, pitch(splat, .86)), (LAND - .005, .30, 0, knock(120, 58, .10)),
-                           (LAND + .10, .55, 0, glow), (LAND + .45, .30, .3, pitch(glow, 1.5)), (LAND + .15, .16, 0, chord(.75, 1.7, .35, .7))), .20, 1.2, 4200), -19, 6500)
+rise = shape(chord(1.0, .5, .30, .12), [(0, 1), (.4, 1), (.5, 0)])
+save("glob.ogg", space(mix(4.0, (-.19, .60, 0, shape(spit, [(0, 1), (.86, 1), (.98, 0)])), (.52, .14, -.1, shape(pitch(sweep, 1.1), [(0, 1), (.25, .6), (.4, 0)])), (.60, .20, -.1, knock(210, 90, .07)),
+                           (.66, .20, .1, rise), (.80, .22, .1, knock(90, 170, .09)), (.92, .26, .1, shape(pitch(spit, .72), [(0, 0), (.2, .8), (.6, .5), (.8, 0)])),
+                           (1.40, .13, -.1, plip(420)), (1.60, .12, .2, plip(500)), (1.75, .12, 0, plip(370)), (1.62, .12, .1, shape(pitch(sweep, .8), [(0, 1), (.3, .6), (.42, 0)])),
+                           (LAND - .01, 1.0, .05, splat), (LAND + .11, .50, -.25, pitch(splat, .86)), (LAND - .005, .30, 0, knock(120, 58, .10)),
+                           (LAND + .10, .55, 0, glow), (LAND + .45, .30, .3, pitch(glow, 1.5)), (LAND + .15, .16, 0, chord(.75, 1.7, .35, .7)),
+                           (LAND + .52, .08, -.2, plip(460)), (LAND + .78, .07, .2, plip(400)), (LAND + 1.0, .05, 0, plip(520))), .20, 1.2, 4200), -19, 6500)

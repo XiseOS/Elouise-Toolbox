@@ -149,6 +149,8 @@ precision highp float;precision highp int;in vec2 l;out vec4 o;
 uniform vec2 uDir;uniform vec4 uHit[8];uniform float uLen,uHalf,uSeed,uT,uSize,uA,uWidth,uBeam,uStrain,uPower,uBack;uniform vec3 uWave;
 ${NOISE}${ROCKS}
 vec3 film(vec3 c){float m=max(c.r,max(c.g,c.b));if(m>.8)c*=(.8+.2*(1.-exp((.8-m)/.5)))/m;return min(c+max(m-1.5,0.)*.13,vec3(1.));}
+// it leaves the mouth of the orb and is at its full width within a square
+float flare(float x){float u=1.-clamp(x/1.15,0.,1.);return 1.-pow(u,1.8);}
 void main(){
  vec2 q=vec2(dot(l,uDir),dot(l,vec2(-uDir.y,uDir.x)));vec2 lo=l+uDir*uBack;float R=length(lo);if(abs(q.y)>uHalf*3.2&&R>4.6)discard;if(q.x<-4.6||q.x>uLen+2.6)discard;
  vec3 col=vec3(0.);float dark=0.;
@@ -169,7 +171,7 @@ void main(){
    float W=(1.-exp(-s*70.)),fl=exp(-s*7.),thin=min(1.,uWidth*2.);
    // whoever stands in it parts the stream
    float open_=0.;vec2 bend=q;for(int i=0;i<8;i++){vec4 h=uHit[i];if(h.z<=0.)continue;vec2 d=q-vec2(dot(h.xy,uDir),dot(h.xy,vec2(-uDir.y,uDir.x)));float r2=dot(d,d)/(h.z*h.z*1.3);float rr=length(d),in_=smoothstep(h.z*1.55,h.z*.75,rr);bend.y-=d.y*.30*in_;open_=max(open_,smoothstep(h.z*1.35,h.z*.55,rr)*.95);}
-   float flare=smoothstep(xm,xm+1.9,x),H=mix(M*.94*min(uWidth*1.2,1.),uHalf*uWidth*W,flare*flare*(.6+.4*flare))*(1.+.05*sin(x*1.7-T*21.)),y=bend.y/max(H,.02),a=abs(y);vec3 b=vec3(0.);float body=0.;
+   float H=mix(M*.94*min(uWidth*1.2,1.),uHalf*uWidth*W,flare(x-xm))*(1.+.05*sin(x*1.7-T*21.)),y=bend.y/max(H,.02),a=abs(y);vec3 b=vec3(0.);float body=0.;
    // shells inside one another, each turning, each with a far side and a near side
    for(int i=0;i<4;i++){float f=float(i),rr=.34+.20*f+.05*(vn(vec2(x*1.1-T*(13.-f),f*9.+sign(y)))-.5)*(1.+f);if(a>=rr)continue;float sn=y/rr,cs=sqrt(max(1.-sn*sn,.0)),ph=asin(clamp(sn,-1.,1.)),turn=T*(3.4-.7*f)*(i==1||i==3?-1.:1.),path=min(1./(cs+.16),3.2);
     vec3 hue=i==0?mix(vec3(1.),cGold,.45):i==1?mix(cPink,cGold,.30):i==2?mix(cPink,cArm,.55):mix(cArm,cBlue,.60);float sp=21.-3.6*f;
@@ -177,12 +179,12 @@ void main(){
      float n=vn(u)*.62+vn(u*vec2(2.3,2.6)+3.)*.38,ri=1.-abs(2.*n-1.),fil=pow(ri,9.),mist=n*n;b*=1.-near*.16*fil;b+=hue*(fil*(.35+1.55*near)*mix(.7,1.3,cs)+mist*(.05+.13*near)*path)*(1.12-.14*f);}
     body=max(body,smoothstep(0.,.35,cs));}
    // the heart, too bright to look at, with bolts running through it
-   float hy=bend.y/max(H,.02),bolt=pow(vn(vec2((x-T*30.)*.55,2.)),3.),root=exp(-max(x-xm,0.)*1.15),knot=root*(.5+.5*cos((x-xm)*7.5-T*3.)),core=exp(-hy*hy*(190.-120.*bolt)*mix(1.,.10,root))*3.2+exp(-hy*hy*38.*mix(1.,.16+.25*(1.-knot),root))*(.80+1.2*bolt+1.1*knot);b+=vec3(1.,.95,.93)*core+cGold*exp(-a*7.5)*.55+cPink*exp(-a*3.4)*.34;
+   float hy=bend.y/max(H,.02),bolt=pow(vn(vec2((x-T*30.)*.55,2.)),3.),root=exp(-max(x-xm,0.)*1.9),knot=root*(.5+.5*cos((x-xm)*7.5-T*3.)),core=exp(-hy*hy*(190.-120.*bolt)*mix(1.,.10,root))*3.2+exp(-hy*hy*38.*mix(1.,.16+.25*(1.-knot),root))*(.80+1.2*bolt+1.1*knot);b+=vec3(1.,.95,.93)*core+cGold*exp(-a*7.5)*.55+cPink*exp(-a*3.4)*.34;
    // arcs coiled round it: large and bright where they come toward us, small and dim behind
    for(int i=0;i<2;i++){float f=float(i),ph=x*(.95+.12*f)-T*(10.5+f)+f*2.0944,z=cos(ph),jag=(vn(vec2(x*5.-T*30.,f*7.))-.5)*.13+(vn(vec2(x*13.-T*50.,f*3.))-.5)*.05,yy=(.90+.10*z)*sin(ph)+jag,d=abs(y-yy)*H,near=.5+.5*z,th=mix(.010,.034,near*near),live=smoothstep(.25,.55,vn(vec2(x*.45-T*6.,f*5.+T)));
-    float hide=mix(clamp(1.-core*.7,0.,1.),1.,step(0.,z));vec3 hue=i==0?cGold:i==1?cPink:mix(cBlue,vec3(1.),.25);b+=(vec3(1.,.97,.98)*exp(-d*d/(th*th))*(.35+1.7*near)+hue*exp(-d/(th*4.5))*(.10+.75*near))*live*hide*smoothstep(.2,1.4,x);}
+    float hide=mix(clamp(1.-core*.7,0.,1.),1.,step(0.,z));vec3 hue=i==0?cGold:i==1?cPink:mix(cBlue,vec3(1.),.25);b+=(vec3(1.,.97,.98)*exp(-d*d/(th*th))*(.35+1.7*near)+hue*exp(-d/(th*4.5))*(.10+.75*near))*live*hide*smoothstep(.2,.9,x);}
    // rings of force it punches through the air: a near half in front, a far half behind
-   for(int i=0;i<2;i++){float u=fract(T*.95+float(i)/2.),cx=xm+u*(uLen+.5),fk=smoothstep(0.,1.9,cx-xm),hh=mix(M*1.15,uHalf*uWidth*W*(1.02+.34*u),fk*fk*(.6+.4*fk)),wx=hh*.30;vec2 e2=vec2((x-cx)/wx,q.y/max(hh,.05));float e=length(e2),near=smoothstep(-.35,.6,-e2.x),d=(e-1.)*mix(hh,wx,abs(e2.x)/max(e,.01)),th=mix(.012,.040,near);
+   for(int i=0;i<2;i++){float u=fract(T*.95+float(i)/2.),cx=xm+u*(uLen+.5),fk=flare(cx-xm),hh=mix(M*1.15,uHalf*uWidth*W*(1.02+.34*u),fk),wx=hh*.30;vec2 e2=vec2((x-cx)/wx,q.y/max(hh,.05));float e=length(e2),near=smoothstep(-.35,.6,-e2.x),d=(e-1.)*mix(hh,wx,abs(e2.x)/max(e,.01)),th=mix(.012,.040,near);
     float hide=mix(clamp(1.-core*.8-body*.45,0.,1.),1.,near);vec3 g=(vec3(1.,.96,.95)*exp(-d*d/(th*th))+mix(cPink,cArm,u)*exp(-abs(d)/(th*3.2))*.55)*(.30+1.0*near)*hide*(1.-u*.75)*thin;b+=g;body=max(body,max(g.r,g.b)*.6);}
    b+=vec3(1.,.93,.95)*fl*3.2*smoothstep(1.05,.45,a);b*=.82+.55*smoothstep(.50,.95,vn(vec2(x*.55-T*17.,1.5)))+.6*exp(-pow((uA-.60)*8.,2.));
    float env=smoothstep(1.06,.80,a),spill=exp(-max(a-.75,0.)*H*2.6)*.26;b+=mix(cPink,cArm,smoothstep(.8,1.8,a))*spill*step(.02,uWidth);

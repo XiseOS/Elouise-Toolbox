@@ -50,7 +50,7 @@ async function sound(src,elapsed,volume=.68){
 }
 // Where the hit lies in each of these sounds, in seconds: the crest of the rush, the knock of a stop, the arrival,
 // the shatter, the lock, the first creak, the bite, the snap, the burst, the last knock.
-const hits={leave:.39,stop1:.10,stop2:.10,stop3:.10,arrive:.04,laser:2.80,heal:1.70,open:.38,lock:.875,strain:0,yank:.06,snap:.03,burst:.05,close:.34,unbind:.13};
+const hits={leave:.39,stop1:.10,stop2:.10,stop3:.10,arrive:.04,laser:2.80,heal:2.00,open:.38,lock:.875,strain:0,yank:.06,snap:.03,burst:.05,close:.34,unbind:.13};
 // Every sound is fetched and decoded before its moment, so its first instant is never lost.
 function prepare(src){
  const manager=globalThis.game?.audio;
@@ -310,7 +310,7 @@ function chargeMark(c,d,r,count,t){
  c.fillText(count+"×",x,y+.4);c.restore();
 }
 function heal(c,points,t){
- t=t<1.7?t*2.21/1.7:t+.51;                                              // drawn for a landing at 2.21 s
+ t=t<2?t*2.21/2:t+.21;                                              // drawn for a landing at 2.21 s
  const [s,a,b]=points;
  if(!a)return;
  if(!b)return journey(c,s,a,t,0,false);
