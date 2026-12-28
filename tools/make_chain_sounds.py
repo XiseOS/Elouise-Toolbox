@@ -1,7 +1,7 @@
 """Makes the sounds of Astral Chains: python3 tools/make_chain_sounds.py  (needs numpy and ffmpeg)
 
-Soft, deep and starry: no metal, no glass, nothing sharp. The pieces in tools/chain-sources were made with ElevenLabs
-sound effects. One chord runs through all of them: it opens low, settles when the chains lock, sinks when an escape
+Soft, deep and starry. Space itself cracks like thick ice where it opens and shuts, low and never shrill. The pieces in tools/chain-sources were made with ElevenLabs
+sound effects; old-open is the first sound of the cracks, which is played here far slower. One chord runs through all of them: it opens low, settles when the chains lock, sinks when an escape
 fails and rises when it succeeds.
 Each clip has one instant that must meet the picture, given here as HIT and in scripts/nova/fx.mjs as `hits`.
 """
@@ -84,9 +84,9 @@ def space(y, wet=.3, s=1.4, tone=2200):
     return out
 
 
-def save(name, y, loud):
+def save(name, y, loud, top=4200):
     """loud: how loud it is heard to be, in LUFS."""
-    y = np.stack([band(y[:, c], 38, 4200) for c in (0, 1)], 1)
+    y = np.stack([band(y[:, c], 38, top) for c in (0, 1)], 1)
     n = int(.25 * SR); y[-n:] *= np.linspace(1, 0, n)[:, None] ** 1.5
     y = y / np.abs(y).max() * .8
     raw = lambda z, *a: subprocess.run(["ffmpeg", "-hide_banner", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", *a], input=z.astype("<f4").tobytes(), capture_output=True, check=True)
@@ -104,8 +104,14 @@ swirl, sweep, spiral = read("wrap1"), read("wrap2"), read("wrap3")
 hold, bite, clasp = warm(read("lock1")), warm(read("lock2")), warm(read("lock3"))
 strain, cord = warm(read("strain2"), 1.3), band(read("snap3"), 60, 1600)
 
-# the ground opens: a breath, then a deep bloom. HIT .38
-save("rift-open.ogg", space(mix(2.6, (-.27, 1.0, 0, opening), (-.20, .55, -.35, sweep), (.02, .30, .4, pitch(sweep, .8)), (.10, .30, 0, chord(.5, 2.4, .5, .7)))), -18)
+# space cracks: a breath, one deep crack, and smaller ones running out from it over a deep bloom. HIT .38
+split, first, knit = read("crack-open"), read("old-open"), read("crack-close")
+at = lambda k, hit: .38 - hit / k                                        # when to start a sound played at k so that its crack lands on the instant
+low = lambda x, k, hi: band(pitch(x, k), 60, hi)
+main = int(.345 * SR)                                                        # where the big crack of the recording begins
+save("rift-open.ogg", space(mix(2.6, (at(.5, .38), 1.3, 0, band(low(first, .5, 3600), 170, 9000)), (.38, 2.6, 0, low(split[main:], .72, 4200)), (.385, 1.1, 0, low(split[main:], .45, 1800)),
+                                     (.60, 1.0, -.6, low(split[main:], .9, 3000)), (.86, .65, .65, low(split[main:], .8, 2600)),
+                                     (.372, .55, 0, knock(130, 44, .20)), (-.27, .28, 0, opening), (.10, .22, 0, chord(.5, 2.4, .5, .7))), .34, 1.6), -18, 5200)
 
 # the bands go round, closer each time, and lock. HIT .875
 lock = space(mix(2.6, (-.24, .45, -.7, spiral), (-.02, .50, .7, swirl), (.23, .40, -.3, pitch(sweep, 1.15)), (.868, 1.25, 0, knock(170, 62, .13)), (.855, .6, 0, clasp), (.835, .4, 0, hold), (.86, .42, 0, chord(.75, 1.7, .03, .5)), (.86, .22, 0, chord(.375, 1.7, .05, .7))))
@@ -125,8 +131,10 @@ save("chain-snap.ogg", space(mix(1.0, (.03, .8, 0, cord), (.03, .5, .15, chord(1
 # free: a warm wave outward, and the chord rises. HIT .05
 save("chain-burst.ogg", space(mix(3.0, (.043, .8, 0, knock(150, 50, .2)), (-.01, .9, 0, burst), (-.48, .6, -.4, sweep), (-.30, .4, .5, pitch(sweep, .75)), (.05, .30, 0, chord(.75, 2.5, .05, .6)), (.17, .28, -.3, chord(1.0, 2.4, .08, .6)), (.30, .22, .35, chord(1.125, 2.4, .10, .6)))), -17)
 
-# the ground draws shut: a rush inward and a soft knock. HIT .34
-save("rift-close.ogg", space(mix(1.7, (-.665, 1.0, 0, closing), (-.27, .4, .3, sweep), (.332, .4, 0, knock(130, 60, .09)), (.30, .16, 0, chord(.375, 1.3, .05, .35)))), -21)
+# space knits: splinters run back together, faster, and it cracks shut. HIT .34
+back = pitch(knit[int(.10 * SR):int(.42 * SR)], .85)[::-1]
+save("rift-close.ogg", space(mix(1.7, (.34 - len(back) / SR, 1.5, -.25, shape(band(back, 90, 3200), [(0, 0), (.3, 1)])), (-.665, .5, 0, closing), (.34, 2.6, .1, low(split[main:main + int(.42 * SR)], .62, 3400) * np.linspace(1, 0, len(low(split[main:main + int(.42 * SR)], .62, 3400))) ** 1.5),
+                                      (.332, .5, 0, knock(140, 52, .12)), (.30, .13, 0, chord(.375, 1.3, .05, .35))), .32, 1.3), -20, 4800)
 
 # Nova lifts them: a gentle sigh. HIT .13
 save("chain-release.ogg", space(mix(1.7, (-.46, .6, -.2, sweep), (-.2, .35, .4, pitch(swirl, .85)), (.05, .34, 0, chord(.75, 1.5, .08, .4)), (.16, .22, .2, chord(1.0, 1.4, .08, .4)))), -20)
