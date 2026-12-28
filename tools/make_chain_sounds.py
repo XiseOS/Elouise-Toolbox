@@ -1,4 +1,4 @@
-"""Makes the sounds of Astral Chains: python3 tools/make_chain_sounds.py  (needs numpy and ffmpeg)
+"""Makes the sounds of Astral Chains and the Space Laser: python3 tools/make_chain_sounds.py  (needs numpy and ffmpeg)
 
 Soft, deep and starry. Space itself cracks like thick ice where it opens and shuts, low and never shrill. The pieces in tools/chain-sources were made with ElevenLabs
 sound effects; old-open is the first sound of the cracks, which is played here far slower. One chord runs through all of them: it opens low, settles when the chains lock, sinks when an escape
@@ -142,3 +142,12 @@ save("rift-close.ogg", space(mix(1.9, (at(.7, .34, .34), 1.5, 0, calm(low(shut, 
 
 # Nova lifts them: a gentle sigh. HIT .13
 save("chain-release.ogg", space(mix(1.7, (-.46, .6, -.2, sweep), (-.2, .35, .4, pitch(swirl, .85)), (.05, .34, 0, chord(.75, 1.5, .08, .4)), (.16, .22, .2, chord(1.0, 1.4, .08, .4)))), -20)
+
+# Space Laser. It swells the whole way: a pulse at .72, a harder one at 1.24 that cracks space, and it bursts. HIT 1.90; the ground seals until 7.5
+swell, roar, thump = read("laser-swell"), warm(read("laser-burst"), .9), read("laser-pulse")[int(.12 * SR):]
+rumble = calm(low(read("laser-hum"), .8, 1500))
+grow = lambda x: shape(x, [(0, .05), (.45, .16), (.72, .22), (1.0, .34), (1.24, .42), (1.55, .62), (1.88, 1), (1.93, 0)])
+seals = [(at(k, .34, 1.9 + when), g, pan, calm(low(shut, k, 2200))) for when, g, pan, k in ((2.7, .30, -.5, .62), (3.35, .34, .4, .7), (3.95, .30, -.2, .58), (4.5, .26, .55, .74), (5.0, .20, 0, .6))]
+save("laser.ogg", space(mix(7.6, (0, .60, 0, grow(warm(np.pad(swell[int(.2 * SR):], (0, SR)), 1.6))), (0, .30, .1, grow(np.pad(rumble[int(.25 * SR):], (0, SR)))), (0, .34, -.3, grow(chord(.5, 2, 1.7, .3))), (.85, .3, .4, grow(pitch(sweep, .8))),
+                            (.60, .42, 0, warm(thump, .5)), (.72, .30, 0, knock(120, 46, .16)), (1.12, .72, 0, warm(pitch(thump, .85), .8)), (1.24, .5, 0, knock(105, 40, .2)), (at(.66, .38, 1.25), .85, .1, calm(low(first, .66, 2600))),
+                            (1.89, 1.6, 0, roar), (1.895, 1.5, 0, knock(130, 34, .32, 1.2)), (at(.55, .38, 1.93), .9, -.25, calm(low(first, .55, 2400))), (1.95, .35, .4, sweep), (2.05, .4, -.4, pitch(sweep, .7)), (3.0, .16, 0, chord(.375, 4.0, .6, 1.3)), *seals), .32, 1.8, 2400), -16.5, 3800)

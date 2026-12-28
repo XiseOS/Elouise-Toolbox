@@ -32,7 +32,7 @@ function sample(src){
  return audioSamples.get(src);
 }
 export function preloadFX(base){
- for(const name of ["companion.webp","nova.webp","leap.webp","jaws.webp","sky.webp"])bitmap(url(base,name));
+ for(const name of ["companion.webp","nova.webp","leap.webp","sky.webp"])bitmap(url(base,name));
  for(const name of Object.values(clips))sample(url(base,"sounds/"+name));
 }
 async function sound(src,elapsed,volume=.68){
@@ -50,7 +50,7 @@ async function sound(src,elapsed,volume=.68){
 }
 // Where the hit lies in each of these sounds, in seconds: the crest of the rush, the knock of a stop, the arrival,
 // the shatter, the lock, the first creak, the bite, the snap, the burst, the last knock.
-const hits={leave:.39,stop1:.10,stop2:.10,stop3:.10,arrive:.04,open:.38,lock:.875,strain:0,yank:.06,snap:.03,burst:.05,close:.34,unbind:.13};
+const hits={leave:.39,stop1:.10,stop2:.10,stop3:.10,arrive:.04,laser:1.90,open:.38,lock:.875,strain:0,yank:.06,snap:.03,burst:.05,close:.34,unbind:.13};
 // Every sound is fetched and decoded before its moment, so its first instant is never lost.
 function prepare(src){
  const manager=globalThis.game?.audio;
@@ -256,99 +256,27 @@ function wake(c,points,t,w,h,base){
  }
 }
 // Fixed mouth point. The third drawing has its open throat at (548,569) in a 724 px cell.
-function laser(c,points,t,w,h,base){
+/** The plain Space Laser, for systems where space-laser.mjs cannot run: the same beats, no floor. */
+function laser(c,points,t){
  if(points.length<2)return;
- const [s,d,...hits]=points,a=d.start??s,dx=d.x-a.x,dy=d.y-a.y,len=Math.hypot(dx,dy);
- if(len<1)return;
- const r=Math.max(1,d.r),ang=Math.atan2(dy,dx),appear=phase(0,.27,t)*(1-phase(2.62,3.05,t));
- const charge=phase(.12,.96,t)*(1-phase(1.02,1.26,t)),beam=phase(.953,1.08,t)*(1-phase(2.4,2.77,t));
- const head=bitmap(url(base,"jaws.webp")),dim=phase(.06,.68,t)*(1-phase(2.48,3.03,t));
- const face=Math.min(len*.30,Math.max(127,Math.min(540,Math.max(s.r*3.3,r*3.20))));
- const cell=t<.29||t>2.76?0:t<.60||t>2.64?1:2;
- const flare=phase(.92,1.014,t)*(1-phase(1.04,1.34,t));
- c.save();
- c.fillStyle=rgba("14,4,36",.29*dim);c.fillRect(0,0,w,h);
- c.translate(a.x,a.y);c.rotate(ang);
- if(dx<0)c.scale(1,-1);
- const side=face*(.77+.23*appear);
- const ox=-side*.26,oy=-side*.166;
- c.save();c.globalAlpha=appear;
- halo(c,ox,oy,face*.79,violet,.68);
- const night=c.createRadialGradient(ox,oy,0,ox,oy,face*.51);
- night.addColorStop(0,"#12072c");night.addColorStop(.71,"#1d0c3f");night.addColorStop(1,"#21054500");
- c.fillStyle=night;c.fillRect(ox-face*.52,oy-face*.52,face*1.04,face*1.04);
- for(let i=0;i<8;i++){
-  const start=TAU*i/8+t*.31;
-  oval(c,ox,oy,face*.446,face*.446,rgba(gold,.73),1.25,0,start,start+.67);
-  glint(c,ox+face*.446*Math.cos(start),oy+face*.446*Math.sin(start),face*(i%2?.02:.041),start,"#ffe5b6");
- }
- if(available(head))c.drawImage(head,cell*724,0,724,724,-side*548/724,-side*569/724,side,side);
- c.restore();
- const muzzle=Math.min(face*.16,r*.48);
- if(charge>.001){
-  for(let i=0;i<59;i++){
-   const k=fraction(hash(2*i+6)+t*(.86+.44*hash(i))),z=(1-k)**1.4*face*.82;
-   const theta=(hash(i+1)-.5)*Math.PI*1.1+k*.6;
-   const px=Math.cos(theta)*z,py=Math.sin(theta)*z;
-   glint(c,px,py,face*.036*Math.sin(Math.PI*k)*charge,theta+Math.PI/2,i%5?"#fbccff":"#ffdc98");
-  }
-  for(let i=0;i<3;i++){
-   const u=fraction(t*1.63+i/3),rad=muzzle+face*.36*(1-u);
-   oval(c,face*.11*(1-u),0,rad*.36,rad,rgba(i===2?gold:pearl,charge*Math.sin(u*Math.PI)),1.6);
-  }
-  halo(c,0,0,muzzle*3.3,violet,charge);halo(c,0,0,muzzle*1.21,pearl,charge);
-  glint(c,0,0,muzzle*1.57*charge,t*.88);
+ const [s,d,...hits]=points,a=d.start??s,dx=d.x-a.x,dy=d.y-a.y,len=Math.hypot(dx,dy);if(len<1)return;
+ const r=Math.max(1,d.r),ox=r*.5,end=len-ox,grown=phase(.04,.5,t)*.09+phase(.72,.86,t)*.08+phase(1.24,1.38,t)*.11+phase(1.34,1.9,t)*.12;
+ const orb=r*grown*(1-.5*phase(1.9,2.0,t))*(1-phase(3.0,3.3,t)),beam=phase(1.9,2.0,t)*(1-phase(3.02,3.32,t)),torn=phase(1.92,2.05,t)*(1-phase(3.1,3.58,t));
+ c.save();c.translate(a.x,a.y);c.rotate(Math.atan2(dy,dx));c.translate(ox,0);
+ if(torn>.001){                                                        // the tear it leaves, closing
+  const edge=(side,k)=>{for(let i=0;i<=24;i++){const u=side>0?i/24:1-i/24;c.lineTo(u*end,(side*(.05+.24*hash(i+(side>0?3:41)))*Math.sin(Math.PI*u)**.4+(hash(Math.round(u*24)+90)-.5)*.3)*r*k);}};
+  c.beginPath();edge(1,torn);edge(-1,torn);c.closePath();c.fillStyle=rgba("8,3,24",.92*torn);c.fill();c.strokeStyle=rgba("236,130,255",.85*torn);c.lineWidth=2;c.stroke();
  }
  if(beam>.001){
-  const reach=len*phase(.955,1.035,t);
-  const half=r*beam;
-  // A brilliant column with a fixed axis. The streaming plasma and compression rings move independently.
-  c.save();
-  c.beginPath();c.rect(0,-half*1.75,reach,half*3.5);c.clip();
-  c.beginPath();c.moveTo(0,-muzzle*.27);c.bezierCurveTo(half*.83,-muzzle*.36,half*.74,-half*1.74,half*2.50,-half*1.74);
-  c.lineTo(reach,-half*1.74);c.lineTo(reach,half*1.74);c.lineTo(half*2.50,half*1.74);
-  c.bezierCurveTo(half*.74,half*1.74,half*.83,muzzle*.36,0,muzzle*.27);c.closePath();c.clip();
-  const g=c.createLinearGradient(0,-half*1.74,0,half*1.74);
-  for(const [u,col] of [[0,"#782eff00"],[.11,"#8128ff29"],[.204,"#b241ffe0"],[.232,"#ffc5ff"],[.247,"#b06cff"],[.29,"#7235fb"],[.352,"#dd8bff"],[.392,"#ffebff"],[.431,"#ffffff"],[.58,"#ffffff"],[.626,"#e2efff"],[.672,"#bc9dff"],[.73,"#5e3eff"],[.777,"#e6bbff"],[.816,"#822cffb8"],[1,"#7025fc00"]])g.addColorStop(u,col);
-  c.fillStyle=g;c.fillRect(0,-half*1.74,reach,half*3.48);
-  c.globalCompositeOperation="lighter";
-  for(let i=0;i<100;i++){
-   const u=fraction(t*(.67+.89*hash(i+23))+hash(3*i+16)),start=u*len,sign=i%2?1:-1;
-   const off=sign*half*(.28+hash(i+24)*1.02);
-   const length=len*(.014+hash(i)*.16);
-   c.beginPath();c.moveTo(start-length,off*.84);c.lineTo(start,off);c.lineTo(start-length*.76,off+half*.025);
-   c.fillStyle=rgba(i%5?pearl:gold,(.12+.6*hash(i+13))*Math.sin(u*Math.PI));c.fill();
-  }
-  c.restore();
-  for(let i=0;i<6;i++){
-   const u=fraction(1.25*t+i/6),x=u*reach,diam=half*(1+.46*u)*phase(.012,.148,u);
-   oval(c,x,0,diam*.19,diam,rgba(i%3?pearl:gold,.85*(1-u)*beam),Math.max(1,r*.029),0,-1.34,1.34);
-   oval(c,x,0,diam*.19,diam,rgba(pearl,.46*(1-u)*beam),1.45,0,1.84,4.44);
-  }
-  for(let i=0;i<53;i++){
-   const u=fraction(hash(i)*5+t*(.69+.38*hash(i))),y=half*(i%2?1:-1)*(1+hash(i+15)*.79);
-   glint(c,u*reach,y,(2+half*.113*hash(i+5))*beam*Math.sin(Math.PI*u),Math.PI*.5,i%3?"#e8c3ff":"#ffeca4");
-  }
-  halo(c,0,0,muzzle*.62,pearl,.72*beam);
-  glint(c,0,0,muzzle*.45*beam,.18);
-  halo(c,reach,0,r*(2.45+.4*flare),violet,.96*beam);
-  halo(c,reach,0,1.16*r,pearl,.90*beam);
-  glint(c,reach,0,r*(1.46+flare)*beam,.12);
-  for(let i=0;i<56;i++){
-   const k=fraction(t*.94+hash(i)),z=(.22+1.93*k)*r,b=i*2.39;
-   glint(c,reach+z*Math.cos(b),z*Math.sin(b),r*.176*beam*Math.sin(k*Math.PI),b,i%4?"#ecd4ff":"#ffd28d");
-  }
+  const reach=end*phase(1.9,2.0,t),half=r*beam,g=c.createLinearGradient(0,-half,0,half);
+  for(const [at,col] of [[0,"rgba(255,226,236,1)"],[.05,"rgba(226,92,214,.95)"],[.16,"rgba(52,18,120,.96)"],[.5,"rgba(8,4,28,.97)"],[.84,"rgba(52,18,120,.96)"],[.95,"rgba(226,92,214,.95)"],[1,"rgba(255,226,236,1)"]])g.addColorStop(at,col);
+  c.fillStyle=g;c.beginPath();c.moveTo(0,-orb*.6);c.quadraticCurveTo(r*.6,-half,r*1.6,-half);c.lineTo(Math.max(r*1.6,reach),-half);c.lineTo(Math.max(r*1.6,reach),half);c.lineTo(r*1.6,half);c.quadraticCurveTo(r*.6,half,0,orb*.6);c.closePath();c.fill();
+  c.lineWidth=1.6;for(let i=0;i<34;i++){const u=fraction(hash(i)+t*(1.6+hash(i+50))),y=(hash(i+9)-.5)*1.5*half,l=r*(.4+.6*hash(i+20)),x=u*reach;c.strokeStyle=rgba(i%4?pearl:gold,.75*beam*Math.sin(Math.PI*u));c.beginPath();c.moveTo(x,y);c.lineTo(Math.min(reach,x+l),y);c.stroke();}
  }
+ for(const [i,at] of [.72,1.24,1.9].entries()){const k=(t-at)/.6;if(k>0&&k<1)oval(c,0,0,r*(.3+(1+.6*i)*k),r*(.3+(1+.6*i)*k),rgba(pearl,(.35+.25*i)*(1-k)**1.6),2+i);}
+ if(orb>.5){halo(c,0,0,orb*3.2,violet,.8);c.fillStyle="#05020f";c.beginPath();c.arc(0,0,orb,0,TAU);c.fill();oval(c,0,0,orb,orb,rgba(pearl,.95),2);oval(c,0,0,orb*.7,orb*1.9,rgba(gold,.8),2);}
  c.restore();
- for(const target of hits){
-  const q=phase(.98,1.34,t),z=target.r*(1+q);
-  if(q>0&&q<1)oval(c,target.x,target.y,z,z,rgba(gold,1-q),3);
-  const ash=phase(2.32,2.63,t)*(1-phase(2.67,3.21,t));
-  for(let i=0;i<11;i++){
-   const x=target.x+Math.cos(i*2.4)*target.r*1.16,y=target.y+Math.sin(i*2.4)*target.r-(t-2.33)*target.r;
-   glint(c,x,y,target.r*.19*ash,i,i%2?"#ffdfa1":"#d4c1ff");
-  }
- }
+ for(const p of hits){const k=(t-1.96)/.7;if(k>0&&k<1)oval(c,p.x,p.y,p.r*(1+.5*k),p.r*(1+.5*k),rgba(gold,(1-k)**1.6),2.5);}
 }
 function bubble(c,x,y,r,t,alpha,small=false){
  if(r<.25||alpha<.002)return;
