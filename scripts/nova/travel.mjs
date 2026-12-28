@@ -1,8 +1,8 @@
 // Every teleport goes through here: Nova's own movement and Star Passage.
 // star-passage.mjs draws the journey. This file decides who sets off, when the
 // real token moves, and what the rest of the module should know meanwhile.
-import {teleport,timeline,initStarPassage,isPlaying,poseOf,stopAll,MAX_STOPS} from "./star-passage.mjs";
-export {isPlaying,poseOf,MAX_STOPS};
+import {teleport,timeline,initStarPassage,isPlaying,poseOf,stopAll,MAX_STOPS,goHome,homeline} from "./star-passage.mjs";
+export {isPlaying,poseOf,MAX_STOPS,goHome};
 export const travelMs=4300; // a little longer than the longest journey without stops
 const ID="elouise-toolbox",channel="module."+ID;
 const away=new Map();       // token id -> when it is certainly back
@@ -16,6 +16,11 @@ function squares({t,x,y,via=[]}){
  const o=t.object,g=t.parent.grid,w=o?.w??t.width*(g.sizeX||g.size),h=o?.h??t.height*(g.sizeY||g.size);
  const route=[{x:t.x,y:t.y},...via,{x,y}];
  return route.slice(1).map((p,i)=>Math.hypot(p.x-route[i].x,p.y-route[i].y)/Math.max(w,h));
+}
+// When Nova reaches Elouise, and when her light has gone out in her. In milliseconds.
+export function homeBeats(nova,caster){
+ const {land,fall}=homeline(squares({t:nova,x:caster.x,y:caster.y})[0]);
+ return {land:land*1000,fall:fall*1000};
 }
 const stopsOf=j=>Array.isArray(j?.via)?j.via.filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y)).slice(0,MAX_STOPS):[];
 const beats=rows=>rows.map(r=>timeline(squares(r)));

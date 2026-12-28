@@ -33,7 +33,7 @@ export function timeline(squares=5){
   return {cross,leave,legs,land,moveAt:start+cross*.6,end:land+1.95};
 }
 const PAUSE=.13,PULSE=.85;                          // seconds: the held breath at a stop, and how long space rings there
-export const MAX_STOPS=12;
+export const MAX_STOPS=20;
 export function frame(t,T){
   const fall=seg(t,.5,1.42),shut=inC(seg(t,1.38,1.76)),a=t-T.land;
   return {
@@ -204,6 +204,69 @@ void main(){
   gl_FragColor=vec4(min(col,vec3(1.)),clamp(al,0.,1.));
 }`;
 
+/* Going home: a token leaps up and dives into another. */
+/** squares: how far apart the two are, in token widths. Every beat in seconds. fall: the light has sunk in. */
+export function homeline(squares=1){
+  const leap=.66,cross=clamp(.62+.02*squares,.62,.95),land=leap+cross;
+  return {leap,cross,land,fall:land+1.05,end:land+1.45};
+}
+/** Its road: up and a little away, over the top, and down into the other. r: token radius. */
+export function homePath(a,b,r,n=64){
+  const dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy)||1,ux=dx/L,h=Math.min(3.4*r+.16*L,7*r),out=[];
+  const p1={x:a.x-ux*1.5*r,y:a.y-h},p2={x:b.x-ux*.2*r,y:b.y-h*1.15};
+  for(let i=0;i<=n;i++){const u=i/n,w=1-u,c0=w*w*w,c1=3*w*w*u,c2=3*w*u*u,c3=u*u*u;
+    const tx=3*(w*w*(p1.x-a.x)+2*w*u*(p2.x-p1.x)+u*u*(b.x-p2.x)),ty=3*(w*w*(p1.y-a.y)+2*w*u*(p2.y-p1.y)+u*u*(b.y-p2.y)),l=Math.hypot(tx,ty)||1;
+    out.push({x:c0*a.x+c1*p1.x+c2*p2.x+c3*b.x,y:c0*a.y+c1*p1.y+c2*p2.y+c3*b.y,nx:-ty/l,ny:tx/l,dir:Math.atan2(ty,tx),u});}
+  return out;
+}
+// The one who goes home, drawn out along the way it is flying. x of vP is forward.
+export const DIVE_FRAG=COMMON+TOKEN+`varying vec2 vP;
+uniform float uGo,uHeat,uShiver,uDir,uTime,uSeed,uFade;
+vec4 body(vec2 q){
+  q.y+=sin(q.x*2.6+uTime*19.)*(.07*uGo+.05*uShiver);q.x+=sin(q.y*5.-uTime*31.)*.045*uShiver;
+  float b=max(-q.x,0.);q.y*=1.+uGo*(.30+.34*b);q.x/=q.x<0.?1.+1.5*uGo:1.+.18*uGo;
+  return tok(rot(-uDir)*q);
+}
+void main(){
+  vec2 p=vP;float R=length(p);if(R>4.55){gl_FragColor=vec4(0.);return;}
+  vec4 k=body(p);float lum=dot(k.rgb,vec3(.33,.5,.17)),ht=uHeat*uHeat;
+  vec3 c=mix(k.rgb,(mix(cHeart,cCore,smoothstep(0.,.45,lum+.2*ht))*(.3+1.7*lum)+vec3(1.,.95,.88)*lum*lum)*k.a,ht);float al=k.a;
+  // what it leaves behind itself: its own shape, thinner each time
+  for(int i=1;i<4;i++){float f=float(i);vec4 g=body(p+vec2(f*.72*uGo,0.));float a=g.a*uGo*(.46-.11*f);vec3 h=mix(cHeart,mix(cArm,cEdge,(f-1.)*.5),.6)*(.35+1.3*dot(g.rgb,vec3(.4)))*a;c+=h*(1.-al);al+=a*(1.-al);}
+  // starlight streaming off it
+  float back=max(-p.x,0.),wd=.95*exp(-back*.42)+.05,st=fbm(vec2(p.x*.9+uTime*11.,p.y*7.+uSeed));
+  float tail=exp(-p.y*p.y/(wd*wd))*smoothstep(4.3,.4,back)*step(p.x,.4)*pow(st*1.55,3.)*uGo*smoothstep(.4,-.5,p.x);
+  vec2 sg=vec2(p.x*1.6+uTime*8.,p.y*8.),id=floor(sg),j=h2(id+uSeed);vec2 f2=fract(sg)-.2-.6*j;
+  float sp=exp(-(f2.x*f2.x*14.+f2.y*f2.y*40.))*step(j.x,.22)*exp(-p.y*p.y/(wd*wd*2.6))*smoothstep(4.3,1.,back)*smoothstep(.2,-.8,p.x)*uGo;
+  vec3 li=mix(cHeart,mix(cArm,cEdge,smoothstep(1.4,3.6,back)),smoothstep(.2,1.6,back))*tail*1.5+mix(vec3(1.),cCore,j.y)*sp*1.3;
+  li+=mix(cHeart,cCore,.5)*exp(-max(R-.8,0.)*3.2)*(.30*uGo+.55*ht)*(1.-al*.75);
+  li=film(li);c+=li;al=max(al,max(li.r,max(li.g,li.b))*.8);
+  gl_FragColor=vec4(min(c,vec3(1.)),clamp(al,0.,1.))*uFade;
+}`;
+// Space drawn in toward a point, with the light that goes the same way.
+export const SINK_FRAG=COMMON+`varying vec2 vP;
+uniform float uPull,uGlow,uRing,uTime,uSeed,uPx;
+void main(){
+  vec2 p=vP;float R=length(p);if(R>4.4){gl_FragColor=vec4(0.);return;}
+  float near=smoothstep(4.2,2.6,R),bend=uPull*near;
+  vec3 col=vec3(0.);float al=0.;
+  if(uHasMap>.5){
+    vec2 src=rot(-bend*1.5*exp(-R*.95))*p*(1.+bend*.62*exp(-R*R*.32)),off=(src-p)*.05;
+    col=vec3(texture2D(uMap,uMapO+(src+off)*uMapS).r,texture2D(uMap,uMapO+src*uMapS).g,texture2D(uMap,uMapO+(src-off)*uMapS).b);
+    col*=1.-.38*bend*exp(-pow((R-1.5)/.9,2.));al=smoothstep(.01,.09,length(src-p));
+  }else al=.3*bend*exp(-pow((R-1.5)/.9,2.));
+  col*=al;
+  float an=atan(p.y,p.x)+1.1*log(R+.1);vec2 sg=vec2(log(R+.02)*3.+uTime*4.6,(an+uTime*.9)*5.4113),k=floor(sg);k.y=mod(k.y,34.);vec2 j=h2(k+vec2(3.,uSeed)),f=(fract(sg)-.25-.5*j)*vec2(R/3.,R/5.4113);
+  float z=uPx*(.8+.9*j.x);vec2 ee=min(fract(sg),1.-fract(sg));
+  float s=exp(-(f.x*f.x/(z*z*(6.+44.*min(R*.4,1.5)))+f.y*f.y/(z*z)))*step(h1(k+9.),.46)*smoothstep(4.2,2.8,R)*smoothstep(.2,.8,R)*smoothstep(0.,.12,ee.x);
+  vec3 li=mix(vec3(1.),mix(cHeart,cCore,step(.55,j.y)),.45)*s*1.4*min(uPull*1.6,1.);
+  // rings closing on the heart, then the heart itself
+  for(int i=0;i<2;i++){float u=uRing*1.35-.30*float(i);if(u>0.&&u<1.){float r=2.7*pow(1.-u,1.5)+.1,w=.05+.12*(1.-u);li+=mix(cArm,cCore,u)*exp(-pow((R-r)/w,2.))*sin(3.1416*u)*.75;}}
+  li+=(mix(cHeart,cArm,smoothstep(.3,1.7,R))*exp(-R*R*1.0)*.75+vec3(1.,.93,.86)*exp(-R*R*7.)*.95)*uGlow;
+  li=film(li);col=col*(1.-.6*max(li.r,max(li.g,li.b)))+li;al=max(al,max(li.r,max(li.g,li.b))*.85);
+  gl_FragColor=vec4(min(col,vec3(1.)),clamp(al,0.,1.));
+}`;
+
 const VERTEX=`precision highp float;
 attribute vec2 aVertexPosition;attribute vec2 aLocal;uniform mat3 projectionMatrix;uniform mat3 translationMatrix;varying vec2 vP;
 void main(){vP=aLocal;gl_Position=vec4((projectionMatrix*translationMatrix*vec3(aVertexPosition,1.)).xy,0.,1.);}`;
@@ -213,13 +276,13 @@ void main(){vP=aLocal;gl_Position=vec4((projectionMatrix*translationMatrix*vec3(
 const QUALITY={high:{steps:90,octaves:5},medium:{steps:64,octaves:4},low:{steps:44,octaves:3}};
 const DESIGN=78;                                  // the look was drawn for a token of this radius, in pixels; the tear's detail scales from it
 const active=new Map();                           // token id -> Jump
-const programs=new Map();                         // quality -> {hole, rift, pulse}
+const programs=new Map();                         // quality -> {hole, rift, pulse, dive, sink}
 let config={moduleId:null,quality:"high",level:null};
 let ticking=false;
 
 function programsFor(quality){
   const q=QUALITY[quality]??QUALITY.high,key=`${q.steps}/${q.octaves}`;
-  if(!programs.has(key)){const head=`#define STEPS ${q.steps}\n#define OCT ${q.octaves}\n`;programs.set(key,{hole:PIXI.Program.from(VERTEX,head+HOLE_FRAG,"star-passage-hole"),rift:PIXI.Program.from(VERTEX,head+RIFT_FRAG,"star-passage-rift"),pulse:PIXI.Program.from(VERTEX,head+PULSE_FRAG,"star-passage-pulse")});}
+  if(!programs.has(key)){const head=`#define STEPS ${q.steps}\n#define OCT ${q.octaves}\n`;programs.set(key,{hole:PIXI.Program.from(VERTEX,head+HOLE_FRAG,"star-passage-hole"),rift:PIXI.Program.from(VERTEX,head+RIFT_FRAG,"star-passage-rift"),pulse:PIXI.Program.from(VERTEX,head+PULSE_FRAG,"star-passage-pulse"),dive:PIXI.Program.from(VERTEX,head+DIVE_FRAG,"star-passage-dive"),sink:PIXI.Program.from(VERTEX,head+SINK_FRAG,"star-passage-sink")});}
   return programs.get(key);
 }
 const colours=()=>({cEdge:PALETTE.edge,cArm:PALETTE.arm,cHeart:PALETTE.heart,cCore:PALETTE.core,cVoid:PALETTE.void_});
@@ -373,6 +436,75 @@ class Jump{
   }
 }
 
+/** A token goes home into another and does not come back: it stays out of sight until its document is deleted. Drawing only. */
+class Home{
+  constructor(token,host,{quality="high",skip=0}={}){
+    this.token=token;this.id=token.id;this.skip=skip;this.calm=quality==="fade";
+    this.meshAlpha=token.mesh?.alpha??1;this.tokenAlpha=token.alpha??1;this.start=null;this.done=new Promise(r=>{this.finish=r;});
+    const r=this.radius=Math.max(token.w,token.h)/2,from=this.from={x:token.center.x,y:token.center.y},to=this.to={x:host.center.x,y:host.center.y};
+    this.time=homeline(Math.hypot(to.x-from.x,to.y-from.y)/(2*r));this.warps=[];
+    if(this.calm)return;
+    this.art=portrait(token,r);this.layer=new PIXI.Container();this.layer.eventMode="none";
+    const p=programsFor(quality),e=REACH,quad=[-e,-e,e,-e,-e,e,e,e],none=PIXI.Texture.EMPTY;
+    const warp=(prog,at,big,extra)=>{
+      const b=new Backdrop(),h=big*e,m=mesh(prog,{...colours(),uMap:b.texture,uMapO:[0,0],uMapS:[0,0],uHasMap:0,...extra},[at.x-h,at.y-h,at.x+h,at.y-h,at.x-h,at.y+h,at.x+h,at.y+h],quad,PIXI.DRAW_MODES.TRIANGLE_STRIP);
+      const draw=m._render;m._render=renderer=>{renderer.batch.flush();Object.assign(m.shader.uniforms,b.view);draw.call(m,renderer);};
+      const w={at,mesh:m,backdrop:b,radius:big,every:prog===p.pulse?Infinity:REFRESH};this.warps.push(w);return w;};
+    const big=Math.max(r,Math.max(host.w,host.h)/2),sink={uPull:0,uGlow:0,uRing:0,uTime:0,uPx:1/60};
+    this.gather=warp(p.sink,from,r,{...sink,uSeed:2.3});this.host=warp(p.sink,to,big,{...sink,uSeed:6.1});
+    this.kick=warp(p.pulse,from,r,{uAge:0,uBend:1,uSeed:1.7});this.hit=warp(p.pulse,to,big,{uAge:0,uBend:1,uSeed:5.2});
+    this.path=homePath(from,to,r);const w=40/DESIGN*r,pos=[],loc=[];let len=0;
+    this.path.forEach((q,i)=>{if(i)len+=Math.hypot(q.x-this.path[i-1].x,q.y-this.path[i-1].y);pos.push(q.x+q.nx*w,q.y+q.ny*w,q.x-q.nx*w,q.y-q.ny*w);loc.push(q.u,1,q.u,-1);});
+    this.rift=mesh(p.rift,{...colours(),uMap:none,uMapO:[0,0],uMapS:[0,0],uHasMap:0,uHead:0,uTail:0,uOpen:0,uTime:0,uLen:len/r*DESIGN,uWide:40,uPx:1,uSeed:8.8,uEnd:8},pos,loc,PIXI.DRAW_MODES.TRIANGLE_STRIP);
+    this.body=mesh(p.dive,{...colours(),uTok:this.art?.texture??none,uTokScale:[this.art?.scale??1,this.art?.scale??1],uMap:none,uMapO:[0,0],uMapS:[0,0],uHasMap:0,uGo:0,uHeat:0,uShiver:0,uDir:0,uTime:0,uSeed:3.3,uFade:1},quad.map(v=>v*r),quad,PIXI.DRAW_MODES.TRIANGLE_STRIP);
+    this.layer.addChild(this.gather.mesh,this.host.mesh,this.kick.mesh,this.hit.mesh,this.rift,this.body);
+    (canvas.interface??canvas.stage).addChild(this.layer);
+  }
+  hide(){const t=this.token;if(t.destroyed)return;if(t.mesh&&!t.mesh.destroyed)t.mesh.alpha=0;t.alpha=0;}
+  views(){return this.warps.filter(w=>w.mesh.visible).map(w=>({backdrop:w.backdrop,at:w.at,layer:this.layer,radius:w.radius,every:w.every}));}
+  /** Where it is at t seconds, how large, and how fast it is going. */
+  at(t){
+    const T=this.time,g=seg(t,0,T.leap),k=seg(t,T.leap,T.land),u=.38*k+.62*k*k*k,i=Math.min(u*64,63.999),n=Math.floor(i),a=this.path[n],b=this.path[n+1],f=i-n;
+    const crouch=sm(seg(g,.1,.75))*(1-sm(seg(g,.8,1))),rise=Math.sin(Math.PI*Math.pow(k,.8));
+    return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f+crouch*.16*this.radius,dir:a.dir,k,size:(1-.16*crouch)*(1+.62*rise)*(1-.72*sm(seg(k,.72,1))),go:sm(seg(k,0,.22)),heat:Math.max(.5*sm(seg(g,.55,1))*(1-sm(seg(k,.05,.3))),sm(seg(k,.66,.98))),shiver:sm(seg(g,.15,.9))*(1-sm(seg(k,0,.2)))};
+  }
+  clock(now){return this.start===null?this.skip:Math.max(0,now-this.start)/1000+this.skip;}
+  pose(now){
+    const t=this.clock(now),T=this.time;
+    if(this.calm){const c=this.from;return {x:c.x,y:c.y,r:this.radius,angle:0,alpha:1-sm(seg(t,T.leap,T.land)),face:1};}
+    if(t>=T.land||!this.body.visible)return null;
+    const q=this.at(t);return {x:q.x,y:q.y,r:this.radius*q.size,angle:0,alpha:1-sm(seg(q.k,.8,1)),face:1-sm(seg(q.k,0,.12))};
+  }
+  seen(point){
+    const t=this.token;if(game.user.isGM)return true;if(t.destroyed||t.document.hidden)return false;
+    if(t.isOwner||!canvas.scene?.tokenVision)return true;
+    try{return canvas.visibility.testVisibility(point,{tolerance:this.radius,object:t});}catch{return t.visible;}
+  }
+  tick(now){
+    this.start=startOf(this,now);const t=this.clock(now),T=this.time;
+    // the last of it: wait for the document to go, but never leave a token hidden for good
+    if(t>=T.end&&(this.token.destroyed||t>=T.end+4))return this.end();
+    if(this.calm){const a=1-sm(seg(t,T.leap,T.land)),k=this.token;if(!k.destroyed){k.alpha=this.tokenAlpha*a;if(k.mesh&&!k.mesh.destroyed)k.mesh.alpha=this.meshAlpha*a;}return;}
+    this.sawFrom??=this.seen(this.from);if(t>T.leap)this.sawTo??=this.seen(this.to);
+    const set=(m,o,on)=>{m.visible=!!on;if(on)Object.assign(m.shader.uniforms,o);},a=t-T.land,q=this.at(Math.min(t,T.land)),age=(t-T.leap+.05)/PULSE,hit=(a+.04)/PULSE;
+    set(this.gather.mesh,{uPull:sm(seg(t,0,.5))*(1-sm(seg(t,T.leap-.08,T.leap+.12))),uGlow:.28*sm(seg(t,.2,.6))*(1-sm(seg(t,T.leap,T.leap+.15))),uRing:seg(t,.02,T.leap+.1),uTime:t},t<T.leap+.15&&this.sawFrom);
+    set(this.kick.mesh,{uAge:age},age>0&&age<1&&this.sawFrom);
+    const beat=.62*Math.exp(-Math.pow((a-.42)/.10,2))+.50*Math.exp(-Math.pow((a-.74)/.13,2));              // her heart takes it in: two beats, then dark
+    set(this.host.mesh,{uPull:.75*sm(seg(a,-.30,.0))*(1-sm(seg(a,.12,.95))),uGlow:Math.min(1.25,1.25*Math.exp(-Math.max(a,0)*5.5)*sm(seg(a,-.06,.03))+beat),uRing:seg(a,.02,1.0),uTime:t+4},a>-.30&&a<1.12&&this.sawTo);
+    set(this.hit.mesh,{uAge:hit},hit>0&&hit<1&&this.sawTo);
+    set(this.rift,{uHead:Math.min(1,.38*q.k+.62*q.k*q.k*q.k),uTail:sm(seg(t,T.leap+.26,T.land+.34)),uOpen:sm(seg(t,T.leap+.02,T.leap+.2))*(1-sm(seg(t,T.land+.06,T.land+.4))),uTime:t},t>T.leap&&t<T.land+.42&&this.sawFrom&&this.sawTo);
+    set(this.body,{uGo:q.go,uHeat:q.heat,uShiver:q.shiver,uDir:q.dir*q.go,uTime:t,uFade:1-sm(seg(q.k,.93,1))},t<T.land&&this.sawFrom);
+    this.body.position.set(q.x,q.y);this.body.scale.set(q.size);this.body.rotation=q.dir*q.go;
+    this.hide();
+  }
+  end(){
+    if(this.ended)return;this.ended=true;active.delete(this.id);const t=this.token;
+    if(!t.destroyed){t.alpha=this.tokenAlpha;if(t.mesh&&!t.mesh.destroyed)t.mesh.alpha=this.meshAlpha;try{t.renderFlags?.set({refreshState:true});}catch{}}
+    if(this.layer){for(const m of [this.rift,this.body,...this.warps.map(w=>w.mesh)])try{m.geometry.dispose();}catch{}this.layer.destroy({children:true});}
+    for(const w of this.warps)w.backdrop.destroy();this.art?.texture.destroy(true);this.finish();
+  }
+}
+
 function tick(){
   const now=performance.now();
   for(const j of [...active.values()])try{j.tick(now);}catch(e){console.error("Star Passage |",e);j.end();}
@@ -427,7 +559,7 @@ export function initStarPassage({moduleId,setting=true,quality="high"}={}){
 function warmUp(){
   const q=level();if(!QUALITY[q]||!canvas?.ready||warmUp.done===q)return;warmUp.done=q;
   try{const p=programsFor(q),box=new PIXI.Container(),target=PIXI.RenderTexture.create({width:4,height:4}),tex=PIXI.Texture.EMPTY;
-    for(const prog of [p.hole,p.rift,p.pulse]){const m=mesh(prog,{...colours(),uTok:tex,uMap:tex,uTokScale:[1,1],uMapO:[0,0],uMapS:[0,0]},[0,0,4,0,0,4,4,4],[9,9,9,9,9,9,9,9],PIXI.DRAW_MODES.TRIANGLE_STRIP);m.visible=true;box.addChild(m);}
+    for(const prog of [p.hole,p.rift,p.pulse,p.dive,p.sink]){const m=mesh(prog,{...colours(),uTok:tex,uMap:tex,uTokScale:[1,1],uMapO:[0,0],uMapS:[0,0]},[0,0,4,0,0,4,4,4],[9,9,9,9,9,9,9,9],PIXI.DRAW_MODES.TRIANGLE_STRIP);m.visible=true;box.addChild(m);}
     canvas.app.renderer.render(box,{renderTexture:target,clear:true});box.destroy({children:true});target.destroy(true);
   }catch(e){console.warn("Star Passage |",e);}
 }
@@ -453,6 +585,17 @@ export async function play(jumps){
   }
   if(runs.length&&!ticking){ticking=true;canvas.app.ticker.add(tick,undefined,PIXI.UPDATE_PRIORITY.LOW+1);tick();}
   await Promise.all(runs);
+}
+
+/** Only this screen: `token` leaps up and dives into `host`. It stays hidden afterwards; delete its document once homeline().fall has passed.
+ *  elapsed: seconds since it began, for someone who joins late. */
+export async function goHome(token,host,elapsed=0){
+  const q=level();if(q==="off"||!canvas?.ready||!token||token.destroyed||!host||host.destroyed)return;
+  active.get(token.id)?.end();
+  try{const j=new Home(token,host,{quality:q,skip:Math.max(0,elapsed)});active.set(token.id,j);
+    if(!ticking){ticking=true;canvas.app.ticker.add(tick,undefined,PIXI.UPDATE_PRIORITY.LOW+1);}
+    tick();await j.done;}
+  catch(e){console.error("Star Passage |",e);}
 }
 
 /** The whole teleport: plays on every connected player's screen and moves the tokens while nobody can see them.

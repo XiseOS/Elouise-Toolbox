@@ -1,8 +1,8 @@
 import {gateGM} from "./gate-gm.mjs";
 import {site,traveler,sizeOf} from "./passage-rules.mjs";
 import {choosePassage,answerPassage,waitingPassage,paintPassage,marker,route} from "./passage.mjs";
-import {travelMs,travelling,isLanding,isPlaying,poseOf,MAX_STOPS,initTravel,depart} from "./travel.mjs";
-import {powers,planCast,shapeOf,center,distance,vacant,landing} from "./rules.mjs";
+import {travelMs,travelling,isLanding,isPlaying,poseOf,MAX_STOPS,goHome,homeBeats,initTravel,depart} from "./travel.mjs";
+import {powers,planCast,shapeOf,vacant,landing} from "./rules.mjs";
 import {resolve,rollBeam,rollBubbles,expireChains,bonds,ownBonds,releasePlan,actionRecord,spend} from "./actions.mjs";
 import {escapeDC,penalties,resultLine,outcome} from "./chain-check.mjs";
 import {escapeBonds,escapeState,offerFor,matchOffer} from "./escape.mjs";
@@ -25,11 +25,27 @@ const owns=(d,u)=>!!u&&(u.isGM||d?.actor?.testUserPermission(u,"OWNER"));
 const uid=()=>foundry.utils.randomID();
 const warn=m=>ui.notifications.warn(m);
 const novaFor=d=>Array.from(d.parent.tokens).find(t=>mark(t)?.caster===d.id);
-const ready=d=>!!mark(d)&&now()-mark(d).born>=3800&&!mark(d).ending;
+// How long ago something began, in ms. The server's clock can start over or lag when Foundry restarts, so a time saved
+// earlier may lie in its future. What was already in the world when this page loaded is over, whatever the clock says.
+const past=new Set();
+function age(key,start){
+ const n=now()-start;
+ return past.has(key)||!Number.isFinite(n)||n<-5000?Infinity:Math.max(0,n);
+}
+const bornKey=d=>"born"+d.id+mark(d).born,endKey=d=>"end"+d.id+mark(d).ending,gateKey=(d,s)=>"gate"+d.id+s.lastPassage?.start;
+Hooks.once("setup",()=>{
+ for(const scene of game.scenes)for(const d of scene.tokens){
+  const old=d.flags?.["nova-axiom"]?.summon;if(old)past.add("born"+d.id+old.born);
+  const s=d.flags?.[ID]?.novaSummon??old;if(!s)continue;
+  past.add("born"+d.id+s.born).add("end"+d.id+s.ending).add(gateKey(d,s));if(s.cast)past.add(s.cast.id);
+ }
+});
+const leaving=d=>!!mark(d)?.ending&&age(endKey(d),mark(d).ending)<9000;
+const ready=d=>!!mark(d)&&age(bornKey(d),mark(d).born)>=3800&&!leaving(d);
 const casting=d=>{
  if(travelling(d.id))return true;
  const s=mark(d),c=s?.cast;
- return (!!c&&now()-c.start<(powers[c.kind]?.duration??0))||now()-(s?.lastPassage?.start??-Infinity)<travelMs;
+ return (!!c&&age(c.id,c.start)<(powers[c.kind]?.duration??0))||(!!s?.lastPassage&&age(gateKey(d,s),s.lastPassage.start)<travelMs);
 };
 const escapeHtml=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
 let queue=Promise.resolve(),menu,menuToken,aim,mouse,hud,frame;
@@ -134,6 +150,12 @@ async function releaseChains(d,ids,user,s,record){
   content:"<b>Release Chains · 1 action</b>"+left+"<p>Nova lifts her chains from "+names+"."+partial+"</p>",
   flags:{[ID]:{novaUnbound:{scene:d.parent.id,start:now(),ids:freed.map(t=>t.id),cost:1}}}});
 }
+async function farewell(d){
+ if(d.parent?.tokens.get(d.id)!==d||!mark(d)?.ending)return;
+ const actor=d.parent.tokens.get(mark(d).caster)?.actor;
+ if(actor&&!actor.hasCondition("unconscious"))await actor.increaseCondition("unconscious");
+ await d.delete();
+}
 async function handle(q,user){
  const d=game.scenes.get(q.scene)?.tokens.get(q.token);if(!d?.actor||!owns(d,user))return;
  if(q.kind==="summon")return summon(d,user);
@@ -142,8 +164,10 @@ async function handle(q,user){
  const caster=d.parent.tokens.get(s.caster);if(!caster?.actor||!owns(caster,user))return;
  if(q.kind==="dismiss"){
   if(!ready(d)||casting(d)||!releaseOwner(caster,s,user))return;
-  if(!caster.actor.hasCondition("unconscious"))await caster.actor.increaseCondition("unconscious");
-  await d.delete();return;
+  // Nova goes home first. Elouise falls once her light has sunk in.
+  await d.setFlag(ID,"novaSummon",{...s,nonce:uid(),ending:now()});
+  setTimeout(()=>enqueue(()=>farewell(d)),d.hidden?0:homeBeats(d,caster).fall);
+  return;
  }
  if((q.kind!=="passage"&&q.kind!=="unbind"&&!Object.hasOwn(powers,q.kind))||!ready(d)||d.actor.system.attributes.hp.value<=0||d.actor.hasCondition("unconscious"))return;
  if(casting(d))return whisper(user,"Nova is still channeling.");
@@ -351,7 +375,11 @@ Hooks.once("init",()=>{
 });
 Hooks.once("ready",async()=>{
  if(!awake)return;
- if(lead())await adoptNova();
+ if(lead()){
+  await adoptNova();
+  // Foundry closed while Nova was on her way home: finish it.
+  for(const scene of game.scenes)for(const d of Array.from(scene.tokens))if(mark(d)?.ending)enqueue(()=>farewell(d));
+ }
  preloadFX(base);void prepareMenu();
  if(lead()&&!game.macros.some(m=>m.getFlag(ID,"novaLauncher")))await Macro.create({name:"Summon Nova",type:"chat",command:"/nova-axiom",img:portrait,ownership:{default:2},flags:{[ID]:{novaLauncher:true}}});
 });
@@ -394,12 +422,20 @@ function mask(t,ms){
 }
 function cue(d){
  const s=mark(d),t=d.object;if(!s||!canvas.ready||canvas.scene.id!==d.parent.id||!t?.visible)return;
- const age=now()-s.born,key="wake"+d.uuid+s.born;
- if(age<3800&&!seen.has(key)){
-  seen.add(key);mask(t,3540-age);playFX("wake",()=>t.visible?[screen(t)]:[],base,Math.max(0,age));
+ if(leaving(d)){
+  const caster=d.parent.tokens.get(s.caster),key=endKey(d);
+  if(seen.has(key)||!caster?.object)return;
+  seen.add(key);if(menuToken===t)close();if(aim?.t===t)stopAim();
+  const gone=age(key,s.ending),{land}=homeBeats(d,caster);
+  if(gone<land)travelCue(base,land-gone);
+  goHome(t,caster.object,gone/1000);return;
+ }
+ const old=age(bornKey(d),s.born),key="wake"+d.uuid+s.born;
+ if(old<3800&&!seen.has(key)){
+  seen.add(key);mask(t,3540-old);playFX("wake",()=>t.visible?[screen(t)]:[],base,old);
  }
  const c=s.cast;
- if(!c?.shape||!Object.hasOwn(powers,c.kind)||seen.has(c.id)||now()-c.start>=powers[c.kind].duration)return;
+ if(!c?.shape||!Object.hasOwn(powers,c.kind)||seen.has(c.id)||age(c.id,c.start)>=powers[c.kind].duration)return;
  const visible=()=>c.ids.map(id=>d.parent.tokens.get(id)).filter(v=>v?.object?.visible);
  if(c.kind==="heal"&&!visible().length)return;
  seen.add(c.id);
@@ -407,10 +443,10 @@ function cue(d){
   if(!canvas.ready||canvas.scene.id!==d.parent.id||!t.visible)return [];
   const targets=visible();
   return c.kind==="heal"&&!targets.length?[]:castPoints(c.shape,targets);
- },base,Math.max(0,now()-c.start));
+ },base,age(c.id,c.start));
 }
 on("drawToken",t=>cue(t.document));
-on("refreshToken",t=>{if(mark(t.document)&&!seen.has("wake"+t.document.uuid+mark(t.document).born)&&now()-mark(t.document).born<3800)cue(t.document);});
+on("refreshToken",t=>{if(mark(t.document)&&!seen.has("wake"+t.document.uuid+mark(t.document).born)&&age(bornKey(t.document),mark(t.document).born)<3800)cue(t.document);});
 on("updateToken",cue);
 on("preMoveToken",(d,m)=>{
  if(!["dragging","keyboard","api"].includes(m.method))return;
@@ -421,12 +457,11 @@ on("preMoveToken",(d,m)=>{
  if(!mark(d))return;
  if(!ready(d)||casting(d))return false;
  // With waypoints on the ruler, Foundry sends one move per stop. The first one speaks for the whole route.
- const {dest,via}=m.method==="api"?{dest:m.destination,via:[]}:routeOf(d,m),from=center(d),g=d.parent.grid.size;
+ const {dest,via}=m.method==="api"?{dest:m.destination,via:[]}:routeOf(d,m);
  if(!dest||!Number.isFinite(dest.x)||!Number.isFinite(dest.y))return;
- const at=p=>({x:p.x+d.width*g/2,y:p.y+d.height*g/2,elevation:p.elevation??d.elevation}),path=[from,...via.map(at),at(dest)];
- const far=path.slice(1).reduce((n,p,i)=>n+distance(d.parent,path[i],p),0);
- if(far>60.001||!vacant(d.parent,dest.x,dest.y,d.width,d.height,d.id)){
-  warn(via.length&&far>60.001?"That route is longer than Nova’s 60 ft teleport.":"Choose an empty space within 60 ft for Nova’s teleport.");return false;
+ // Any distance will do: each 60 ft is one more action, which the table keeps track of.
+ if(!vacant(d.parent,dest.x,dest.y,d.width,d.height,d.id)){
+  warn("Choose an empty space for Nova’s teleport.");return false;
  }
  // Moves made by a macro or another module go through as they are.
  if(m.method==="api"||(!via.length&&dest.x===d.x&&dest.y===d.y))return;
@@ -560,7 +595,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(liveOffer)answer
 document.addEventListener("contextmenu",e=>{if(aim||liveOffer){if(liveOffer)answer(liveOffer.event.type==="waiting"?{cancel:true}:{point:null});stopAim();e.preventDefault();e.stopImmediatePropagation();}},true);
 function paint(ms){
  frame=requestAnimationFrame(paint);if(!canvas.ready)return;
- const tokens=canvas.tokens.placeables.filter(t=>t.visible&&ready(t.document));
+ const tokens=canvas.tokens.placeables.filter(t=>t.visible&&(ready(t.document)||isPlaying(t.id)));
  if(!tokens.length&&liveOffer?.event.type!=="offer"){hud?.remove();hud=null;stopAim();close();return;}
  if(!hud){hud=document.createElement("canvas");hud.style.cssText="position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:5";document.body.append(hud);}
  if(hud.width!==innerWidth||hud.height!==innerHeight){hud.width=innerWidth;hud.height=innerHeight;}
