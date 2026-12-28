@@ -6,7 +6,7 @@ import {primaryLayer,frontLayer,still,floorCopy,compile} from "./scene-layers.mj
 import {HOLE_FRAG,PALETTE,REACH} from "./star-passage.mjs";
 import {powers} from "./geometry.mjs";
 /** Seconds from the click. The beam leaves at the moment the rules apply. */
-export const LASER_BEATS=Object.freeze({first:.72,second:1.24,strain:1.34,fire:powers.laser.impact/1000,hold:1.12,heal:1.75,healed:5.6});
+export const LASER_BEATS=Object.freeze({first:.95,second:1.75,strain:1.90,fire:powers.laser.impact/1000,hold:1.12,heal:1.75,healed:5.6});
 const AHEAD=.44,B=LASER_BEATS,TOTAL=B.fire+B.healed;
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),seg=(t,a,b)=>clamp((t-a)/(b-a)),sm=v=>v*v*(3-2*v),outC=v=>1-(1-v)**3;
 const spring=(t,at)=>t<at?0:1-Math.exp(-7*(t-at))*Math.cos(11*(t-at));           // past its mark, back, and at rest
@@ -14,7 +14,7 @@ const spring=(t,at)=>t<at?0:1-Math.exp(-7*(t-at))*Math.cos(11*(t-at));          
 export function laserFrame(t){
  const a=t-B.fire,strain=seg(t,B.strain,B.fire)**1.6*(a<0?1:Math.exp(-12*a)),gone=sm(seg(a,B.hold,B.hold+.34));
  // it only ever grows: two leaps, a creep in between, and a last swelling it cannot hold
- const grown=.11*outC(seg(t,.04,.5))+.10*spring(t,B.first)+.14*spring(t,B.second)+.05*seg(t,.5,B.fire)+.14*seg(t,B.strain,B.fire)**2;
+ const grown=.11*outC(seg(t,.04,.65))+.10*spring(t,B.first)+.14*spring(t,B.second)+.05*seg(t,.5,B.fire)+.14*seg(t,B.strain,B.fire)**2;
  const size=grown*(a<0?1:.46+.54*Math.exp(-15*a))*(1-gone);
  return {
   a,size,back:Math.max(0,AHEAD-.10-.62*grown),mass:outC(seg(t,.04,.45)),disc:outC(seg(t,.10,.60)),light:sm(seg(t,.03,.2))*(1+1.1*Math.exp(-9*Math.abs(t-B.first-.05))+1.3*Math.exp(-9*Math.abs(t-B.second-.05))+.25*seg(t,.5,B.strain)+1.1*strain)*(1-sm(seg(a,B.hold+.2,B.hold+.36))),
@@ -247,7 +247,7 @@ class Shot{
   const g=this.glow.shader.uniforms;g.uGlow=dark*.9;this.glow.visible=dark>.02;
   if(dark>.02){g.uBody.fill(0);canvas.tokens.placeables.filter(o=>o.visible).map(o=>[o.center.x/G-this.at.x,o.center.y/G-this.at.y,Math.min(o.w,o.h)/2/G]).sort((a,b)=>Math.hypot(a[0],a[1])-Math.hypot(b[0],b[1])).slice(0,16).forEach((b,i)=>g.uBody.set([...b,0],i*4));}
   const b=this.beam.shader.uniforms;this.beam.visible=f.a<B.hold+1.7;b.uBox.set(f.a>0?this.slim:[-4.6,-4.6,9.2,9.2]);Object.assign(b,{uT:t,uSize:f.size,uBack:f.back,uA:f.a,uHead:f.head,uWidth:f.width,uBeam:f.beam,uPower:f.power,uStrain:f.strain,uWave:f.waves});
-  this.orb.visible=f.size>.004&&f.light>.004;this.orb.position.set(.03*f.strain*Math.sin(t*91)-f.back*this.ux,.03*f.strain*Math.sin(t*117+1)-f.back*this.uy);const h=this.orb.shader.uniforms,px=f.size*G*Math.hypot(this.front.worldTransform.a,this.front.worldTransform.b)/G;
+  this.orb.visible=f.size>.004&&f.light>.004;this.orb.position.set(.045*f.strain*Math.sin(t*91)-f.back*this.ux,.045*f.strain*Math.sin(t*117+1)-f.back*this.uy);const h=this.orb.shader.uniforms,px=f.size*G*Math.hypot(this.front.worldTransform.a,this.front.worldTransform.b)/G;
   Object.assign(h,{uSpan:f.size*REACH,uMass:f.mass,uDisc:f.disc,uLight:f.light,uSpin:f.spin,uTime:t,uPx:clamp(1/Math.max(px,1),1/130,1/14)});
   return true;
  }

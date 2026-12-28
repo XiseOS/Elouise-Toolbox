@@ -50,7 +50,7 @@ async function sound(src,elapsed,volume=.68){
 }
 // Where the hit lies in each of these sounds, in seconds: the crest of the rush, the knock of a stop, the arrival,
 // the shatter, the lock, the first creak, the bite, the snap, the burst, the last knock.
-const hits={leave:.39,stop1:.10,stop2:.10,stop3:.10,arrive:.04,laser:1.90,open:.38,lock:.875,strain:0,yank:.06,snap:.03,burst:.05,close:.34,unbind:.13};
+const hits={leave:.39,stop1:.10,stop2:.10,stop3:.10,arrive:.04,laser:2.80,open:.38,lock:.875,strain:0,yank:.06,snap:.03,burst:.05,close:.34,unbind:.13};
 // Every sound is fetched and decoded before its moment, so its first instant is never lost.
 function prepare(src){
  const manager=globalThis.game?.audio;
@@ -258,6 +258,7 @@ function wake(c,points,t,w,h,base){
 // Fixed mouth point. The third drawing has its open throat at (548,569) in a 724 px cell.
 /** The plain Space Laser, for systems where space-laser.mjs cannot run: the same beats, no floor. */
 function laser(c,points,t){
+ t=t<2.8?t*1.9/2.8:t-.9;                                                // drawn for a shot at 1.9 s
  if(points.length<2)return;
  const [s,d,...hits]=points,a=d.start??s,dx=d.x-a.x,dy=d.y-a.y,len=Math.hypot(dx,dy);if(len<1)return;
  const r=Math.max(1,d.r),ox=r*.5,end=len-ox,grown=phase(.04,.5,t)*.09+phase(.72,.86,t)*.08+phase(1.24,1.38,t)*.11+phase(1.34,1.9,t)*.12;
