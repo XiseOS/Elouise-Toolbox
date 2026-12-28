@@ -1,14 +1,15 @@
 // Elouise's command wheel, drawn: the Braid (design/wheel-v3e.html, approved Dec 2026). Two strands, Vitality
 // gold and Void violet, braid round the token; where they cross are her actions, each a knot on one of her
-// strings, its emblem drawn in light. A group opens a finer braid further out. Everything is painted on one
-// small canvas over the board, sized to the wheel (not the screen): crisp light strokes on a light layer,
-// bloomed onto the visible canvas from small blurred copies, then the void's dark core and the words.
+// strings, its emblem drawn in light. Opening a group re-braids the same ring into the group's knots: the twist
+// changes, the new knots run out along it from the one she took. Everything is painted on one small canvas over the
+// board, sized to the wheel (not the screen): crisp light strokes on a light layer, bloomed onto the visible canvas
+// from small blurred copies, then the void's dark core and her inscription. The knots' names are real text
+// (styles/radial.css).
 //
-// radial-view.js owns the wheel: its buttons (invisible hit targets, kept for keys, focus, screen readers and
-// the deck's own handlers), layout and fitting. This file only reads that state every frame and draws it:
-// what is lit is what has focus, the fan is wheel.fan, the centre and scale are wheel._centre.
-// Motion runs on one requestAnimationFrame loop while the wheel is open; quiet (the deckQuiet setting or the
-// system's reduced motion) draws still frames only when something changes.
+// radial-view.js owns the wheel: its buttons, layout, fitting and what is lit. This file only reads that every frame
+// and draws it: the ring is wheel.level (its lay says where the knots hang), the lit one is wheel.lit, the centre and
+// scale are wheel._centre. Motion runs on one requestAnimationFrame loop while the wheel is open; quiet (the deckQuiet
+// setting or the system's reduced motion) draws still frames only when something changes.
 // The strands, the nests round the knots, the veil behind and the bloom are painted (radial-energy.js); without
 // WebGL the strands fall back to drawn strokes.
 
@@ -18,20 +19,15 @@ const ART = new URL("../../../assets/ui/radial/", import.meta.url).href;
 
 export const TOK = 50;          // the token radius the wheel is drawn for at scale 1
 export const RING = 120;        // where her knots sit (further out round a large token)
-export const FAN_GAP = 180;     // from the knots out to a group's finer braid
 export const SERIF = `"Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif`;
-export const F_TIP = `italic 400 14.5px ${SERIF}`;
-export const TIP_W = 250;       // a tip or reason wraps at this width, two lines at most
-export const mainFont = (h = 0) => `600 ${(14 + h * .6).toFixed(2)}px ${SERIF}`;
-export const seedFont = (h = 0) => `600 ${(12.5 + h * .5).toFixed(2)}px ${SERIF}`;
-export const fanStep = (n) => n > 6 ? 26 : n > 4 ? 30 : 32;
-export const CLOSE_MS = 380;    // the reel-in, start to gone
+export const CLOSE_MS = 320;    // the reel-in, start to gone
+const TURN_MS = 300;            // one ring re-braiding into the next
 const HOLD_MS = 800;            // deck-motion.js holdToConfirm
 
 // Her palette: champagne gold, a violet that sheens lavender, pearl glints.
-const GOLD = [242, 206, 124], GOLD_HI = [255, 246, 226], VIO = [112, 60, 182], VIO_HI = [172, 132, 232], VCORE = [20, 6, 32], COLD = [150, 160, 178];
+const GOLD = [242, 206, 124], GOLD_HI = [255, 246, 226], VIO = [112, 60, 182], VIO_HI = [172, 132, 232], COLD = [150, 160, 178];
 const RIM = [186, 146, 240], GLINT = [238, 228, 255], PEARL = [248, 242, 252], ROSE = [246, 180, 192], INK = [8, 2, 14];
-const LAV_TXT = [216, 203, 232], TIP_TXT = [242, 230, 204], WHY_TXT = [236, 166, 138], WARN_TXT = [241, 220, 170], COLD_TXT = [127, 139, 158];
+const WARN_TXT = [241, 220, 170];
 
 const rad = (d) => d * Math.PI / 180;
 const P = (r, a) => [Math.sin(rad(a)) * r, -Math.cos(rad(a)) * r];
@@ -48,7 +44,7 @@ const caps = (s) => String(s ?? "").toUpperCase();
 const hex = (s) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(s ?? "").trim()); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
 const castE = (u) => u <= 0 ? 0 : u >= 1.5 ? 1 : 1 - Math.exp(-7.5 * u) * Math.cos(8.5 * u);   // a thrown thread: a small overshoot, then rest
 
-// ---- text: measured once, wrapped to two lines --------------------------------------------------------
+// ---- text: measured once -----------------------------------------------------------------------------
 let MEAS = null;
 const widths = new Map();
 export function textW(str, font, track = 0) {
@@ -63,23 +59,6 @@ export function textW(str, font, track = 0) {
     }
     return v;
 }
-export function wrap(str, font, track = 0, max = TIP_W, most = 2) {
-    if (!str) return [];
-    const lines = [];
-    let cur = "";
-    for (const word of String(str).split(/\s+/)) {
-        const next = cur ? `${cur} ${word}` : word;
-        if (cur && textW(next, font, track) > max) { lines.push(cur); cur = word; } else cur = next;
-    }
-    if (cur) lines.push(cur);
-    if (lines.length <= most) return lines;
-    const keep = lines.slice(0, most);
-    let last = `${keep[most - 1]} ${lines[most]}`;
-    while (last.length > 1 && textW(`${last}…`, font, track) > max) last = last.slice(0, -1).trimEnd();
-    keep[most - 1] = `${last}…`;
-    return keep;
-}
-
 // ---- glyphs: each painted emblem turned into light (luminance and an edge mask), tinted void, gold and cold ----
 const glyphs = new Map(), portraits = new Map(), live = new Set();
 const redraw = () => { for (const b of live) b.invalidate(); };
@@ -94,22 +73,19 @@ function glyph(name) {
         const s = 96, c = document.createElement("canvas"); c.width = c.height = s;
         const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(img, 4, 4, s - 8, s - 8);
         const d = x.getImageData(0, 0, s, s), p = d.data, A = (i, j) => (i < 0 || j < 0 || i >= s || j >= s) ? 0 : p[(j * s + i) * 4 + 3] / 255;
-        const out = new Uint8ClampedArray(p.length), edg = new Uint8ClampedArray(p.length);
+        const out = new Uint8ClampedArray(p.length);
         for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) {
             const k = (j * s + i) * 4, a = p[k + 3] / 255;
             const lum = (.3 * p[k] + .59 * p[k + 1] + .11 * p[k + 2]) / 255;
             const edge = cl(a - Math.min(A(i - 2, j), A(i + 2, j), A(i, j - 2), A(i, j + 2)));
             out[k] = out[k + 1] = out[k + 2] = 255; out[k + 3] = cl(a * (.22 + .78 * lum ** 1.15) + edge * .9) * 255;
-            edg[k] = edg[k + 1] = edg[k + 2] = 255; edg[k + 3] = cl(edge * 1.2 + a * lum ** 3 * .5) * 255;
         }
         x.putImageData(new ImageData(out, s, s), 0, 0);
-        const ec = document.createElement("canvas"); ec.width = ec.height = s; ec.getContext("2d").putImageData(new ImageData(edg, s, s), 0, 0);
-        const tint = (col, m = c) => {
+        const tint = (col) => {
             const t = document.createElement("canvas"); t.width = t.height = s; const y = t.getContext("2d");
-            y.fillStyle = rgba(col, 1); y.fillRect(0, 0, s, s); y.globalCompositeOperation = "destination-in"; y.drawImage(m, 0, 0); return t;
+            y.fillStyle = rgba(col, 1); y.fillRect(0, 0, s, s); y.globalCompositeOperation = "destination-in"; y.drawImage(c, 0, 0); return t;
         };
-        rec.coreDim = tint([233, 224, 255], ec); rec.coreGold = tint([255, 241, 200], ec);
-        rec.dim = tint([143, 108, 200]); rec.gold = tint(GOLD); rec.cold = tint([127, 139, 158]);
+        rec.gold = tint(GOLD); rec.cold = tint([127, 139, 158]);
         const gw = document.createElement("canvas"); gw.width = gw.height = s;
         const gx = gw.getContext("2d"); gx.filter = "blur(4px)"; gx.drawImage(rec.gold, 0, 0); rec.glow = gw;
         // the painting itself, graded into her light: violet at rest, gold when lit, with its own detail and colour kept
@@ -177,7 +153,7 @@ function arcText(c, str, r, a, font, fill, track = 0, glow = 0) {
     if (glow > .02) { c.globalCompositeOperation = "lighter"; pass(rgba(GOLD, glow * .5), 8 * DPR); c.globalCompositeOperation = "source-over"; }
     c.shadowBlur = 0;
 }
-/** Level text at (x, y), for the sides where text on the arc would stand on end. align: left, right or center. */
+/** Level text at (x, y). align: left, right or center. */
 function flatAt(c, lines, x, y, align) {
     c.textAlign = align; c.textBaseline = "middle";
     lines.forEach(([txt, font, fill, track, glow], k) => {
@@ -189,15 +165,6 @@ function flatAt(c, lines, x, y, align) {
         c.letterSpacing = "0px";
     });
     c.shadowBlur = 0;
-}
-function flatText(c, lines, r, a) {
-    const [x, y] = P(r, a);
-    flatAt(c, lines, x, y - (lines.length - 1) * 8 + (Math.cos(rad(a)) < 0 ? 4 : -4), Math.sin(rad(a)) > 0 ? "left" : "right");
-}
-/** A label and its lines under it: on the arc at top and bottom, level at the sides. */
-function label(c, lines, r, a, lvl) {
-    if (lvl) return flatText(c, lines, r - 2, a);
-    lines.forEach(([txt, font, fill, track, glow], k) => arcText(c, txt, r + k * 16, a, font, fill, track, glow));
 }
 /** One of her strings: it sags a little when slack and trembles when plucked. */
 function string(c, x0, y0, x1, y1, sag, vib, width, col, al, halo = .25) {
@@ -250,7 +217,7 @@ function drawArt(c, item, x, y, s, o, lit, { cold = false, round = 15 } = {}) {
         const im = portrait(item.img);
         if (!im.complete || !im.naturalWidth) return;
         c.save(); c.beginPath(); c.arc(x, y, round, 0, Math.PI * 2); c.clip();
-        c.globalAlpha = o * (cold ? .35 : .5 + .45 * lit);
+        c.globalAlpha = o * (cold ? .35 : .86 + .14 * lit);
         const sw = im.naturalWidth, sh = Math.min(im.naturalHeight, sw);
         c.drawImage(im, 0, 0, sw, sh, x - round, y - round, round * 2, round * 2);
         c.restore();
@@ -261,6 +228,11 @@ function drawArt(c, item, x, y, s, o, lit, { cold = false, round = 15 } = {}) {
     c.font = `600 ${txt.length > 3 ? 11 : 13}px ${SERIF}`; c.textAlign = "center"; c.textBaseline = "middle";
     c.fillStyle = rgba(mix(base, GOLD_HI, cold ? 0 : lit), o); c.fillText(txt, x, y + 1);
 }
+
+/** A curve round the ring, sampled once a frame and read at any angle. */
+const SAMPLES = 240;
+const table = (fn) => { const v = new Float32Array(SAMPLES); for (let i = 0; i < SAMPLES; i++) v[i] = fn(i * 360 / SAMPLES); return v; };
+const read = (v) => (a) => { const u = mod(a, 360) / 360 * SAMPLES, i = Math.floor(u) % SAMPLES, f = u - Math.floor(u); return v[i] * (1 - f) + v[(i + 1) % SAMPLES] * f; };
 
 /** Paints one RadialWheel. Made by the wheel when it mounts; destroy() when it is gone. */
 export class Braid {
@@ -275,11 +247,9 @@ export class Braid {
         this.G = document.createElement("canvas"); this.Y = this.G.getContext("2d");
         this.B4 = document.createElement("canvas"); this.B2 = document.createElement("canvas");
         wheel.root.prepend(cv);
-        const n = wheel.items.length;
         this.S = {
-            phase: "idle", t0: 0, t: 0, last: now(), hover: -1, hot: new Array(n).fill(0), hub: 0, thr: null,
-            fan: null, old: null, fanSrc: null, fanItems: null, burst: null, flash: null, deny: new Map(), holds: new Map(),
-            K: wheel.items.map(() => ({ r: 0, vr: 0, s: 0, vs: 0 })), cc: null, box: null
+            phase: "idle", t0: 0, t: 0, last: now(), hub: 0, thr: null, ring: null, old: null, from: null, shape: null,
+            burst: null, flash: null, deny: new Map(), holds: new Map(), box: null
         };
         const walk = (list) => { for (const it of list ?? []) { if (it.emblem) glyph(it.emblem); else if (it.img) portrait(it.img); walk(it.children); } };
         walk(wheel.items);
@@ -306,23 +276,16 @@ export class Braid {
         return this.Q ? 0 : CLOSE_MS;
     }
 
-    /** A petal, seed or the hub was chosen. final: the wheel folds after it (an action), else a choice or a toggle. */
+    /** A knot or the hub was chosen. final: the wheel folds after it (an action), else a choice or a toggle. */
     chosen(btn, final = true) {
-        const S = this.S, w = this.w, T = now(), sp = 360 / w.items.length;
-        const i = w.petals.indexOf(btn), F = S.fan, j = F ? F.buttons.indexOf(btn) : -1;
-        if (!final) {
-            S.flash = { btn, t0: T };
-            if (F && !this.Q) S.K[F.i].vr -= 45;
-        } else {
-            const ki = i >= 0 ? i : j >= 0 ? F.i : null;
-            S.burst = { a: ki != null ? ki * sp : 180, t0: T, i: ki };
-            if (ki != null && !this.Q) S.K[ki].vr -= 110;   // she tugs the string: the knot jerks gently in
-            if (j >= 0) F.gone = T;
-        }
+        const S = this.S, r = S.ring, i = r?.buttons.indexOf(btn) ?? -1;
+        if (!final) S.flash = { btn, t0: now() };
+        else S.burst = { a: i >= 0 ? r.level.lay.angles[i] : 180, t0: now(), i };
+        if (i >= 0 && !this.Q) r.K[i].vr -= final ? 110 : 45;   // she tugs the string: the knot jerks gently in
         this.invalidate();
     }
 
-    /** Pressed something that can't be done: it shakes, and its threads flash cold. */
+    /** Pressed something that can't be done: it shakes, and flashes cold. */
     deny(btn) { this.S.deny.set(btn, now()); this.invalidate(); }
 
     destroy() {
@@ -336,7 +299,7 @@ export class Braid {
         this.cv.remove();
         for (const c of [this.cv, this.G, this.B4, this.B2]) { c.width = c.height = 0; }
         this.S.deny.clear(); this.S.holds.clear();
-        this.S.fan = this.S.old = this.S.fanSrc = this.S.fanItems = this.S.flash = this.S.burst = null;
+        this.S.ring = this.S.old = this.S.from = this.S.shape = this.S.flash = this.S.burst = this.S.thr = null;
     }
 
     _pathFor(a0, a1, rf, step = 1.5) {
@@ -358,38 +321,30 @@ export class Braid {
         const dt = Math.min(.05, (T - S.last) / 1000); S.last = T;
         if (!Q) S.t += dt;
         const t = S.t;
-        if (!root || !w._centre || S.phase === "idle") { this._blank(); return false; }
+        if (!root || !w._centre || !w.level?.lay || S.phase === "idle") { this._blank(); return false; }
         const el = Q ? 1e5 : T - S.t0;
         if (S.phase === "close" && (Q || el > CLOSE_MS)) { this._blank(); return false; }
         this.PC = new Map(); this.fid = new WeakMap(); this.nid = 0;
 
-        // ---- where: the wheel's centre (gliding with the buttons when a fan makes it move), its size
-        const c0 = w._centre;
-        if (!S.cc || Q || !w._glideFit) S.cc = { ...c0 };
-        else { const f = 1 - Math.exp(-dt / .08); for (const k of ["x", "y", "scale"]) S.cc[k] += (c0[k] - S.cc[k]) * f; }
-        const { x: cx, y: cy, scale: sc } = S.cc;
-        const gm = w._geom(), TK = gm.tok, R = gm.R;
-        const items = w.items, N = items.length, SP = 360 / N;
-
-        // ---- the fan: follow wheel.fan; a new one (or a turned page) blooms, the one before fades
-        const wf = w.fan?.points ? w.fan : null;
-        if (wf !== S.fanSrc || (wf && wf.items !== S.fanItems)) {
-            if (S.fan) S.old = { ...S.fan, closing: T };
-            S.fanSrc = wf; S.fanItems = wf?.items ?? null;
-            S.fan = wf ? { src: wf, i: w.petals.indexOf(wf.parentBtn), kids: wf.items.slice(), buttons: wf.buttons.slice(), at: [], step: wf.step, r: wf.radius, t0: T, hot: new Array(wf.items.length).fill(0), hover: -1, gone: 0 } : null;
+        // ---- the ring: follow wheel.level. A new one re-braids out of the shape the last frame had
+        if (w.level !== S.ring?.level) {
+            const n = w.level.items.length;
+            if (S.ring) { S.old = S.ring; S.from = S.shape; }
+            S.ring = { level: w.level, items: w.level.items, buttons: w.level.buttons, t0: T, hot: new Array(n).fill(0), hover: -1, K: w.level.items.map(() => ({ r: 0, vr: 0, s: 0, vs: 0 })) };
+            S.thr = null;
         }
-        if (S.fan) { S.fan.at = wf.points.map(p => p.a); S.fan.r = wf.radius; S.fan.step = wf.step; }
-        const F = S.fan, O = S.old && (Q ? false : T - S.old.closing < 320) ? S.old : null;
-        if (!O) S.old = null;
+        const C = S.ring, lay = C.level.lay, since = Q ? 1e5 : T - C.t0;
+        if (S.old && (Q || since > TURN_MS)) S.old = S.from = null;
+        const O = S.old, turned = O ? ease.inOut(cl(since / TURN_MS)) : 1;   // how far the ring has become the new one
+        const { x: cx, y: cy, scale: sc } = w._centre;
+        const TK = w._geom().tok, R = lay.R, N = C.items.length, SP = lay.step, big = lay.size / 47;   // 47: a knot's art on the first ring
 
-        // ---- the canvas: only round the wheel, cut to the screen
+        // ---- the canvas: only round the ring, cut to the screen
         DPR = Math.min(2, globalThis.devicePixelRatio || 1);
         {
-            const ext = w._ext ?? { l: R + 70, r: R + 70, t: R + 70, b: R + 70 };
-            const vr = (F || O) ? Math.max(F?.r ?? 0, O?.r ?? 0) + 130 : R + 90, pad = 24;
-            const vw = innerWidth, vh = innerHeight;
-            const x0 = Math.max(0, Math.floor(cx - Math.max(ext.l, vr) * sc - pad)), y0 = Math.max(0, Math.floor(cy - Math.max(ext.t, vr) * sc - pad));
-            const x1 = Math.min(vw, Math.ceil(cx + Math.max(ext.r, vr) * sc + pad)), y1 = Math.min(vh, Math.ceil(cy + Math.max(ext.b, vr) * sc + pad));
+            const vr = Math.max(R, S.from?.R ?? 0) + 92, pad = 16, vw = innerWidth, vh = innerHeight;
+            const x0 = Math.max(0, Math.floor(cx - vr * sc - pad)), y0 = Math.max(0, Math.floor(cy - vr * sc - pad));
+            const x1 = Math.min(vw, Math.ceil(cx + vr * sc + pad)), y1 = Math.min(vh, Math.ceil(cy + vr * sc + pad));
             if (x1 - x0 < 2 || y1 - y0 < 2) { this._blank(); return !Q; }
             const bw = Math.ceil((x1 - x0) / 32) * 32, bh = Math.ceil((y1 - y0) / 32) * 32;
             const W = Math.round(bw * DPR), H = Math.round(bh * DPR);
@@ -406,33 +361,21 @@ export class Braid {
         Y.setTransform(1, 0, 0, 1, 0, 0); Y.clearRect(0, 0, G.width, G.height);
 
         // ---- timelines
-        let grow, reveal, tail = 0, ign, cast, reel = 0;
-        const opening = S.phase === "open";
-        if (opening) {
-            grow = ease.out(cl(el / 420)); reveal = ease.out(cl(el / 480));
-            cast = (i) => castE((el - i * 30) / 420);                         // each knot is thrown out on its string, overshoots a touch, settles
-            ign = (i) => ease.out(cl((el - 240 - i * 45) / 260));             // then they kindle in a soft wave
-        } else {
-            const c = cl(el / 340);
-            grow = 1 - ease.in(c); reveal = 1; tail = ease.inOut(c); ign = () => cl(1 - c * 3);
-            cast = () => 1; reel = ease.in(cl(el / 260));                    // close: she reels them in
+        const opening = S.phase === "open", blooming = opening && el < 900 && !C.level.parent;
+        let grow = 1, reveal = 1, tail = 0, reel = 0, fade = 1;
+        if (opening) { grow = ease.out(cl(el / 360)); reveal = ease.out(cl(el / 420)); }
+        else {
+            const c = cl(el / 300);
+            grow = 1 - ease.in(c); tail = ease.inOut(c); fade = cl(1 - c * 2.6); reel = ease.in(cl(el / 240));   // close: she reels them in
         }
-        const k = 1 - Math.exp(-dt / .085), kd = 1 - Math.exp(-dt / .04);
+        const k = 1 - Math.exp(-dt / .06), kd = 1 - Math.exp(-dt / .04);
 
-        // ---- what is lit: what has the focus (the pointer takes it along), once she has moved or pressed a key
-        const ae = document.activeElement, lit = opening && !w._idle && root.contains(ae) ? ae : null;
-        const hov = lit ? w.petals.indexOf(lit) : -1;
-        if (hov !== S.hover) { S.hover = hov; if (hov >= 0) S.thr = { i: hov, t0: T }; }
-        S.hot.forEach((h, i) => { const tg = i === S.hover ? 1 : 0; S.hot[i] = h + (tg - h) * (Q ? 1 : tg > h ? k : kd); });
-        const hubOn = opening && !!w.hub && !!w.hubBtn && (lit === w.hubBtn || w.hubBtn.matches(":hover"));
-        S.hub += ((hubOn ? 1 : 0) - S.hub) * (Q ? 1 : k);
-        if (F) {
-            const j = lit ? F.buttons.indexOf(lit) : -1;
-            if (j !== F.hover) { F.hover = j; if (j >= 0) F.thr = { j, t0: T }; }
-            F.hot.forEach((h, j2) => { const tg = j2 === F.hover ? 1 : 0; F.hot[j2] = h + (tg - h) * (Q ? 1 : tg > h ? k : kd); });
-        }
-        const fanP = F ? ease.out(cl((Q ? 1e5 : T - F.t0) / 440)) * (F.gone ? 1 - cl((T - F.gone) / 260) : 1) : 0;
-        const anyHot = Math.max(0, ...S.hot);
+        // ---- what is lit
+        const lit = opening ? w.lit : null, hov = lit ? C.buttons.indexOf(lit) : -1;
+        if (hov !== C.hover) { C.hover = hov; if (hov >= 0) S.thr = { i: hov, t0: T }; }
+        C.hot.forEach((h, i) => { const tg = i === C.hover ? 1 : 0; C.hot[i] = h + (tg - h) * (Q ? 1 : tg > h ? k : kd); });
+        S.hub += ((lit && lit === w.hubBtn ? 1 : 0) - S.hub) * (Q ? 1 : k);
+        const anyHot = Math.max(0, ...C.hot), hotNow = C.hot.map((h, i) => [i, h]).filter(([, h]) => h > .01);
         const dis = (b) => b?.getAttribute("aria-disabled") === "true";
         let busy = false;   // something is still moving that quiet must also see through (a hold)
 
@@ -440,97 +383,119 @@ export class Braid {
         const bph = Q ? 0 : Math.sin(t * 2 * Math.PI / 5.5), gW = 1 + .18 * bph, vW = 1 - .18 * bph;
         // her knots hang on springs: a very small sway, a lift toward her when she takes one up, a tug on select
         for (let i = 0; i < N; i++) {
-            const K = S.K[i], tr = (Q ? 0 : .45 * Math.sin(t * .47 + i * 2.3)) - 4 * S.hot[i], ts = Q ? 0 : .6 * Math.sin(t * .61 + i * 1.7) + .25 * Math.sin(t * 1.13 + i * 2.9);
+            const K = C.K[i], tr = (Q ? 0 : .45 * Math.sin(t * .47 + i * 2.3)) - 4 * C.hot[i], ts = Q ? 0 : .6 * Math.sin(t * .61 + i * 1.7) + .25 * Math.sin(t * 1.13 + i * 2.9);
             if (Q) { K.r = tr; K.s = ts; K.vr = K.vs = 0; continue; }
             for (let n = 0; n < 2; n++) { const h = dt / 2; K.vr += (150 * (tr - K.r) - 18 * K.vr) * h; K.r += K.vr * h; K.vs += (150 * (ts - K.s) - 18 * K.vs) * h; K.s += K.vs * h; }
         }
         const thr = S.thr, thrE = thr ? (Q ? 1e5 : T - thr.t0) : 1e5;
-        if (thr && !thr.plucked && thrE > 200 && S.hover === thr.i && !Q) { S.K[thr.i].vs += 40; thr.plucked = true; }   // the pluck as her glint arrives
-        const kr = [], ka = [];
-        for (let i = 0; i < N; i++) {
-            const base = TK + 6 + (R - TK - 6) * (opening ? cast(i) : grow);
-            kr[i] = base - (base - TK - 4) * reel + S.K[i].r * (1 - reel);
-            const dn = S.deny.get(w.petals[i]), shk = !Q && dn && T - dn < 180 ? 3 * Math.sin((T - dn) / 18) : 0;
-            ka[i] = i * SP + (S.K[i].s + shk) / R * 57.3;
-        }
-        const pos = (i) => P(kr[i], ka[i]);
-        const rc = (a) => { const u = mod(a, 360) / SP, i = Math.floor(u) % N, s = sst(u - Math.floor(u)); return kr[i] * (1 - s) + kr[(i + 1) % N] * s; };
+        if (thr && !thr.plucked && thrE > 160 && C.hover === thr.i && !Q) { C.K[thr.i].vs += 40; thr.plucked = true; }   // the pluck as her glint arrives
+
+        // ---- where every knot is this frame, and how far it has kindled: { a, r, o, h, kin }
+        const knots = C.items.map((_, i) => {
+            const at = lay.angles[i], K = C.K[i], n = lay.slot[i], btn = C.buttons[i];
+            let a = at, r = R, o = fade, kin = 0;
+            if (blooming) {   // the first ring: each knot is thrown out on its string, then they kindle in a soft wave
+                r = TK + 6 + (R - TK - 6) * castE((el - n * 22) / 380);
+                o *= ease.out(cl((el - 150 - n * 30) / 220));
+                kin = Math.sin(cl((el - 130 - n * 30) / 560) * Math.PI) * .85;
+            } else if (O) {
+                const off = dA(C.level.base, at), wait = C.level.dir > 0 ? Math.abs(off) / 180 * 70 : 40;
+                if (C.level.dir > 0) a = C.level.base + off * ease.out(cl((since - 10) / (TURN_MS - 40)));   // into a group: they run out along the ring from the one she took
+                o *= ease.out(cl((since - wait) / 170));
+            }
+            if (!opening) r = TK + 6 + (R - TK - 6) * grow;
+            r = r - (r - TK - 4) * reel + K.r * (1 - reel);
+            const dn = S.deny.get(btn), shk = !Q && dn && T - dn < 180 ? 3 * Math.sin((T - dn) / 18) : 0;
+            return { a: a + (K.s + shk) / R * 57.3, r, o, h: C.hot[i], kin };
+        });
+        C.knots = knots;
+        // the ring she left: its knots fade where they hung, or run back into the one they came from
+        const ghosts = O?.knots && opening ? O.knots.map((q) => {
+            const home = O.level.base, u = cl(since / 170);
+            return { ...q, a: C.level.dir < 0 ? home + dA(home, q.a) * (1 - ease.inOut(cl(since / 220))) : q.a, o: q.o * (1 - ease.inOut(u)), h: q.h * (1 - u) };
+        }) : [];
+
+        // ---- the ring's shape, sampled round it: how the strands wind, how far out they run, where knots cover them
+        const twist = Math.PI / SP * (lay.slots <= 8 ? 2 : 1), wide = cl(SP / 4.4, 5, 9), bell = Math.min(24, SP * .5);
+        const hotA = hotNow.map(([i, h]) => [lay.angles[i], h]);
+        const shape = S.shape = {
+            R: O ? S.from.R + (R - S.from.R) * turned : R,
+            wind: table((a) => {
+                const v = wide * Math.sin(twist * dA(lay.base, a)) * (1 - .62 * hotA.reduce((s, [b, h]) => s + h * g(dA(a, b), bell), 0));
+                return O ? read(S.from.wind)(a) * (1 - turned) + v * turned : v;
+            })
+        };
+        const covers = [...knots, ...ghosts].filter(q => q.o > .01), kw = 20 * big / R * 57.3, c0 = 15.5 * big / R * 57.3, c1 = 14 * big / R * 57.3;
+        const mask = read(table((a) => 1 - .9 * covers.reduce((m, q) => Math.max(m, q.o * g(dA(a, q.a), kw)), 0)));
+        // inside a nest the strands sink out of sight, so nothing runs behind the icon
+        const clear = read(table((a) => covers.reduce((m, q) => Math.min(m, 1 - q.o * (1 - sst(cl((Math.abs(dA(a, q.a)) - c0) / c1)))), 1)));
+        const hotAt = read(table((a) => hotA.reduce((s, [b, h]) => s + h * g(dA(a, b), Math.min(20, SP * .45)), 0)));
+        const dimAt = read(table((a) => 1 - .3 * anyHot * (1 - hotA.reduce((m, [b, h]) => Math.max(m, h * g(dA(a, b), Math.min(26, SP * .8))), 0))));
+        // the knots pull the strands along with them as they are thrown out and reeled in
+        const base = blooming || !opening ? TK + 6 + (R - TK - 6) * (opening ? castE((el - 40) / 380) : grow * (1 - reel * .6)) : shape.R;
+        const wind = read(shape.wind);
         const slack = (a) => Q ? 0 : .5 * Math.sin(rad(3 * a) + t * .35) + .3 * Math.sin(rad(5 * a) - t * .27);
-        const amp = 9 * grow;
-        const par = F ? F.i * SP : 0;
-        const dimAt = (a) => (F ? 1 - .62 * fanP * (1 - g(dA(a, par), 26)) : 1) * (1 - .3 * anyHot * (1 - g(dA(a, S.hover * SP), 26)));
-        const tight = (a) => 1 - .62 * S.hot.reduce((s, h, i) => s + h * g(dA(a, i * SP), 24), 0);
-        const knot = (a) => 1 - .9 * (ign(Math.round(mod(a, 360) / SP) % N) * g(dA(a, Math.round(a / SP) * SP), 9.5));
-        const hotAt = (a) => S.hot.reduce((s, h, i) => s + h * g(dA(a, i * SP), 20), 0);
         // the two strands of the braid; where they cross between actions, gold and void take turns on top
-        const strand = (sgn) => (a) => rc(a) + sgn * amp * tight(a) * Math.sin(rad(N * a)) + slack(a);
-        const fiber = (sgn) => (a) => strand(sgn)(a) + 1.8 * Math.sin(rad(11 * a) + (sgn > 0 ? t * 1.3 : -t * 1.1));
-        const sG = strand(1), sV = strand(-1), fG = fiber(1), fV = fiber(-1);
-        const mids = Array.from({ length: N }, (_, q) => (q + .5) * SP), GO = mids.filter((_, q) => q % 2 === 0), VO = mids.filter((_, q) => q % 2 === 1);
+        const strand = (sgn) => (a) => base + sgn * grow * wind(a) + slack(a);
+        const sG = strand(1), sV = strand(-1);
         // light slides along the strands as a few smooth glints
         const glint = (a, sp, off) => g(dA(a, t * sp + off), 12);
         const gGl = (a) => glint(a, 26, 0) + glint(a, 26, 180), vGl = (a) => glint(a, -19, 90) + glint(a, -19, 270);
-        const goldB = (a) => gW * (.62 + .1 * Math.sin(rad(3 * a) + t * .5) + .35 * gGl(a)) * dimAt(a) * knot(a) + 1.1 * hotAt(a) * knot(a);
-        const voidB = (a) => vW * (.64 + .1 * Math.sin(rad(2 * a) - t * .4) + .3 * vGl(a)) * dimAt(a) * knot(a) + .22 * hotAt(a) * knot(a);
-        // gold starts at the top and runs clockwise; void starts at the bottom; on close both unwind toward her
-        const span = (start) => [start + 360 * tail, start + 360 * reveal];
+        // a glow runs once round from the knot she took as the ring turns
+        const wash = O && opening ? (a) => .5 * Math.sin(Math.PI * cl(since / TURN_MS)) * g(Math.abs(dA(C.level.dir < 0 ? O.level.base : C.level.base, a)) - 180 * ease.out(cl(since / TURN_MS)), 26) : () => 0;
+        const goldL = (a) => gW * (.62 + .1 * Math.sin(rad(3 * a) + t * .5) + .35 * gGl(a)) * dimAt(a) + 1.1 * hotAt(a) + wash(a);
+        const voidL = (a) => vW * (.64 + .1 * Math.sin(rad(2 * a) - t * .4) + .3 * vGl(a)) * dimAt(a) + .22 * hotAt(a) + .4 * wash(a);
         const pathFor = (a0, a1, rf, step) => this._pathFor(a0, a1, rf, step);
 
         // ---- a soft vignette that follows the ring, only enough to lift the light off the map (never over the token)
         toWheel(X);
         {
-            const fr2 = F?.r ?? O?.r ?? R + FAN_GAP;
-            const fp = Math.max(fanP, O ? 1 - cl((T - O.closing) / 300) : 0), outer = R + 90 + (fr2 - R + 40) * fp;
-            const gr = X.createRadialGradient(0, 0, 0, 0, 0, outer), at = (r) => cl(r / outer);
-            gr.addColorStop(at(TK), "rgba(8,3,14,0)"); gr.addColorStop(at(R - 40), rgba([8, 3, 14], .2 * grow)); gr.addColorStop(at(R + 10), rgba([8, 3, 14], .28 * grow));
-            if (fp > 0) gr.addColorStop(Math.min(at(fr2), .82), rgba([8, 3, 14], .3 * fp * grow));
-            gr.addColorStop(1, "rgba(8,3,14,0)");
+            const outer = R + 88, gr = X.createRadialGradient(0, 0, 0, 0, 0, outer), at = (r) => cl(r / outer);
+            gr.addColorStop(at(TK), "rgba(8,3,14,0)"); gr.addColorStop(at(R - 40), rgba([8, 3, 14], .2 * grow)); gr.addColorStop(at(R + 10), rgba([8, 3, 14], .28 * grow)); gr.addColorStop(1, "rgba(8,3,14,0)");
             X.fillStyle = gr; X.beginPath(); X.arc(0, 0, outer, 0, Math.PI * 2); X.arc(0, 0, TK, 0, Math.PI * 2, true); X.fill();
             // a dark eye under each knot, so its glyph sits clean inside the thread
-            for (let i = 0; i < N; i++) {
-                const [x, y] = pos(i), o2 = ign(i) * dimAt(i * SP);
-                if (o2 <= .01) continue;
-                const e = X.createRadialGradient(x, y, 0, x, y, 26); e.addColorStop(0, rgba(INK, .62 * o2)); e.addColorStop(.6, rgba(INK, .42 * o2)); e.addColorStop(1, "rgba(8,2,14,0)");
-                X.fillStyle = e; X.beginPath(); X.arc(x, y, 26, 0, Math.PI * 2); X.fill();
+            for (const q of covers) {
+                const [x, y] = P(q.r, q.a), er = 26 * big, e = X.createRadialGradient(x, y, 0, x, y, er);
+                e.addColorStop(0, rgba(INK, .62 * q.o)); e.addColorStop(.6, rgba(INK, .42 * q.o)); e.addColorStop(1, "rgba(8,2,14,0)");
+                X.fillStyle = e; X.beginPath(); X.arc(x, y, er, 0, Math.PI * 2); X.fill();
             }
         }
 
         // ---- the painted strands, laid on the board under the light. Void first, gold over it, then the void once
         // more where it is its turn to pass on top: a woven braid.
-        const near = (a, list, wd) => list.reduce((m, c0) => Math.max(m, g(dA(a, c0), wd)), 0);
         const E = ribbons(G.width, G.height, DPR * sc, DPR * (cx - S.box.x), DPR * (cy - S.box.y));
+        const [a0, a1] = [360 * tail, 360 * reveal];
         if (E) {
-            const veil = sprite("aura"), vs = 370 * R / RING, va = grow * (F ? 1 - .35 * fanP : 1);
-            spin(X, veil, 0, 0, vs * (.92 + .08 * grow), t * .05, .75 * va * vW); spin(X, veil, 0, 0, vs * 1.04, 2.1 - t * .035, .45 * va);
-            const gone = cl((1 - tail) * 2.5);   // on closing they thin away before they reach her
-            const tiles = 4, flat = (a) => 1 - knot(a);
-            // inside a nest the strands sink out of sight, so nothing runs behind the icon
-            const clear = (a) => { const d = Math.abs(dA(a, Math.round(a / SP) * SP)); return 1 - ign(Math.round(mod(a, 360) / SP) % N) * (1 - sst(cl((d - 7.5) / 7))); };
+            const veil = sprite("aura"), vs = 370 * R / RING;
+            spin(X, veil, 0, 0, vs * (.92 + .08 * grow), t * .05, .75 * grow * vW); spin(X, veil, 0, 0, vs * 1.04, 2.1 - t * .035, .45 * grow);
+            const gone = cl((1 - tail) * 2.5), tiles = 4, slim = .8 + .2 * cl(big * 1.4 - .4);   // on closing they thin away before they reach her
             // a strand: wider and brighter where she points, thinning to nothing at its growing end and into each nest
-            const lay = (kind, a0, a1, rf, w, light, body, sp) => {
+            const ribbon = (kind, b0, b1, rf, wd, light, body, sp) => {
                 const pts = [], tip = 10;
-                for (let a = a0; ; a = Math.min(a1, a + 2)) {
-                    const [x, y] = P(rf(a), a), e = reveal < 1 || tail > 0 ? cl(Math.min(a - a0, a1 - a) / tip) : 1;
-                    pts.push([x, y, a / 360 * tiles, w(a) * (.35 + .65 * e), light(a) * e * gone, body(a) * e * gone]);
-                    if (a >= a1) break;
+                for (let a = b0; ; a = Math.min(b1, a + 2)) {
+                    const [x, y] = P(rf(a), a), e = reveal < 1 || tail > 0 ? cl(Math.min(a - b0, b1 - a) / tip) : 1;
+                    pts.push([x, y, a / 360 * tiles, wd(a) * (.35 + .65 * e), light(a) * e * gone, body(a) * e * gone]);
+                    if (a >= b1) break;
                 }
                 E.draw(kind, pts, t * sp);
             };
-            const wG = (a) => (8.2 + 2.2 * hotAt(a)) * (1 - .35 * flat(a)), wV = (a) => (10 + 1.2 * hotAt(a)) * (1 - .35 * flat(a));
-            const lG = (a) => clear(a) * (goldB(a) / Math.max(.1, knot(a))) * 1.18, lV = (a) => clear(a) * (voidB(a) / Math.max(.1, knot(a))) * 1.6;
+            const thin = (a) => 1 - .35 * (1 - mask(a));
+            const wG = (a) => (8.2 + 2.2 * hotAt(a)) * thin(a) * slim, wV = (a) => (10 + 1.2 * hotAt(a)) * thin(a) * slim;
+            const lG = (a) => clear(a) * goldL(a) * 1.18, lV = (a) => clear(a) * voidL(a) * 1.6;
             const bG = (a) => .85 * grow * clear(a) * (.4 + .6 * dimAt(a)), bV = (a) => grow * clear(a) * (.4 + .6 * dimAt(a));
-            const [a0, a1] = [360 * tail, 360 * reveal], top = (a) => sst(cl(near(a, VO, 11) * 1.5));
+            // the void's turn on top: every other crossing between two knots
+            const top = lay.slots > 8 ? null : (a) => { const u = mod(a - lay.base, 360) / SP, q = Math.floor(u); return q % 2 ? sst(cl(g((u - q - .5) * SP, 11) * 1.5)) * turned : 0; };
             if (a1 - a0 > 2) {
-                lay("void", a0 + 180, a1 + 180, sV, wV, lV, bV, .07);
-                lay("gold", a0, a1, sG, wG, lG, bG, .11);
-                lay("void", a0 + 180, a1 + 180, sV, wV, (a) => lV(a) * top(a), (a) => bV(a) * top(a), .07);
+                ribbon("void", a0 + 180, a1 + 180, sV, wV, lV, bV, .07);
+                ribbon("gold", a0, a1, sG, wG, lG, bG, .11);
+                if (top) ribbon("void", a0 + 180, a1 + 180, sV, wV, (a) => lV(a) * top(a), (a) => bV(a) * top(a), .07);
             }
             // the strand she takes up: gold silk from her token to the knot
-            for (let i = 0; i < N; i++) {
-                const h = S.hot[i]; if (h < .02 || !opening) continue;
-                const pts = [], len = cl(h * 1.4), r0 = TK + 5, r1 = kr[i] - 25;
+            for (const { a, r, h } of knots) {
+                if (h < .02 || !opening) continue;
+                const pts = [], len = cl(h * 1.4), r0 = TK + 5, r1 = r - 25 * big;
                 for (let s = 0; s <= 1.0001; s += .05) {
-                    const r = r0 + (r1 - r0) * s * len, off = 2.6 * Math.sin(s * Math.PI) * Math.sin(s * Math.PI * 2 - t * 2.4), [x, y] = P(r, ka[i] + off * 57.3 / r);
+                    const q = r0 + (r1 - r0) * s * len, off = 2.6 * Math.sin(s * Math.PI) * Math.sin(s * Math.PI * 2 - t * 2.4), [x, y] = P(q, a + off * 57.3 / q);
                     pts.push([x, y, s * .4, 3.6 * (.5 + .5 * Math.sin(s * Math.PI)), 1.25 * h * Math.min(1, s * 6, (1 - s) * 8 + .2), .5 * h]);
                 }
                 E.draw("gold", pts, t * .22);
@@ -539,37 +504,27 @@ export class Braid {
 
         // ---- light layer (Y): crisp strokes, bloomed onto the canvas afterwards
         toWheel(Y); Y.lineCap = "round"; Y.lineJoin = "round";
-        const [g0, g1] = span(0), [v0, v1] = span(180);
         if (!E) {
-        Y.lineWidth = 7; Y.strokeStyle = conic(Y, a => voidB(a) * .14, VIO); Y.stroke(pathFor(v0, v1, sV));
-        Y.lineWidth = 10; Y.strokeStyle = conic(Y, a => goldB(a) * .3, GOLD); Y.stroke(pathFor(g0, g1, sG));
-        Y.lineWidth = 5.6; Y.strokeStyle = conic(Y, a => voidB(a) * .7, RIM); Y.stroke(pathFor(v0, v1, sV));
-        Y.lineWidth = .7; Y.strokeStyle = conic(Y, a => voidB(a) * .4, RIM); Y.stroke(pathFor(v0, v1, fV));
-        // gold: body, then white-hot core, then a loose fibre that twists round it
-        Y.lineWidth = 2.6; Y.strokeStyle = conic(Y, a => goldB(a) * .8, GOLD); Y.stroke(pathFor(g0, g1, sG));
-        Y.lineWidth = 1.1; Y.strokeStyle = conic(Y, a => goldB(a) * 1.25, GOLD_HI); Y.stroke(pathFor(g0, g1, sG));
-        Y.lineWidth = .7; Y.strokeStyle = conic(Y, a => goldB(a) * .5, GOLD_HI); Y.stroke(pathFor(g0, g1, fG));
+            const v = (a) => voidL(a) * mask(a), d = (a) => goldL(a) * mask(a);
+            Y.lineWidth = 7; Y.strokeStyle = conic(Y, a => v(a) * .14, VIO); Y.stroke(pathFor(a0 + 180, a1 + 180, sV));
+            Y.lineWidth = 10; Y.strokeStyle = conic(Y, a => d(a) * .3, GOLD); Y.stroke(pathFor(a0, a1, sG));
+            Y.lineWidth = 5.6; Y.strokeStyle = conic(Y, a => v(a) * .7, RIM); Y.stroke(pathFor(a0 + 180, a1 + 180, sV));
+            Y.lineWidth = 2.6; Y.strokeStyle = conic(Y, a => d(a) * .8, GOLD); Y.stroke(pathFor(a0, a1, sG));
+            Y.lineWidth = 1.1; Y.strokeStyle = conic(Y, a => d(a) * 1.25, GOLD_HI); Y.stroke(pathFor(a0, a1, sG));
         }
-        Y.lineWidth = 1.2; Y.strokeStyle = conic(Y, a => (E ? .5 : .75) * gGl(a) * dimAt(a) * knot(a) * gW, GLINT); Y.stroke(pathFor(g0, g1, sG));
-        // the free crossings between actions: a pinpoint where the strings cross
-        for (const c of mids) {
-            if (c < g0 || c > g1) continue;
-            const [x, y] = P(rc(c), c);
-            bead(Y, x, y, .22 * gW * grow * dimAt(c), .42);
-        }
+        Y.lineWidth = 1.2; Y.strokeStyle = conic(Y, a => (E ? .5 : .75) * gGl(a) * dimAt(a) * mask(a) * gW, GLINT); Y.stroke(pathFor(a0, a1, sG));
         // her strings: from her token to each knot, faint and fine; the one she takes up draws taut, and select flashes it
         {
-            const Be = S.burst ? (Q ? 1e5 : T - S.burst.t0) : 1e9;
-            for (let i = 0; i < N; i++) {
-                const [x1, y1] = P(kr[i] - 22, ka[i]), [x0, y0] = P(TK + 3, ka[i]);
-                if (kr[i] - 22 <= TK + 4) continue;
-                const h = S.hot[i], nb = Math.max(S.hot[(i + 1) % N], S.hot[(i + N - 1) % N]), tug = S.burst && S.burst.i === i ? Math.exp(-Be / 300) : 0;
-                const vib = thr && thr.i === i && thrE > 200 && !Q ? 2 * Math.sin(2 * Math.PI * (thrE - 200) / 62) * Math.exp(-(thrE - 200) / 140) : 0;
-                const castGlow = opening ? .35 * (1 - cl((el - i * 30 - 380) / 300)) : 0;
-                const al = (.26 + castGlow) * (opening ? cl((el - i * 30) / 60) : 1 - reel) * (F && F.i !== i ? 1 - .5 * fanP : 1) + .5 * h + .8 * tug;
-                const cut = dis(w.petals[i]);
-                string(Y, x0, y0, x1, y1, 2.2 * (1 + .8 * nb) * (1 - h) * (1 - tug), vib, .75 + .7 * Math.max(h, tug), cut ? COLD : mix(GOLD, GOLD_HI, Math.max(h, tug) * .7), cl(al) * (cut ? .6 : 1));
-            }
+            const Be = S.burst ? (Q ? 1e5 : T - S.burst.t0) : 1e9, faint = lay.dense ? .16 : .26;
+            knots.forEach((q, i) => {
+                const end = q.r - 22 * big;
+                if (end <= TK + 4) return;
+                const [x1, y1] = P(end, q.a), [x0, y0] = P(TK + 3, q.a), h = q.h, tug = S.burst && S.burst.i === i ? Math.exp(-Be / 300) : 0;
+                const vib = thr && thr.i === i && thrE > 160 && !Q ? 2 * Math.sin(2 * Math.PI * (thrE - 160) / 62) * Math.exp(-(thrE - 160) / 140) : 0;
+                const flung = blooming ? .35 * (1 - cl((el - i * 22 - 340) / 300)) : 0;
+                const al = (faint + flung) * (blooming ? cl((el - i * 22) / 60) : O ? q.o : 1 - reel) + .5 * h + .8 * tug, cut = dis(C.buttons[i]);
+                string(Y, x0, y0, x1, y1, 2.2 * (1 - h) * (1 - tug), vib, .75 + .7 * Math.max(h, tug), cut ? COLD : mix(GOLD, GOLD_HI, Math.max(h, tug) * .7), cl(al) * (cut ? .6 : 1));
+            });
         }
         // knots: a nest of her silk round each action, its painted glyph inside. They go on top of the bloom (late), so they stay crisp
         const late = [], nestV = sprite("nest-void"), nestG = sprite("nest-gold");
@@ -579,172 +534,79 @@ export class Braid {
             spin(X, nestV, x, y, size, turn, o * (1 - .8 * lt) * (off ? .3 : .68));
             if (!off) spin(X, nestG, x, y, size * (.9 + .14 * lt), turn * 1.3 + lt * .6, o * lt);
         };
-        for (let i = 0; i < N; i++) {
-            const a = i * SP, [x, y] = pos(i), h = S.hot[i], o = ign(i), dm = dimAt(a), cur = F && F.i === i ? fanP : 0, btn = w.petals[i];
-            if (o <= 0) continue;
-            const off = dis(btn), lt = Math.max(h, cur * .7);
-            if (lt > .02 && (off || !nestG)) { Y.lineWidth = 1; Y.strokeStyle = rgba(off ? COLD : GOLD_HI, lt * .5); Y.beginPath(); Y.arc(x, y, 25 + 2 * ease.back(h) * h, 0, Math.PI * 2); Y.stroke(); }
-            if (o > 0 && o < 1 && opening) { Y.lineWidth = 1; Y.strokeStyle = rgba(GOLD_HI, (1 - o) * .7); Y.beginPath(); Y.arc(x, y, 12 + 14 * o, 0, Math.PI * 2); Y.stroke(); }
-            const dn = S.deny.get(btn), dd = dn && T - dn < 700 ? 1 - (T - dn) / 700 : 0;
-            if (dd > 0) { Y.lineWidth = 1; Y.setLineDash([4, 4]); Y.strokeStyle = rgba(COLD, .7 * dd); Y.beginPath(); Y.arc(x, y, 24, 0, Math.PI * 2); Y.stroke(); Y.setLineDash([]); }
-            const pop = .8 + .2 * ease.back(o), s = 47 * pop * (1 + .12 * h), oo = o * dm * (btn?.classList.contains("is-dim") && !off ? .7 : 1);
+        const ringed = (x, y, r, col, lw = 1, from = 0, to = Math.PI * 2) => { Y.lineWidth = lw; Y.strokeStyle = col; Y.beginPath(); Y.arc(x, y, r, from, to); Y.stroke(); };
+        for (const [ring, list, scale] of [[O, ghosts, (O?.level.lay.size ?? 47) / 47], [C, knots, big]]) list.forEach((q, i) => {
+            if (q.o <= .005) return;
+            const item = ring.items[i], btn = ring.buttons[i], [x, y] = P(q.r, q.a), off = !!item.disabled || dis(btn), { o, h } = q, rim = 25 * scale;
+            if (ring === C) {
+                if (h > .02 && (off || !nestG)) ringed(x, y, rim + 2 * h, rgba(off ? COLD : GOLD_HI, h * .5));
+                if (o < 1 && opening) ringed(x, y, (12 + 14 * o) * scale, rgba(GOLD_HI, (1 - o) * .7));
+                const dn = S.deny.get(btn), dd = dn && T - dn < 700 ? 1 - (T - dn) / 700 : 0;
+                if (dd > 0) { Y.setLineDash([4, 4]); ringed(x, y, 24 * scale, rgba(COLD, .7 * dd)); Y.setLineDash([]); }
+                // a choice or a toggle taken: a ring of her light opens from it
+                const fl = S.flash?.btn === btn ? cl((Q ? 1e5 : T - S.flash.t0) / 420) : 1;
+                if (fl < 1) ringed(x, y, rim + 18 * ease.out(fl), rgba(GOLD_HI, (1 - fl) * .9), 2);
+            }
+            // switched on: a gold clasp stays round it
+            if (item.pressed && !off) ringed(x, y, 23 * scale, rgba(GOLD, .8 * o), 1.6);
+            if (item.recent) bead(Y, x - 17 * scale, y - 17 * scale, .6 * o, .5);
+            const pop = .8 + .2 * ease.back(o), s = 47 * scale * pop * (1 + .12 * h), oo = o * (item.dim && !off ? .6 : 1) * (1 - .18 * anyHot * (1 - h));
             // each nest kindles gold as it arrives, then cools to violet
-            const kin = opening && !Q ? Math.sin(cl((el - 200 - i * 45) / 620) * Math.PI) * .85 : 0;
-            late.push(() => { nest(x, y, 78 * pop * (1 + .06 * h), i, oo, Math.max(lt, kin), off); drawArt(X, items[i], x, y, s, oo, off ? h : lt, { cold: off, round: 19 }); });
-        }
+            late.push(() => { nest(x, y, 78 * scale * pop * (1 + .06 * h), i, oo, Math.max(h, q.kin ?? 0), off); drawArt(X, item, x, y, s, oo, h, { cold: off, round: 19 * scale * (1 + .1 * h) }); });
+        });
         // hover: a twisted thread runs from her to the knot, a gold bead along it
-        for (let i = 0; i < N; i++) {
-            const h = S.hot[i]; if (h < .02 || !opening) continue;
-            const a = ka[i], len = cl(h * 1.4), Rk = kr[i];
+        knots.forEach(({ a, r, h }, i) => {
+            if (h < .02 || !opening) return;
+            const len = cl(h * 1.4), run = r - 25 * big - TK - 4;
             Y.beginPath();
             for (let s = 0; s <= len + 1e-6; s += .04) {
-                const r = TK + 4 + (Rk - 25 - TK - 4) * s, off = -4.5 * Math.sin(s * Math.PI) * Math.cos(s * Math.PI * 2 + t * 3);
-                const [x, y] = P(r, a + off * 60 / r); s ? Y.lineTo(x, y) : Y.moveTo(x, y);
+                const q = TK + 4 + run * s, off = -4.5 * Math.sin(s * Math.PI) * Math.cos(s * Math.PI * 2 + t * 3);
+                const [x, y] = P(q, a + off * 60 / q); s ? Y.lineTo(x, y) : Y.moveTo(x, y);
             }
             Y.lineWidth = E ? .8 : 1.2; Y.strokeStyle = rgba(RIM, h * .6); Y.stroke();
             if (S.thr?.i === i) {
-                const s = cl((Q ? 1e5 : T - S.thr.t0) / 200);
-                if (s < 1) for (let q = 0; q < 7; q++) { const u = ease.inOut(s) - q * .045; if (u < 0) break; const [x, y] = P(TK + 4 + (Rk - 25 - TK - 4) * u, a); bead(Y, x, y, (1 - q / 7) * .95, 1.5 - q * .15); }
+                const s = cl((Q ? 1e5 : T - S.thr.t0) / 160);
+                if (s < 1) for (let q = 0; q < 7; q++) { const u = ease.inOut(s) - q * .045; if (u < 0) break; const [x, y] = P(TK + 4 + run * u, a); bead(Y, x, y, (1 - q / 7) * .95, 1.5 - q * .15); }
             }
-        }
-
-        // ---- a group's finer braid, blooming out from its knot
-        for (const fan of [O, F]) {
-            if (!fan || !fan.at.length) continue;
-            const closing = fan === O, R2 = fan.r;
-            const p = (closing ? 1 - ease.in(cl((T - O.closing) / 300)) : fanP) * (closing && fan.gone ? 1 - cl((T - fan.gone) / 220) : 1);
-            const a0 = fan.i * SP, first = fan.at[0], lastA = fan.at[fan.at.length - 1], st = fan.step || 30;
-            const lo = first - st * .7, hi = lastA + st * .7, half = Math.max(a0 - lo, hi - a0) * p;
-            const from = Math.max(lo, a0 - half), to = Math.min(hi, a0 + half);
-            const nearest = (a) => { let best = 0, bd = Infinity; fan.at.forEach((b, j) => { const d = Math.abs(a - b); if (d < bd) { bd = d; best = j; } }); return best; };
-            const fr = (a) => { const j = nearest(a); return fan.kids[j]?.disabled && Math.abs(a - fan.at[j]) < st * .6 ? g(a - fan.at[j], 5) : 0; };
-            const den = (a) => { const j = nearest(a), d = S.deny.get(fan.buttons[j]); return d && T - d < 700 ? g(a - fan.at[j], 6) * (1 - (T - d) / 700) : 0; };
-            const ftight = (a) => 1 - .6 * fan.hot.reduce((s, h, j) => s + h * g(a - fan.at[j], st * .6), 0);
-            const end = (a) => cl(Math.min(a - lo, hi - a) / (st * .7));
-            // the strands cross at every seed: half a turn from one seed to the next, however far apart they sit
-            const phase = (a) => {
-                const at = fan.at, n = at.length;
-                if (a <= at[0]) return Math.PI * (a - at[0]) / st;
-                for (let j = 0; j < n - 1; j++) if (a <= at[j + 1]) return Math.PI * (j + (a - at[j]) / (at[j + 1] - at[j] || st));
-                return Math.PI * (n - 1 + (a - at[n - 1]) / st);
-            };
-            const sr = (sgn) => (a) => R2 + sgn * 6.5 * p * end(a) * ftight(a) * Math.sin(phase(a)) + fr(a) * 8 * sgn;
-            const fknot = (a) => 1 - .9 * g(a - fan.at[nearest(a)], 4.2);
-            const fhot = (a) => fan.hot.reduce((s, h, j) => s + h * g(a - fan.at[j], st * .55), 0);
-            const srG = sr(1), srV = sr(-1);
-            const fbv = (a, base) => base * (.5 * (gW + vW)) * p * end(a) * (1 - .75 * fr(a)) * fknot(a);
-            const fb = (a, base) => (base * (.5 * (gW + vW)) * p * end(a) * (1 - .75 * fr(a)) + 1.1 * fhot(a) * p) * fknot(a);
-            if (E && to - from > 1) {
-                const strip = (kind, rf, w, light, body, sp) => {
-                    const pts = [];
-                    for (let a = from; ; a = Math.min(to, a + 1)) { const [x, y] = P(rf(a), a); pts.push([x, y, a / 360 * 16, w * (.4 + .6 * end(a)) * (1 + .25 * fhot(a)), light(a), body(a)]); if (a >= to) break; }
-                    E.draw(kind, pts, t * sp);
-                };
-                const fclear = (a) => sst(cl((Math.abs(a - fan.at[nearest(a)]) * R2 / 57.3 - 13) / 12)), lift = (a) => fclear(a) / Math.max(.1, fknot(a));
-                const bd = (a) => p * end(a) * fclear(a) * (1 - .7 * fr(a));
-                strip("void", srV, 7.5, (a) => fbv(a, 1.05) * lift(a), bd, .09); strip("gold", srG, 6, (a) => Math.min(1.5, fb(a, .85) * lift(a)), (a) => .8 * bd(a), .13);
-                for (const [kind, sgn] of [["void", -1], ["gold", 1]]) {
-                    const pts = [], len = cl(p * 1.6), r0 = R + 30, r1 = R2 - 10;
-                    for (let s = 0; s <= 1.0001; s += .04) {
-                        const r = r0 + (r1 - r0) * s * len, off = sgn * 5 * Math.sin(s * Math.PI * 2 + t * .5) * Math.sin(s * Math.PI), [x, y] = P(r, a0 + off * 57.3 / r);
-                        pts.push([x, y, s * 1.2, 5 * (.4 + .6 * Math.sin(s * Math.PI)), (kind === "gold" ? .95 : 1.2) * p * Math.min(1, s * 5, (1 - s) * 5), .7 * p * Math.min(1, s * 5, (1 - s) * 5)]);
-                    }
-                    E.draw(kind, pts, t * .2);
-                }
-            }
-            if (!E) {
-            Y.lineWidth = 6; Y.strokeStyle = conic(Y, a => fbv(a, .1), VIO, a0); Y.stroke(pathFor(from, to, srV, .8));
-            Y.lineWidth = 4.4; Y.strokeStyle = conic(Y, a => fbv(a, .34) + .12 * fhot(a) * fknot(a) * p, RIM, a0); Y.stroke(pathFor(from, to, srV, .8));
-            }
-            fan._sr = srV; fan._from = from; fan._to = to; fan._core = (a) => .95 * p * end(a) * fknot(a); fan._a0 = a0;
-            if (!E) {
-            Y.lineWidth = 1.8; Y.strokeStyle = conic(Y, a => fb(a, .5), GOLD, a0); Y.stroke(pathFor(from, to, srG, .8));
-            Y.lineWidth = .9; Y.strokeStyle = conic(Y, a => fb(a, .95), GOLD_HI, a0); Y.stroke(pathFor(from, to, srG, .8));
-            }
-            // cold, frayed threads where a thing can't be done
-            const frl = (a) => R2 + fr(a) * 10 * Math.sin(rad(a * 7) + t * .6);
-            Y.setLineDash([6, 5]); Y.lineWidth = 1; Y.strokeStyle = conic(Y, a => fr(a) * .35 * p + den(a) * .7, [127, 139, 158], a0); Y.stroke(pathFor(from, to, frl, .6)); Y.setLineDash([]);
-            // twin tendrils from the group's knot out to the braid
-            if (!E) for (const sgn of [1, -1]) {
-                Y.beginPath();
-                for (let s = 0; s <= cl(p * 1.6) + 1e-6; s += .05) {
-                    const r = R + 26 + (R2 - 8 - R - 26) * s, off = sgn * 4 * Math.sin(s * Math.PI * 2);
-                    const [x, y] = P(r, a0 + off * 57 / r); s ? Y.lineTo(x, y) : Y.moveTo(x, y);
-                }
-                Y.lineWidth = .9; Y.strokeStyle = sgn > 0 ? rgba(GOLD_HI, .5 * p) : rgba(VIO_HI, .5 * p); Y.stroke();
-            }
-            fan._o = [];
-            fan.kids.forEach((kid, j) => {
-                const a = fan.at[j], b = fan.buttons[j], dn0 = S.deny.get(b), shk = !closing && !Q && dn0 && T - dn0 < 180 ? 3 * Math.sin((T - dn0) / 18) : 0;
-                const [x0, y0] = P(R2, a), x = x0 + shk * Math.cos(rad(a)), y = y0 + shk * Math.sin(rad(a));
-                const hid = b?.classList.contains("is-hidden") ? .16 : 1;
-                const o = cl((half - Math.abs(a - a0)) / 10) * (closing ? p : 1) * hid, h = fan.hot[j], off = !!kid.disabled;
-                fan._o[j] = o;
-                if (o <= 0) return;
-                const dd = !closing && dn0 && T - dn0 < 700 ? 1 - (T - dn0) / 700 : 0;
-                X.save(); toWheel(X);
-                const e = X.createRadialGradient(x, y, 0, x, y, 22); e.addColorStop(0, rgba(INK, .55 * o)); e.addColorStop(.6, rgba(INK, .36 * o)); e.addColorStop(1, "rgba(8,2,14,0)");
-                X.fillStyle = e; X.beginPath(); X.arc(x, y, 22, 0, Math.PI * 2); X.fill(); X.restore();
-                Y.lineWidth = .9; Y.strokeStyle = off ? rgba(COLD, o * (.25 * h + .6 * dd * Math.abs(Math.sin(T / 40)))) : rgba(mix(VIO_HI, GOLD_HI, h), o * .6 * h);
-                Y.beginPath(); Y.arc(x, y, 17 + 1.5 * h, 0, Math.PI * 2); Y.stroke();
-                if (b?.getAttribute("aria-pressed") === "true" && !off) { Y.lineWidth = 1.2; Y.strokeStyle = rgba(GOLD, .55 * o); Y.beginPath(); Y.arc(x, y, 17, rad(-90 - 50), rad(-90 + 50)); Y.stroke(); }
-                if (kid.recent) bead(Y, x - 13, y - 13, .55 * o, .45);
-                late.push(() => { const oo = o * (kid.dim && !off ? .6 : 1); nest(x, y, 66 * (1 + .06 * h), j + fan.i, oo * .85, h, off); drawArt(X, kid, x, y, 40 * (1 + .12 * h), oo, h, { cold: off }); });
-                if (o > .99 && !closing && fan.thr?.j === j) {
-                    const s2 = cl((T - fan.thr.t0) / 300);
-                    if (s2 < 1) { Y.lineWidth = 1.2; Y.strokeStyle = rgba(GOLD_HI, (1 - s2) * .8); Y.beginPath(); Y.arc(x, y, 17 + 12 * s2, 0, Math.PI * 2); Y.stroke(); }
-                }
-                // a choice or a toggle taken: a ring of her light opens from it
-                if (S.flash?.btn === b) {
-                    const s3 = cl((Q ? 1e5 : T - S.flash.t0) / 420);
-                    if (s3 < 1) { Y.lineWidth = 2; Y.strokeStyle = rgba(GOLD_HI, (1 - s3) * .9); Y.beginPath(); Y.arc(x, y, 17 + 20 * ease.out(s3), 0, Math.PI * 2); Y.stroke(); }
-                }
-            });
-        }
+        });
 
         // ---- a hold: a rose ring sweeps round what is held; full means done
         {
-            const held = new Set(root.querySelectorAll(".holding"));
+            const held = new Set(C.buttons.filter(b => b.classList.contains("holding")));
             for (const b of S.holds.keys()) if (!held.has(b)) S.holds.delete(b);
             for (const b of held) {
                 if (!S.holds.has(b)) S.holds.set(b, T);
                 busy = true;
-                const p = cl((T - S.holds.get(b)) / HOLD_MS);
-                let x = 0, y = 0, r = TK + 8;
-                const i = w.petals.indexOf(b), j = F ? F.buttons.indexOf(b) : -1;
-                if (i >= 0) { [x, y] = pos(i); r = 28; } else if (j >= 0) { [x, y] = P(F.r, F.at[j]); r = 22; }
-                Y.lineWidth = 1; Y.strokeStyle = rgba(ROSE, .25); Y.beginPath(); Y.arc(x, y, r, 0, Math.PI * 2); Y.stroke();
-                Y.lineWidth = 2.2; Y.strokeStyle = rgba(ROSE, .95); Y.beginPath(); Y.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); Y.stroke();
+                const p = cl((T - S.holds.get(b)) / HOLD_MS), q = knots[C.buttons.indexOf(b)], [x, y] = P(q.r, q.a), r = 28 * big;
+                ringed(x, y, r, rgba(ROSE, .25)); ringed(x, y, r, rgba(ROSE, .95), 2.4, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2);
             }
         }
 
         // ---- select: six comets each run a sixth of the braid and dive into her, then a soft gold bloom, then her flower
         if (S.burst) {
-            const e = Q ? 1e5 : T - S.burst.t0, s = cl(e / 245), s2 = cl((e - 210) / 155), s3 = cl((e - 300) / 180);
-            if (s2 < 1 && e < 400) for (let c = 0; c < 6; c++) {
-                const a = S.burst.a + c * 60 + 60 * ease.inOut(s), rIn = s2 > 0 ? R - (R - TK) * ease.in(s2) : null;
+            const e = Q ? 1e5 : T - S.burst.t0, s = cl(e / 200), s2 = cl((e - 170) / 130), s3 = cl((e - 240) / 160);
+            if (s2 < 1 && e < 330) for (let c = 0; c < 6; c++) {
+                const a = S.burst.a + c * 60 + 60 * ease.inOut(s), rIn = s2 > 0 ? base - (base - TK) * ease.in(s2) : null;
                 for (let q = 0; q < 12; q++) {
                     const aa = a - (s2 > 0 ? 0 : q * 1.5), r = rIn != null ? rIn + q * 3.5 : sG(aa), [x, y] = P(r, aa);
                     bead(Y, x, y, (1 - q / 12) * (1 - s2 * .5) * .8, 1.3 - q / 12);
                 }
             }
             if (E && s3 > 0 && e < 1000) {
-                const u3 = cl((e - 300) / 620);   // the painted bloom opens from her like a skirt of light, and thins away
+                const u3 = cl((e - 240) / 420);   // the painted bloom opens from her like a skirt of light, and thins away
                 late.push(() => { X.globalCompositeOperation = "lighter"; spin(X, sprite("bloom"), 0, 0, TK / .27 * 2 * (.96 + .2 * ease.out(u3)), .9 * ease.out(u3), Math.min(1, u3 * 6) * (1 - u3) ** 1.5 * .78); X.globalCompositeOperation = "source-over"; });
             } else if (s3 > 0 && s3 < 1) { const gr = Y.createRadialGradient(0, 0, TK, 0, 0, TK + 34); gr.addColorStop(0, rgba(GOLD, .55 * (1 - s3))); gr.addColorStop(1, rgba(GOLD, 0)); Y.fillStyle = gr; Y.beginPath(); Y.arc(0, 0, TK + 34, 0, Math.PI * 2); Y.arc(0, 0, TK, 0, Math.PI * 2, true); Y.fill(); }
-            const u = cl((e - 280) / 250), fo = 1 - cl((e - 520) / 300);
+            const u = cl((e - 220) / 180), fo = 1 - cl((e - 400) / 200);
             if (u > 0 && !Q) flower(Y, 0, -TK - 10, 7.5 * ease.back(u), .85 * fo);
             if (e > 1000) S.burst = null;
         }
         // her: a thin HP thread hugging the token, warmer when the hub is pointed at
         const sub = w.subject ?? {};
         if (sub.hpMax) {
-            const f = cl((sub.hp ?? 0) / sub.hpMax), fl = S.burst ? Math.sin(cl(((Q ? 1e5 : T - S.burst.t0) - 300) / 210) * Math.PI) : 0;
-            Y.lineWidth = 1.4 + .6 * fl; Y.strokeStyle = rgba(f <= .34 ? [236, 140, 140] : GOLD, (.45 + .4 * S.hub + .3 * fl) * grow); Y.beginPath(); Y.arc(0, 0, TK + 4, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); Y.stroke();
-            Y.lineWidth = 1; Y.strokeStyle = rgba(VIO_HI, .22 * grow); Y.beginPath(); Y.arc(0, 0, TK + 4, -Math.PI / 2 + f * Math.PI * 2, Math.PI * 1.5); Y.stroke();
-        } else if (S.hub > .01) {
-            Y.lineWidth = 1.2; Y.strokeStyle = rgba(GOLD, .6 * S.hub * grow); Y.beginPath(); Y.arc(0, 0, TK + 4, 0, Math.PI * 2); Y.stroke();
-        }
+            const f = cl((sub.hp ?? 0) / sub.hpMax), fl = S.burst ? Math.sin(cl(((Q ? 1e5 : T - S.burst.t0) - 240) / 210) * Math.PI) : 0;
+            ringed(0, 0, TK + 4, rgba(f <= .34 ? [236, 140, 140] : GOLD, (.45 + .4 * S.hub + .3 * fl) * grow), 1.4 + .6 * fl + .6 * S.hub, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2);
+            ringed(0, 0, TK + 4, rgba(VIO_HI, .22 * grow), 1, -Math.PI / 2 + f * Math.PI * 2, Math.PI * 1.5);
+        } else if (S.hub > .01) ringed(0, 0, TK + 4, rgba(GOLD, .6 * S.hub * grow), 1.2);
 
         // ---- bloom: a wide soft halo and a tighter one from small blurred copies of the light layer, then the crisp light
         X.setTransform(1, 0, 0, 1, 0, 0);
@@ -758,93 +620,24 @@ export class Braid {
         }
         X.globalAlpha = 1; X.drawImage(G, 0, 0);
         X.globalCompositeOperation = "source-over";
-
-        // ---- the void strand's dark core, and gold laid back over it at alternate crossings: a woven braid
         toWheel(X); X.lineCap = "round";
-        if (!E) {
-        X.lineWidth = 10; X.strokeStyle = conic(X, a => .3 * grow * near(a, VO, 6.5), INK); X.stroke(pathFor(v0, v1, sV));
-        X.lineWidth = 6.5; X.strokeStyle = conic(X, a => .7 * grow * near(a, VO, 4.5), INK); X.stroke(pathFor(v0, v1, sV));
-        X.lineWidth = 3.8; X.strokeStyle = conic(X, a => .92 * grow * knot(a), [42, 13, 69]); X.stroke(pathFor(v0, v1, sV));
-        X.lineWidth = 2.6; X.strokeStyle = conic(X, a => .95 * grow * knot(a) * dimAt(a), VCORE); X.stroke(pathFor(v0, v1, sV));
-        X.lineWidth = 8.5; X.strokeStyle = conic(X, q => .3 * grow * near(q, GO, 5.5), INK); X.stroke(pathFor(g0, g1, sG));
-        X.lineWidth = 5.5; X.strokeStyle = conic(X, q => .75 * grow * near(q, GO, 4), INK); X.stroke(pathFor(g0, g1, sG));
-        X.globalCompositeOperation = "lighter";
-        const m = (q) => sst(cl(near(q, GO, 8) * 1.4));
-        X.lineWidth = 2.6; X.strokeStyle = conic(X, q => goldB(q) * .8 * m(q), GOLD); X.stroke(pathFor(g0, g1, sG));
-        X.lineWidth = 1.2; X.strokeStyle = conic(X, q => goldB(q) * 1.2 * m(q), GOLD_HI); X.stroke(pathFor(g0, g1, sG));
-        // the void's lavender sheen, caught on the outer curve of each twist
-        X.lineWidth = .8; X.strokeStyle = conic(X, a => .5 * voidB(a) * Math.max(0, -Math.sin(rad(N * a))) ** 2 * (1 - near(a, GO, 6)), [206, 180, 246]); X.stroke(pathFor(v0, v1, (a) => sV(a) + 1));
-        X.globalCompositeOperation = "source-over";
-        for (const fan of [O, F]) {
-            if (!fan?._sr) continue;
-            X.lineWidth = 2.8; X.strokeStyle = conic(X, fan._core, [30, 9, 50], fan._a0); X.stroke(pathFor(fan._from, fan._to, fan._sr, .8));
-        }
-
-        }
         for (const f of late) f();
 
-        // ---- words: set on the arc outside the braid, level at the sides
-        const tipLines = (item, h, font) => {
-            const [note, tone] = w._note(item);
-            if (!note) return [];
-            const col = tone === "why" ? WHY_TXT : tone === "warn" ? WARN_TXT : TIP_TXT;
-            return wrap(note, font, .3).map(s => [s, font, rgba(col, h * h * .95), .3, 0]);
-        };
-        for (let i = 0; i < N; i++) {
-            const it = items[i], o = ign(i), h = S.hot[i], cur = F && F.i === i, btn = w.petals[i], off = dis(btn);
-            if (o <= 0) continue;
-            const lt = Math.max(h, cur ? fanP : 0);
-            // with a group open, its own name moves under her token, and the rest step back
-            X.globalAlpha = o * (F ? (cur ? 1 - fanP : 1 - .45 * fanP) : 1 - .4 * anyHot * (1 - h));
-            if (X.globalAlpha <= .005) continue;
-            const col = off ? rgba(COLD_TXT, .95) : rgba(mix(btn?.classList.contains("is-dim") ? [184, 176, 198] : LAV_TXT, GOLD_HI, lt), .92 + .08 * lt);
-            const lines = [[caps(it.label), mainFont(h), col, 1.6, off ? 0 : lt]];
-            if (h > .02 && !F) lines.push(...tipLines(it, h, F_TIP));
-            label(X, lines, kr[i] + 46, ka[i], Math.abs(Math.sin(rad(i * SP))) > .62);
-            X.globalAlpha = 1;
-        }
-        // her inscription under her token: whose wheel and her HP, the hub when pointed at, or the open group
+        // ---- her inscription under her token: whose wheel and her HP, the open group, or what a click on her does
         {
             X.globalAlpha = grow;
-            const hub = S.hub > .5, grp = F ? items[F.i] : null;
+            const hub = S.hub > .5, group = C.level.parent, item = w.hubBtn._rwItem;
             const hp = sub.hpMax ? ` · ${sub.hp ?? 0}/${sub.hpMax}` : "";
-            const txt = hub ? caps(w.hub.label) : grp ? caps(grp.label) : `${caps(w.title)}${hp}`;
-            const font = `600 12px ${SERIF}`, fill = hub || grp ? rgba(GOLD_HI, 1) : "rgba(236,226,244,.95)", glow = hub ? S.hub : grp ? fanP * .6 : 0;
+            const txt = hub ? caps(item.label) : group ? caps(C.level.title) : `${caps(w.title)}${hp}`;
+            const font = `600 12px ${SERIF}`, fill = hub || group ? rgba(GOLD_HI, 1) : "rgba(236,226,244,.95)", glow = hub ? S.hub : group ? turned * .6 : 0;
             if (textW(txt, font, 1.4) < 2.1 * (TK + 16)) arcText(X, txt, TK + 16, 180, font, fill, 1.4, glow);
-            else if (!hub && !grp && hp) {   // a long name: her HP goes under it, so neither reaches the nests at the sides
+            else if (!hub && !group && hp) {   // a long name: her HP goes under it, so neither reaches the nests at the sides
                 let size = 12; while (size > 9 && textW(caps(w.title), `600 ${size}px ${SERIF}`, .8) > 2 * TK + 22) size -= .5;
                 flatAt(X, [[caps(w.title), `600 ${size}px ${SERIF}`, fill, .8, 0], [`${sub.hp ?? 0}/${sub.hpMax}`, `600 11px ${SERIF}`, fill, .8, 0]], 0, TK + 13, "center");
             } else flatAt(X, [[txt, font, fill, 1.4, glow]], 0, TK + 17, "center");
-            // and under it, while the token is pointed at, what the hub does (what the wheel is about is in the caption)
-            const line = hub ? [w.hub.tip, "0"].filter(Boolean).join(" · ") : "";
-            const la = S.hub;
-            if (line && la > .01) {
-                const lf = `italic 400 12px ${SERIF}`;
-                const ls = wrap(line, lf, .2, 2.6 * TK + 60, 2);
-                flatAt(X, ls.map(s => [s, lf, rgba(hub ? WARN_TXT : [210, 200, 226], .85 * la), .2, 0]), 0, TK + 33, "center");
-            }
+            if (item.tip && S.hub > .01) flatAt(X, [[item.tip, `italic 400 12px ${SERIF}`, rgba(WARN_TXT, .85 * S.hub), .2, 0]], 0, TK + 33, "center");
             X.globalAlpha = 1;
         }
-        for (const fan of [O, F]) {
-            if (!fan?._o) continue;
-            const mh = Math.max(0, ...fan.hot);
-            fan.kids.forEach((kid, j) => {
-                const o = fan._o[j] ?? 0; if (o <= .005) return;
-                const h = fan.hot[j], off = !!kid.disabled;
-                // alternate outside and inside rows, so every name has room on its arc
-                const a = fan.at[j], lvl = Math.abs(Math.sin(rad(a))) > .5, row = lvl ? 0 : j % 2;
-                // the neighbours of the one she points at step back, so its lines have room
-                const nb = fan.hover >= 0 && Math.abs(fan.hover - j) === 1 ? .3 : 1;
-                X.globalAlpha = o * (fan === O ? .6 : 1) * (1 - (1 - nb) * mh);
-                const lines = [[caps(kid.label), seedFont(h), off ? rgba(COLD_TXT, .95) : rgba(mix(kid.dim ? [184, 176, 198] : LAV_TXT, GOLD_HI, h), .92 + .08 * h), 1.1, off ? 0 : h]];
-                // a short reason stays in sight; a long one, and every tip, when she points at it
-                const [note] = w._note(kid);
-                if (off && note && note.length <= 30 && h <= .05) lines.push([note, F_TIP, rgba(WHY_TXT, .9), .2, 0]);
-                else if (h > .05) lines.push(...tipLines(kid, h, F_TIP));
-                label(X, lines, fan.r + 34 + row * 22, a, lvl);
-                X.globalAlpha = 1;
-            });
-        }
-        return !Q || busy || (S.phase === "close");
+        return !Q || busy || S.phase === "close";
     }
 }

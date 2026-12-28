@@ -554,8 +554,10 @@ function selectChains(t){
   onCancel:stopAim
  });
 }
+// Elouise's command wheel opens right beside Nova, and the pointer sweeps across her to aim it.
+const wheelOpen=()=>!!document.querySelector(".elouise-radial");
 function open(t){
- if(aim||liveOffer||!canvas.ready||!t?.visible||masked.has(t.mesh)||casting(t.document)||!ready(t.document)||!owns(t.document,game.user))return;
+ if(wheelOpen()||aim||liveOffer||!canvas.ready||!t?.visible||masked.has(t.mesh)||casting(t.document)||!ready(t.document)||!owns(t.document,game.user))return;
  if(menuToken===t&&menu?.element.isConnected)return;
  close();menuToken=t;
  const hp=t.actor.system.attributes.hp,state=mark(t.document);
@@ -607,6 +609,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(liveOffer)answer
 document.addEventListener("contextmenu",e=>{if(aim||liveOffer){if(liveOffer)answer(liveOffer.event.type==="waiting"?{cancel:true}:{point:null});stopAim();e.preventDefault();e.stopImmediatePropagation();}},true);
 function paint(ms){
  frame=requestAnimationFrame(paint);if(!canvas.ready)return;
+ if(menu&&wheelOpen())close();
  const tokens=canvas.tokens.placeables.filter(t=>t.visible&&(ready(t.document)||isPlaying(t.id)));
  if(!tokens.length&&liveOffer?.event.type!=="offer"){hud?.remove();hud=null;stopAim();close();return;}
  if(!hud){hud=document.createElement("canvas");hud.style.cssText="position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:5";document.body.append(hud);}
