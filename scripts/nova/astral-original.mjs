@@ -8,7 +8,7 @@
 //   release   the chains let go and slide back into the cracks
 import {chainLook,recolour} from "./chain-look.mjs";
 const SETTING="astralChainsQuality";
-let ID="",S=null,stage=null,floor=null,loading=null,refused=false,began=0,scale=1;
+let ID="",S=null,stage=null,floor=null,bands=null,loading=null,refused=false,began=0,scale=1;
 const bonds=new Map(),casts=new Map(),shifted=[];
 const seconds=()=>performance.now()/1000;
 
@@ -49,32 +49,48 @@ let shapes=null;
 export function prepareRifts(){
  if(stage||refused||level()==="simple")return Promise.resolve();
  return loading??=(async()=>{
-  let made=null,under=null;
+  let made=null,under=null,wraps=null;
   try{
-   const [mod,F,sh]=await Promise.all([import("./rift-stage.mjs"),import("./rift-floor.mjs"),shapes??=shapesOf()]);S=mod;
+   const [mod,F,B,sh]=await Promise.all([import("./rift-stage.mjs"),import("./rift-floor.mjs"),import("./star-bands.mjs"),shapes??=shapesOf()]);S=mod;
    const quality=level();if(quality==="simple"||!canvas.app?.renderer)return;
    if(canvas.app.renderer.context.webGLVersion!==2)throw Error("WebGL 2 is needed");
-   made=S.createStage({shapes:sh,quality});under=F.createFloor(canvas.app.renderer,sh,quality);
+   made=S.createStage({shapes:sh,quality});under=F.createFloor(canvas.app.renderer,sh,quality);wraps=B.createBands(canvas.app.renderer);
    made.el.addEventListener("webglcontextlost",()=>{if(stage===made)give("the graphics card took its memory back");});
-   await Promise.all([made.warm(),under.warm()]);
+   await Promise.all([made.warm(),under.warm(),wraps.warm()]);
    if(made.lost)throw Error("a shader did not compile");
-   if(level()!==quality){made.dispose();under.dispose();return;}
-   stage=made;floor=under;
-  }catch(e){try{under?.dispose();made?.dispose();}catch{}refused=true;console.warn("Astral Chains | 3D is not available here; using the simple drawing.",e);}
+   if(level()!==quality){made.dispose();under.dispose();wraps.dispose();return;}
+   stage=made;floor=under;bands=wraps;
+  }catch(e){try{under?.dispose();wraps?.dispose();made?.dispose();}catch{}refused=true;console.warn("Astral Chains | 3D is not available here; using the simple drawing.",e);}
   finally{loading=null;}
  })();
 }
-function shut(){settle();for(const b of bonds.values())b.gone=true;bonds.clear();casts.clear();const s=stage,f=floor;stage=floor=null;try{f?.dispose();}catch{}try{s?.dispose();}catch{}}
+function shut(){settle();for(const b of bonds.values())b.gone=true;bonds.clear();casts.clear();const s=stage,f=floor,w=bands;stage=floor=bands=null;try{f?.dispose();w?.dispose();}catch{}try{s?.dispose();}catch{}}
 function give(why){refused=true;console.warn("Astral Chains | using the simple drawing: "+why+".");shut();}
-export function stopRifts(){settle();bonds.clear();casts.clear();floor?.hide();}
+export function stopRifts(){settle();bonds.clear();casts.clear();clear();}
+function clear(){floor?.hide();bands?.show([]);}
 
 /* ---- where the cracks open ---- */
 const grid=()=>canvas.dimensions?.size??canvas.grid.size;
 const centre=t=>{const g=grid();return {x:t.center.x/g,y:-t.center.y/g,r:Math.max(t.w,t.h)/2/g};};
 const gap=(a,b)=>Math.abs(((a-b)%TAU+TAU*1.5)%TAU-Math.PI);
 const number=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return h%997;};
+/** Cracks that meet beneath one creature, where the ground opens. */
+function layBelow(b,room){
+ const {x,y,r}=b,n=Math.min(room,3),out=[];
+ for(let j=0;j<n;j++){const a=TAU*(j/n+S.hash(b.seed)/3)+.35*(S.hash(b.seed+j)-.5);out.push({j,a,x:x+Math.cos(a)*r*.86,y:y+Math.sin(a)*r*.86,len:.16+.78*r,rot:a,v:(b.seed+j*2)%5,seed:b.seed%89+j*5,dir:j%2?-1:1,delay:.06*j,turn:4});}
+ b.dir=-Math.PI/2+.5*(S.hash(b.seed+9)-.5);b.rifts=out;b.at={x,y};
+}
+/** How far the ground is open beneath it, 0 to 1: for the cast, again whenever it fights the bands, and when it is let go. */
+function pitOf(b,m){
+ const {ph}=S,B=b.beats,t=m.t;let k=b.loud?ph(B.open,B.open+.45,t)*(1-ph(B.lock+.62,B.lock+1.12,t)):0;
+ if(m.fail>=0)k=Math.max(k,.80*ph(.25,.75,m.fail)*(1-ph(FAIL_HIT+.40,FAIL_HIT+.80,m.fail)));
+ if(m.win>=0)k=Math.max(k,.80*ph(.25,.75,m.win)*(1-ph(WIN_BURST+.35,WIN_BURST+.95,m.win)));
+ if(m.free>=0)k=Math.max(k,.85*ph(0,.25,m.free)*(1-ph(.75,1.15,m.free)));
+ return k;
+}
 /** Cracks round one creature: spread out, and clear of the other creatures and of each other. */
 function lay(b,room){
+ b.below=chainLook().chains==="rising";if(b.below)return layBelow(b,room);
  const {x,y,r}=b,{hash}=S,n=Math.min(room,3),d=r*1.28+.50,len=Math.min(2,.28+.62*r),out=[];
  const others=canvas.tokens.placeables.filter(t=>t.id!==b.id&&t.visible).map(centre);
  const near=[...bonds.values()].filter(o=>o!==b).flatMap(o=>o.rifts);
@@ -138,7 +154,7 @@ export function holdRifts(held){
   if(held.has(b.id)){
    b.last=t;
    // Moved by the GM or by another effect: the cracks close and open again where it stands now.
-   const p=centre(b.token);if(!b.act&&age>b.beats.lock+.5&&Math.hypot(p.x-b.at.x,p.y-b.at.y)>.55){letGo(b.id);}
+   const p=centre(b.token);if(!b.act&&age>b.beats.lock+.5&&Math.hypot(p.x-b.at.x,p.y-b.at.y)>(b.below?.01:.55)){if(b.below){for(const o of b.rifts){o.x+=p.x-b.at.x;o.y+=p.y-b.at.y;}b.at=p;}else letGo(b.id);}
   }else if(!b.act&&(b.last?t-b.last>.7:age>b.beats.lock+4)){ended||=!!b.last&&seenHere(b);letGo(b.id);}   // time for the message that says how it ended
  }
  for(const id of held)if(!bonds.has(id))bind(id,QUIET,t,false);
@@ -162,12 +178,17 @@ function moment(b){
  return m;
 }
 const B0=b=>b.act.at;
+/** The bands bite: how hard they squeeze the creature at this moment, 0 to 1. Then comes a tug towards the crack that holds most. */
+const TUG=.20,bite=x=>x<=0?0:x<.09?x/.09:Math.exp(-(x-.09)*4.2)*(1+.35*Math.sin((x-.09)*17));
+const grip=(b,m)=>b.act&&m.win>=0?0:Math.min(1,(b.loud||m.lock!==b.beats.lock?bite(m.t-m.lock+.05):0)+(m.fail>=0?.9*bite(m.fail-FAIL_HIT+.03):0));
+const tug=(b,m)=>{const one=x=>x<=0?0:Math.exp(-x*5.5)*Math.sin(Math.min(x*17,x*13+.6));return b.loud&&m.win<0&&m.free<0?one(m.t-b.beats.lock-TUG):0;};
 const pullOf=(b,r,m)=>{if(m.win>WIN_BURST+.05)return 0;const h=Math.max(0,m.haul),k=Math.max(0,-Math.cos(r.a-b.dir));return Math.min(1,h*(.35+1.5*k)*1.15);};
 function drawRift(s,b,r,m){
- const {V3,lin,ph,back,bump,out,hash,rnd,spin,ZR}=S,{t}=m,T=b.beats.open+r.delay,G=m.gone(r.j),st=pullOf(b,r,m),snap=m.win>=0?m.snap(r.j)+b.act.at:1e9;
- const gr=out(lin(T,T+.42,t))*(1-ph(G+.16,G+.55,t)),pop=back(lin(T+.24,T+.66,t)),shut=1-ph(G,G+.3,t)**1.5;
+ const {V3,lin,ph,back,bump,out,hash,rnd,spin,ZR}=S,{t}=m,T=b.beats.open+r.delay,G=b.below?1e9:m.gone(r.j),pit=b.below?pitOf(b,m):1,st=pullOf(b,r,m),snap=m.win>=0?m.snap(r.j)+b.act.at:1e9;
+ if(pit<=.01){r.slot=-1;return;}
+ const gr=ph(0,.5,pit)*out(lin(T,T+.42,t))*(1-ph(G+.16,G+.55,t)),pop=back(lin(T+.24,T+.66,t)),shut=1-ph(G,G+.3,t)**1.5;
  const jolt=.22*Math.max(0,ring(t,m.lock,3.2,5))*(b.loud?1:.3)+(m.fail>=0?.3*Math.max(0,ring(m.fail,FAIL_HIT,3.2,5)):0)+.4*Math.max(0,ring(t,snap,3,5));
- const o=Math.max(0,pop*shut*(.86+.05*Math.sin(t*1.9+r.seed*2)+.26*st+jolt)),far=(.62*ph(T+.1,T+.7,t)+.2*st+.04*Math.sin(t*1.3+r.seed))*(1-ph(G+.1,G+.5,t));
+ const o=Math.max(0,pit*pop*shut*(.86+.05*Math.sin(t*1.9+r.seed*2)+.26*st+jolt)),far=pit*(.62*ph(T+.1,T+.7,t)+.2*st+.04*Math.sin(t*1.3+r.seed))*(1-ph(G+.1,G+.5,t));
  const fl=Math.max(bump(T+.18,T+.5,t)*.45*(b.loud?1:.4),bump(G+.2,G+.62,t)*1.2,.45*bump(snap,snap+.25,t));
  r.slot=gr<=0&&fl<=0?-1:s.rift(r.x,r.y,r.rot,r.len*(1+.05*st),r.v,o,gr,far,st+.5*fl,fl);
  if(r.slot<0)return;
@@ -182,9 +203,9 @@ function drawRift(s,b,r,m){
  // splinters of the room, knocked loose, hanging, then drawn back in
  const N=r.len>1?17:10;
  for(let i=0;i<N;i++){
-  const h=hash(i*3+r.seed*17),q=hash(i*7+r.seed*5),k=(q-.5)*2.1,z=i&1?1:-1,f=out(lin(T+.26+.1*h,T+.9+.25*h,t)),e=ph(G+.02+.1*h,G+.34,t);if(f<=0||e>=1)continue;
-  const d=(.2+.62*h)*f*(1-e)*(1+.12*st),up=ZR+.1+(1.1*bump(T+.26,T+1.1,t)*h+.16+.42*hash(i+9))*f*(1-e)+.045*Math.sin(t*1.2+i*2);
-  s.put(s.glass,V3(r.x+(ux*k*.95-uy*z*d)*r.len,r.y+(uy*k*.95+ux*z*d)*r.len,up),spin(rnd(i+r.seed*9),(hash(i+4)-.5)*1.5+(1-f)*7+e*6+.22*Math.sin(t*.7+i)+st*.12*Math.sin(t*43+i)),r.len*(.045+.105*hash(i*5+r.seed)**1.6)*Math.min(1,f*4)*(1-e*.7),.12*bump(T+.26,T+.8,t)+.35*e);
+  const h=hash(i*3+r.seed*17),q=hash(i*7+r.seed*5),k=(q-.5)*2.1,z=i&1?1:-1,f=out(lin(T+.26+.1*h,T+.9+.25*h,t)),e=Math.max(ph(G+.02+.1*h,G+.34,t),1-pit);if(f<=0||e>=1)continue;
+  const d=(.2+.62*h)*f*(1-e)*(1+.12*st),qx=r.x+(ux*k*.95-uy*z*d)*r.len,qy=r.y+(uy*k*.95+ux*z*d)*r.len;if(b.below&&Math.hypot(qx-b.px,qy-b.py)<b.r*1.15)continue;const up=ZR+.1+(1.1*bump(T+.26,T+1.1,t)*h+.16+.42*hash(i+9))*f*(1-e)+.045*Math.sin(t*1.2+i*2);
+  s.put(s.glass,V3(qx,qy,up),spin(rnd(i+r.seed*9),(hash(i+4)-.5)*1.5+(1-f)*7+e*6+.22*Math.sin(t*.7+i)+st*.12*Math.sin(t*43+i)),r.len*(.045+.105*hash(i*5+r.seed)**1.6)*Math.min(1,f*4)*(1-e*.7),.12*bump(T+.26,T+.8,t)+.35*e);
  }
  for(let i=0;i<14;i++){const u=(t*(.22+.25*hash(i+r.seed))+hash(i*3+r.seed))%1,k=(hash(i*5+r.seed)-.5)*1.5;s.glow(V3(r.x+ux*k*r.len*.8+(hash(i+2)-.5)*u*.7*r.len,r.y+uy*k*r.len*.8+(hash(i+6)-.5)*u*.7*r.len,ZR+u*1.5),.022+.03*hash(i),i%3?VIO:WHT,1.5*Math.sin(Math.PI*u)*o);}
  if(fl>.02)s.flare(p.clone().add(V3(0,0,.2)),r.len*(.8+1.2*fl),WHT,.22*fl,r.rot);
@@ -244,12 +265,28 @@ function drawChain(s,b,r,m){
  r.sp??=X[46].clone();
  if(k<.8){s.sparks(r.sp,k/.8+.001,34,1.5,r.seed*51,[VIO,WHT,ICE],.055);s.flare(r.sp,1.4*(1-lin(0,.3,k))**2+.01,WHT,.6);if(k<.6)s.wave(r.sp.x,r.sp.y,k*3,.1*(1-k/.6));}
 }
+/** The same moment for the bands of night sky: star-bands.mjs draws them, and their sparks are added here. */
+function drawBands(s,b,m,effect){
+ const {V3,lin,ph,sat,bump,ZR}=S,{t}=m,L=b.beats.lock,hit=m.fail-FAIL_HIT,over=m.win>=0?lin(WIN_BURST,WIN_BURST+.55,m.win):m.free>=0?ph(.1,.8,m.free):0,list=[];
+ const tight=(hit>0?1.5*ph(0,.08,hit)*(1-ph(.4,.9,hit)):0)+2.2*grip(b,m),shut=ph(L-.08,L+.08,t),pit=b.below?pitOf(b,m):0;
+ for(const r of b.rifts){
+  const t0=b.beats.out+.6*r.delay,sn=m.snap(r.j),k=m.win-sn,st=k>0?0:pullOf(b,r,m),go=lin(t0,L-.44,t),free=m.free>=0?ph(.08,.75,m.free):0,back=k>0?ph(0,.62,k):free;
+  const loose=.95-.60*ph(L-.46,L-.16,t)-.35*lin(L-.13,L+.01,t)**2+(k>0?1.1*S.out(lin(0,.5,k)):0)+free*.7,tip=go*go*(3-2*go)*(1-back);
+  if(["stardust","lightning"].includes(effect)&&r.slot>=0)r.path=route(s,b,r,t,{loose:0,tight:0,st,hum:0,swing:0});
+  const out_=b.below?1.22*b.r:0;list.push({x:out_?b.x+Math.cos(r.a)*out_:r.x,y:out_?b.y+Math.sin(r.a)*out_:r.y,from:b.below?1-ph(.12,.60,pit):0,tip,loose,tight,strain:sat(st*1.1+.55*bump(m.lock+TUG-.06,m.lock+TUG+.30,t)*(b.loud?1:0)),heat:sat(.55*bump(m.lock-.06,m.lock+.5,t)*(b.loud?1:.2)+(hit>-.04?.8*bump(-.04,.5,hit):0)+.5*st+(k>0?.8*(1-back):0)),seed:r.seed});
+  if(go>0&&go<1&&b.loud)s.sparks(V3(r.x,r.y,ZR+.1),lin(t0,t0+.8,t),16,r.len*1.2,r.seed*13,[VIO,ICE],.03);
+  if(k>0&&k<.8){const p=V3(b.px+Math.cos(r.a)*b.r*.95,b.py+Math.sin(r.a)*b.r*.95,.4);s.sparks(p,k/.8+.001,30,1.3*(.5+b.r),r.seed*51,[VIO,WHT,ICE],.05);s.flare(p,1.1*(1-lin(0,.3,k))**2+.01,WHT,.5);}
+ }
+ if(!list.some(q=>q.tip>.01)&&over>=1)return null;
+ return {bands:list,pit,pitAt:[(b.x-b.px)/b.r,(b.py-b.y)/b.r],sink:ph(b.beats.out,L,t)*(1-over)*(.85+.15*Math.sin(t*1.6)+.5*bump(m.lock-.1,m.lock+.5,t)),flash:Math.max(b.loud?bump(m.lock-.08,m.lock+.55,t):0,hit>-.05?bump(-.05,.6,hit):0,.45*m.quake,m.win>0?bump(WIN_BURST-.35,WIN_BURST+.2,m.win):0),
+  hub:shut*(1-over)*(1+.55*bump(m.lock-.1,m.lock+.3,t)+.10*Math.sin(t*2.1)+.35*m.quake*Math.abs(Math.sin(t*31))*.5)*(m.win>0?1+.5*bump(WIN_BURST-.3,WIN_BURST+.4,m.win):1)};
+}
 function drawBody(s,b,m){
  const {V3,lin,bump,out}=S,{t}=m,p=V3(b.px,b.py,b.r*.5),loud=b.loud||m.lock!==b.beats.lock;
  s.mask(b.px,b.py,b.r*1.28+.50+Math.min(2,.28+.62*b.r)*.8);
  const im=lin(m.lock-.03,m.lock+.65,t);
  if(loud){
-  if(im>0&&im<1){s.sparks(p,im,46,b.r*1.8,b.seed%50*41,[VIO,WHT],.045);s.flare(p,b.r*2.2*(1-im)**2,WHT,.28);s.wave(b.x,b.y,im*3*b.r+.1,.15*b.r*(1-im));}
+  if(im>0&&im<1){s.sparks(p,im,46,b.r*1.8,b.seed%50*41,[VIO,WHT],.045);if(chainLook().chains==="original")s.flare(p,b.r*2.2*(1-im)**2,WHT,.28);s.wave(b.x,b.y,im*3*b.r+.1,.15*b.r*(1-im));}
   s.pull(b.x,b.y,b.r*1.9,b.r*.34*bump(m.lock-.22,m.lock+.2,t));s.lamp(b.px,b.py,1.3+b.r*.5,"#8a5cff",4*b.r*bump(m.lock-.05,m.lock+.4,t));
  }
  const h=Math.max(0,m.haul),dx=Math.cos(b.dir),dy=Math.sin(b.dir),k=.6+.4*b.r;
@@ -315,30 +352,35 @@ let was="",skip=false;
 const seenHere=b=>!b.token.destroyed&&b.token.visible;
 /** The chains and the floor for the picture that is about to be drawn. */
 function picture(){
- if(!bonds.size&&!casts.size){floor.hide();return;}
- const v=view(),look=chainLook(),key=[v.x,v.y,v.unit,v.w,v.h,v.dpr,look.colour,look.effect].join(),live=[...bonds.values()].filter(seenHere);
+ if(!bonds.size&&!casts.size){clear();return;}
+ const v=view(),look=chainLook(),key=[v.x,v.y,v.unit,v.w,v.h,v.dpr,look.colour,look.effect,look.chains].join(),live=[...bonds.values()].filter(seenHere);
  const busy=casts.size||live.some(b=>b.act||seconds()-b.born<b.beats.lock+1);
  // Chains that only hold are drawn at half the rate, unless the map is being moved.
  skip=!skip;if(!busy&&skip&&key===was)return;was=key;
  if(!began)began=seconds();
  const t=seconds()-began,g=grid();v.colour=recolour(look);
+ const sky=["bands","rising"].includes(look.chains),wrapped=[];
  const f=stage.frame(t,v,()=>{
   for(const c of casts.values())drawCast(stage,c);
+  for(const b of live)if(b.below!==(look.chains==="rising"))lay(b,b.rifts.length);
   const all=live.map(b=>[b,moment(b)]);
   for(const [b,m] of all){const s=shiftOf(b,m);b.px=b.x+s.x;b.py=b.y-s.y;}
   for(const [b,m] of all)for(const r of b.rifts)drawRift(stage,b,r,m);
-  for(const [b,m] of all){for(const r of b.rifts)drawChain(stage,b,r,m);drawBody(stage,b,m);drawExtra(stage,b,m,look.effect);}
+  for(const [b,m] of all){if(sky)wrapped.push([b,drawBands(stage,b,m,look.effect)]);else for(const r of b.rifts)drawChain(stage,b,r,m);drawBody(stage,b,m);drawExtra(stage,b,m,look.effect);}
  },scale);
- if(!f){floor.hide();return;}
+ if(!f){clear();return;}
  // Under everyone who stands near it, on whatever height: nobody's picture may be bent.
  let low=Infinity;const bodies=[];
  for(const q of canvas.tokens.placeables){if(!q.visible)continue;const c=centre(q);if(c.x+c.r<f.box[0]||c.x-c.r>f.box[2]||c.y+c.r<f.box[1]||c.y-c.r>f.box[3])continue;low=Math.min(low,q.document.elevation??0);const b=bonds.get(q.id);bodies.push([b?.px??c.x,b?.py??c.y,c.r,0]);}
  floor.set({f,el:stage.el,grid:g,elevation:Number.isFinite(low)?low:0,t,colour:v.colour,dark:S.ph(.1,.65,darkness()),bodies:bodies.slice(0,16)});
+ const lift=f.cam.z/(f.cam.z-S.ZR),seen=(x,y)=>[f.cam.x+(x-f.cam.x)*lift,f.cam.y+(y-f.cam.y)*lift];   // the cracks stand a little above the floor
+ bands.show(wrapped.filter(([,d])=>d).map(([b,d])=>[b.id,{...d,x:b.px,y:-b.py,r:b.r,grid:g,elevation:Number.isFinite(low)?low:0,t,pal:look.pal,bands:d.bands.map(q=>{const [x,y]=seen(q.x,q.y);return {...q,x:x-b.px,y:b.py-y};})}]));
 }
 function after(){settle();pace();}
 /** How far a struggling creature's picture is off its square, in squares, y down, and how it is turned. */
 function shiftOf(b,m){
  const t=m.t,sh=.028*m.quake*b.r*2,far=.85*m.haul*Math.min(1.4,.45+.55*b.r),lock=b.loud?ring(t,m.lock,7,9)*.05*b.r:0;
+ if(["bands","rising"].includes(chainLook().chains)){const g=grip(b,m),q=.17*(.5+b.r)*tug(b,m);return {x:Math.cos(b.dir)*(far-q)+Math.sin(t*67)*sh,y:-Math.sin(b.dir)*(far-q)-Math.cos(t*73)*sh,turn:-.05*Math.sin(t*21)*m.quake+.1*m.haul*Math.sin(t*3.1)-.05*tug(b,m)*(b.seed%2?1:-1),wide:(1-.13*g)*(b.below?1-.09*tug(b,m):1),tall:(1+.045*g)*(b.below?1-.09*tug(b,m):1)};}
  return {x:Math.cos(b.dir)*far+Math.sin(t*67)*sh+lock,y:-Math.sin(b.dir)*far-Math.cos(t*73)*sh-lock*.6,turn:-.05*Math.sin(t*21)*m.quake+.1*m.haul*Math.sin(t*3.1)};
 }
 /** Nothing here may ever stop Foundry's own clock. */
@@ -347,19 +389,19 @@ const safely=f=>()=>{try{f();}catch(e){console.error("Astral Chains |",e);give("
  *  settle() puts them back as soon as they have been drawn. Nothing else ever sees them moved. */
 function before(){
  settle();if(stage?.lost){give("the graphics card took its memory back");return;}
- if(!riftsReady()||!canvas.ready){floor?.hide();return;}
+ if(!riftsReady()||!canvas.ready){clear();return;}
  const g=grid();
  for(const b of bonds.values()){
   if(!seenHere(b))continue;
   const p=centre(b.token);if(!b.act||b.act.kind==="renew"){b.x=p.x;b.y=p.y;}b.r=p.r;
   const mesh=b.token.mesh;if(!mesh||mesh.destroyed)continue;
-  const s=shiftOf(b,moment(b));if(!s.x&&!s.y&&!s.turn)continue;
-  shifted.push({mesh,x:mesh.position.x,y:mesh.position.y,r:mesh.rotation});
-  mesh.position.set(mesh.position.x+s.x*g,mesh.position.y+s.y*g);mesh.rotation+=s.turn;
+  const s=shiftOf(b,moment(b));if(!s.x&&!s.y&&!s.turn&&(s.wide??1)===1)continue;
+  shifted.push({mesh,x:mesh.position.x,y:mesh.position.y,r:mesh.rotation,sx:mesh.scale.x,sy:mesh.scale.y});
+  mesh.position.set(mesh.position.x+s.x*g,mesh.position.y+s.y*g);mesh.rotation+=s.turn;if(s.wide)mesh.scale.set(mesh.scale.x*s.wide,mesh.scale.y*s.tall);
  }
  picture();
 }
-function settle(){for(const {mesh,x,y,r} of shifted.splice(0))if(!mesh.destroyed){mesh.position.set(x,y);mesh.rotation=r;}}
+function settle(){for(const {mesh,x,y,r,sx,sy} of shifted.splice(0))if(!mesh.destroyed){mesh.position.set(x,y);mesh.rotation=r;mesh.scale.set(sx,sy);}}
 
 /* ---- keeping up ---- */
 let last=0,usual=17,now_=17,slow=0;

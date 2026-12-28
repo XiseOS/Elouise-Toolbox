@@ -26,7 +26,7 @@ export const COLOURS=Object.freeze({
  prism:{name:"Prism (slowly drifts through every colour)",through:["rose","dusk","sunfire","emerald","aurora","frost","sapphire","amethyst"]}
 });
 export const CRACK_KINDS=Object.freeze({sharp:{name:"Sharp tears",kind:0},shattered:{name:"Shattered floor",kind:1},both:{name:"Both together",kind:2}});
-export const CHAIN_STYLES=Object.freeze({original:{name:"Original (crystal chains, shattered space)",style:-1},space:{name:"Space (see-through)",style:0},light:{name:"Solid light",style:1}});
+export const CHAIN_STYLES=Object.freeze({original:{name:"Original (crystal chains, shattered space)",style:-1},bands:{name:"Starlight bands (held by a black hole)",style:-1},rising:{name:"Starlight bands from below (the ground opens, then closes)",style:-1},space:{name:"Space (see-through)",style:0},light:{name:"Solid light",style:1}});
 /** What else goes on round a creature while the original chains hold it. */
 export const EFFECTS=Object.freeze({none:{name:"None"},stardust:{name:"Stardust (streams along the chains)"},comets:{name:"Comets (circle the creature)"},lightning:{name:"Lightning (jumps from chain to chain)"},gravity:{name:"Gravity (space falls in, stones float)"},constellation:{name:"Constellation (turning stars, joined)"},nebula:{name:"Nebula (mist curls round it)"}});
 const START={colour:"original",cracks:"both",chains:"original",effect:"none"},CHOICES={colour:COLOURS,cracks:CRACK_KINDS,chains:CHAIN_STYLES,effect:EFFECTS};
@@ -63,7 +63,7 @@ export function initLook(moduleId,onChange){
  ID=moduleId;told=onChange;
  const names=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,v.name]));
  const all=" Everyone at the table sees the last choice made.",add=(k,name,hint)=>game.settings.register(ID,KEYS[k],{name,hint:hint+all,scope:"client",config:true,type:String,default:START[k],choices:names(CHOICES[k]),onChange:changed});
- add("chains","Astral Chains style","The original crystal chains out of shattered space, chains you can see space through, or chains of solid light.");
+ add("chains","Astral Chains style","The original crystal chains out of shattered space, three bands of night sky fastened by a small black hole, the same bands out of a hole that opens beneath the creature and closes again, chains you can see space through, or chains of solid light.");
  add("colour","Astral Chains colour","The colour of Nova's chains and the cracks they come from. The Simple animation keeps its own violet.");
  add("effect","Astral Chains extra effect","Something more round a creature while the original chains hold it. The other styles do not use this.");
  add("cracks","Astral Chains cracks","For the space and light styles: sharp tears full of streaming light, a shattered floor with a nebula beneath it, or both. The original keeps its own cracks.");

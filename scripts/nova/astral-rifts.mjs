@@ -5,7 +5,7 @@ import * as original from "./astral-original.mjs";
 import * as space from "./astral-space.mjs";
 const SETTING="astralChainsQuality",VOLUME="chainVolume";
 let ID="",one=original,running=false;
-const chosen=()=>chainLook().chains==="original"?original:space;
+const chosen=()=>["original","bands","rising"].includes(chainLook().chains)?original:space;
 export function initRifts(moduleId){
  ID=moduleId;original.init(ID);space.init(ID);
  game.settings.register(ID,SETTING,{name:"Astral Chains animation",hint:"How finely the cracks in space and their chains are drawn on this computer. Choose a lower level if it struggles. Simple is the flat version.",scope:"client",config:true,type:String,default:"high",
