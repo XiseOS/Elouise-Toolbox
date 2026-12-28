@@ -29,7 +29,7 @@ export const CRACK_KINDS=Object.freeze({sharp:{name:"Sharp tears",kind:0},shatte
 export const CHAIN_STYLES=Object.freeze({original:{name:"Original (crystal chains, shattered space)",style:-1},bands:{name:"Starlight bands (held by a black hole)",style:-1},rising:{name:"Starlight bands from below (the ground opens, then closes)",style:-1},space:{name:"Space (see-through)",style:0},light:{name:"Solid light",style:1}});
 /** What else goes on round a creature while the original chains hold it. */
 export const EFFECTS=Object.freeze({none:{name:"None"},stardust:{name:"Stardust (streams along the chains)"},comets:{name:"Comets (circle the creature)"},lightning:{name:"Lightning (jumps from chain to chain)"},gravity:{name:"Gravity (space falls in, stones float)"},constellation:{name:"Constellation (turning stars, joined)"},nebula:{name:"Nebula (mist curls round it)"}});
-const START={colour:"original",cracks:"both",chains:"original",effect:"none"},CHOICES={colour:COLOURS,cracks:CRACK_KINDS,chains:CHAIN_STYLES,effect:EFFECTS};
+const START={colour:"original",cracks:"both",chains:"rising",effect:"none"},CHOICES={colour:COLOURS,cracks:CRACK_KINDS,chains:CHAIN_STYLES,effect:EFFECTS};
 const known=l=>Object.fromEntries(Object.keys(START).map(k=>[k,Object.hasOwn(CHOICES[k],l?.[k])?l[k]:START[k]]));
 /** The seven colours at this moment. */
 function palette(id){

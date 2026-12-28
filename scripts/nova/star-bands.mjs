@@ -12,7 +12,7 @@ precision highp float;uniform mat3 projectionMatrix,translationMatrix;uniform fl
 void main(){p=aVertexPosition*uHalf;gl_Position=vec4((projectionMatrix*translationMatrix*vec3(p,1.)).xy,0.,1.);}`;
 const FRAG=`#version 300 es
 precision highp float;precision highp int;
-in vec2 p;out vec4 o;uniform float uT,uFront,uSink,uFlash,uPit;uniform vec2 uPitAt;uniform vec3 uFrom;uniform vec4 uLie[3],uRun[3],uWay[3],uFeel[3],uHub;uniform vec3 uDark,uCold,uMain,uHeart,uLight;
+in vec2 p;out vec4 o;uniform float uT,uFront,uSink,uFlash,uPit;uniform float uGlow;uniform vec4 uBody[12];uniform vec2 uPitAt;uniform vec3 uFrom;uniform vec4 uLie[3],uRun[3],uWay[3],uFeel[3],uHub;uniform vec3 uDark,uCold,uMain,uHeart,uLight;
 #define TAU 6.2831853
 float px;float g(float x){return exp(-x*x);}float sat_(float x){return clamp(x,0.,1.);}
 float h1(vec2 q){q=fract(q*vec2(123.34,456.21));q+=dot(q,q+45.32);return fract(q.x*q.y);}
@@ -77,7 +77,7 @@ void sink(){
  float k=ns(c*2.1+vec2(uT*.13,3.))+.5*ns(c*4.7-uT*.21),e=r-(1.02+.34*k),fold=g(e/.17),out_=smoothstep(2.2,1.2,r);
  cover(uDark*.8,uSink*out_*(.62*fold+.35*g((e-.14)/.30)));
  vec3 tone=mix(uCold,uMain,ns(c*1.7+7.));float bits=smoothstep(.35,.8,ns(c*3.3+vec2(uT*.3,9.)));
- shine(uSink*out_*(mix(tone,uLight,.25)*g((e-.03)/max(.030,px))*bits*.42+tone*(.34*g((e-.05)/.10)*bits+.13*g((e-.2)/.28))));
+ shine(uSink*out_*(mix(tone,uLight,.25)*g((e-.03)/max(.034,px))*bits*.24+tone*(.34*g((e-.05)/.10)*bits+.13*g((e-.2)/.28))));
  for(int i=0;i<2;i++){float N=i==0?46.:27.,u=(a/TAU+.5+.02*r)*N,id=mod(floor(u),N),h=h1(vec2(id,3.+float(i))),t=fract(uT*(.20+.25*h)+h*7.),R=mix(2.05,1.08,t*t),x=(fract(u)-.3-.4*h)*TAU/N*r;
   shine(uSink*mix(tone,uLight,.5)*g(x/max(.0065,px*.8))*smoothstep(R-.01,R+.02,r)*smoothstep(R+.10+.22*h,R,r)*sin(3.14159*t)*step(.38,h)*.9);}
 }
@@ -94,20 +94,22 @@ void clasp(){
  shine(mix(hot,uLight,.45)*g((ring-.135)/.026)*swirl*step(0.,q.y)*1.35);
  shine(uLight*uFlash*.9*g(r/.11)+tone*uFlash*g((r-.30-.2*(1.-uFlash))/.03));
 }
-void main(){px=length(vec2(dFdx(p.x),dFdy(p.x)))*.75;o=vec4(0.);if(uFront<.5){pit();sink();}bands();if(uFront>.5)clasp();o=min(o,1.);if(o.a<.002)discard;}`;
+void main(){px=length(vec2(dFdx(p.x),dFdy(p.x)))*.75;o=vec4(0.);if(uFront<.5){pit();sink();}bands();if(uFront>.5)clasp();o=min(o,1.);
+ if(uGlow>0.){float k=uGlow;for(int i=0;i<12;i++){vec4 b=uBody[i];if(b.z>0.)k*=smoothstep(b.z*.90,b.z*1.02,length(p-b.xy));}o*=k;}if(o.a<.002)discard;}`;
 export function createBands(renderer){
  const program=PIXI.Program.from(VERT,FRAG,"astral-star-bands"),views=new Map(),F=n=>new Float32Array(n);
  const rect=new PIXI.Geometry().addAttribute("aVertexPosition",new PIXI.Buffer(new Float32Array([-1,-1,1,-1,-1,1,1,1]),true,false),2);
  class View{
   constructor(){
-   this.u={uT:0,uHalf:2,uSink:0,uFlash:0,uPit:0,uPitAt:F(2),uFrom:F(3),uLie:F(12),uRun:F(12),uWay:F(12),uFeel:F(12),uHub:F(4),uDark:F(3),uCold:F(3),uMain:F(3),uHeart:F(3),uLight:F(3)};
+   this.u={uT:0,uHalf:2,uSink:0,uFlash:0,uPit:0,uGlow:0,uBody:F(48),uPitAt:F(2),uFrom:F(3),uLie:F(12),uRun:F(12),uWay:F(12),uFeel:F(12),uHub:F(4),uDark:F(3),uCold:F(3),uMain:F(3),uHeart:F(3),uLight:F(3)};
    const mesh=front=>still(new PIXI.Mesh(rect,new PIXI.Shader(program,{...this.u,uFront:front}),undefined,PIXI.DRAW_MODES.TRIANGLE_STRIP));
-   this.under=mesh(0);this.over=mesh(1);this.back=this.front=null;
+   this.under=mesh(0);this.over=mesh(1);this.shine=mesh(0);   // shine: what lies under the token once more, round everybody, where the scene is dark
+   this.back=this.front=null;
   }
   /** d: {x,y,r in squares (y down), grid, elevation, t, pal, sink, flash, hub, bands:[{x,y the crack, tip 0..1, loose, tight, strain, heat, seed}]} */
   set(d){
    if(!this.back||this.back.destroyed||this.back.parent!==canvas.primary||this.back.elevation!==d.elevation){const b=still(primaryLayer(d.elevation));b.sort=1;b.addChild(this.under);if(this.back&&!this.back.destroyed){this.back.parent?.removeChild(this.back);this.back.destroy();}this.back=b;}
-   if(!this.front||this.front.destroyed||!this.front.parent){this.front=still(frontLayer(false));this.front.addChild(this.over);}
+   if(!this.front||this.front.destroyed||!this.front.parent){this.front=still(frontLayer(false));this.front.addChild(this.shine,this.over);}
    for(const c of [this.back,this.front]){c.position.set(d.x*d.grid,d.y*d.grid);c.scale.set(d.r*d.grid);c.visible=true;}
    const u=this.u,slim=.66+.34*Math.max(0,Math.min(1,(d.r-.45)/.55));let half=2.3;   // finer on smaller creatures
    u.uRun.fill(0);
@@ -120,9 +122,10 @@ export function createBands(renderer){
     half=Math.max(half,Math.abs(wx)+.3,Math.abs(wy)+.3);
    });
    u.uPitAt.set(d.pitAt??[0,0]);u.uHub.set([0,HUB,d.hub,0]);["uDark","uCold","uMain","uHeart","uLight"].forEach((n,i)=>u[n].set(d.pal.slice([0,1,2,3,5][i]*3,[0,1,2,3,5][i]*3+3)));
-   for(const m of [this.under,this.over])Object.assign(m.shader.uniforms,{uT:d.t%3600,uHalf:half,uSink:d.sink,uFlash:d.flash,uPit:d.pit??0});
+   u.uBody.fill(0);(d.bodies??[]).slice(0,12).forEach(([x,y,r],i)=>u.uBody.set([(x-d.x)/d.r,(y-d.y)/d.r,r/d.r,0],i*4));
+   for(const m of [this.under,this.over,this.shine])Object.assign(m.shader.uniforms,{uT:d.t%3600,uHalf:half,uSink:d.sink,uFlash:d.flash,uPit:d.pit??0});this.shine.shader.uniforms.uGlow=d.dark??0;this.shine.visible=(d.dark??0)>.02;
   }
-  destroy(){for(const c of [this.back,this.front])if(c&&!c.destroyed){c.removeChildren();c.parent?.removeChild(c);c.destroy();}for(const m of [this.under,this.over])if(!m.destroyed)m.destroy();}
+  destroy(){for(const c of [this.back,this.front])if(c&&!c.destroyed){c.removeChildren();c.parent?.removeChild(c);c.destroy();}for(const m of [this.under,this.over,this.shine])if(!m.destroyed)m.destroy();}
  }
  return {
   warm:()=>compile(renderer,[program]),
