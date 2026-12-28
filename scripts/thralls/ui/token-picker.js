@@ -10,15 +10,18 @@
 
 import { tokenPortrait } from "../system/thrall-manager.js";
 import { getTokenDistance } from "../spells/spell-helpers.js";
+import { createSeal } from "../spells/placement-look.js";
 
 const { ApplicationV2 } = foundry.applications.api;
 const esc = (s) => foundry.utils.escapeHTML?.(String(s ?? "")) ?? String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
-/** Ring drawn on the map around the token whose card is hovered. Slow breathing, no blinking. */
-class MapRing {
-    constructor() { this.g = null; this.target = null; this.t = 0; this.tick = this.tick.bind(this); }
+/** The star seal, drawn on the map around the token whose card is hovered, with four arcs that close on it. */
+export class MapRing {
+    constructor() { this.g = null; this.seal = null; this.target = null; this.tick = this.tick.bind(this); }
     show(token) {
-        this.target = token?.object ?? token ?? null;
+        const next = token?.object ?? token ?? null;
+        if (next !== this.target) this.since = performance.now();
+        this.target = next;
         if (!this.target || !canvas.ready) return this.hide();
         if (!this.g) {
             this.g = new PIXI.Graphics();
@@ -26,28 +29,42 @@ class MapRing {
             (canvas.interface ?? canvas.stage).addChild(this.g);
             canvas.app.ticker.add(this.tick);
         }
+        if (this.size !== this.target.w) {
+            this.seal?.destroy({ children: true });
+            this.size = this.target.w;
+            this.g.addChild(this.seal = createSeal(Math.max(this.target.w, this.target.h) * 1.34, { heart: 0, big: this.target.w >= canvas.grid.size * 2.5 }));
+        }
     }
     tick() {
         if (!this.g || this.g.destroyed) return;
         const t = this.target;
         this.g.clear();
+        if (this.seal) this.seal.visible = !!t && !t.destroyed;
         if (!t || t.destroyed) return;
-        this.t += (canvas.app.ticker.deltaMS || 16) / 1000;
-        const r = Math.max(t.w, t.h) / 2 * 1.08, c = t.center;
-        const breathe = .55 + .25 * Math.sin(this.t * 2.2);
-        this.g.lineStyle(10, 0xe9c987, .12 * breathe);
-        this.g.drawCircle(c.x, c.y, r + 3);
-        this.g.lineStyle(2.5, 0xe9c987, .9 * breathe);
-        this.g.drawCircle(c.x, c.y, r);
+        const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches, px = 1 / (canvas.stage?.scale?.x || 1);
+        const k = still ? 1 : 1 - (1 - Math.min(1, (performance.now() - this.since) / 260)) ** 3, s = still ? 0 : performance.now() / 1000;
+        const r = Math.max(t.w, t.h) / 2 * (1.5 - .42 * k), c = t.center;
+        this.seal.position.set(c.x, c.y);
+        this.seal.update(s * 1.8, 0xf2c25a, .9 * k, px);
+        for (const [width, color, alpha] of [[9, 0xb98cff, .18], [5.5, 0x0d0820, .7], [2.8, 0xffe0a0, 1]]) {
+            this.g.lineStyle({ width: width * px, color, alpha: alpha * k, cap: PIXI.LINE_CAP.ROUND });
+            for (let i = 0; i < 4; i++) {
+                const a = Math.PI / 4 + i * Math.PI / 2 + (1 - k) * 1.1;
+                this.g.moveTo(c.x + Math.cos(a - .4) * r, c.y + Math.sin(a - .4) * r);
+                this.g.arc(c.x, c.y, r, a - .4, a + .4);
+            }
+        }
     }
     hide() {
         this.target = null;
         this.g?.clear();
+        if (this.seal) this.seal.visible = false;
     }
     destroy() {
         canvas.app?.ticker?.remove(this.tick);
-        if (this.g && !this.g.destroyed) this.g.destroy();
-        this.g = null;
+        if (this.g && !this.g.destroyed) this.g.destroy({ children: true });
+        this.g = this.seal = null;
+        this.size = 0;
     }
 }
 

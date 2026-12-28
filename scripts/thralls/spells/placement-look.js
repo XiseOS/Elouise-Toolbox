@@ -1,7 +1,8 @@
 /**
  * The look of everything drawn while a summon (or a zone) is being placed: the range line around the
  * necromancer, the footprint under the pointer, the small label beside it, and the marker left where a
- * spawn is pending. One place, so every placement flow looks the same: thin, pale and quiet.
+ * spawn is pending. One place, so every placement flow looks the same: a star seal turning under the footprint,
+ * gold and violet light, and dark glass for the words.
  *
  * Nothing here decides anything. Range maths, snapping, counts and what is spawned stay in each flow;
  * these helpers only draw. Line widths and the label are kept at a constant size on screen (they are
@@ -10,6 +11,7 @@
 import { effectColorNum } from "../system/effect-colors.js";
 import { drawUnseen, fxEnabled, whenIdle } from "../system/canvas-fx.js";
 import { rangeContour } from "../system/pf2e-range.js";
+import { sealArt } from "../../nova/aim-look.mjs";
 
 /** Elouise's palette. */
 export const LOOK = {
@@ -94,7 +96,8 @@ function drawRound(g, c, px, color, far) {
     g.beginFill(far ? LOOK.wine : LOOK.violet, far ? 0.05 : 0.07);
     g.drawCircle(c.x, c.y, c.r);
     g.endFill();
-    hair(g, px, color, 0.7, () => g.drawCircle(c.x, c.y, c.r), 1.1);
+    g.lineStyle(10 * px, color, .10); g.drawCircle(c.x, c.y, c.r);
+    hair(g, px, color, 0.95, () => g.drawCircle(c.x, c.y, c.r), 2);
     // Four small ticks across the line at the compass points.
     const t = Math.min(5 * px, c.r * 0.12);
     hair(g, px, color, 1, () => {
@@ -208,12 +211,59 @@ const mixColour = (a, b, k) => {
     return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 };
 
-/** A small gold bracket on each corner of the footprint, a lit bead at its elbow. Constant width on screen. */
+const sealTextures = new Map();
+function sealTexture(layer, big) {
+    const key = layer + (big ? 1 : 0);
+    let t = sealTextures.get(key);
+    if (!t || t.baseTexture?.destroyed) {
+        t = PIXI.Texture.from(sealArt(layer, big, "#ffffff"));
+        t.baseTexture.mipmap = PIXI.MIPMAP_MODES.ON;
+        sealTextures.set(key, t);
+    }
+    return t;
+}
+/**
+ * The star seal, the same one Nova's powers use: rim, star signs and a seven-pointed star, each turning at its own
+ * pace, with two comets chasing round the rim. `size` is its diameter in map pixels.
+ *   update(seconds, colour, strength, px)
+ */
+export function createSeal(size, { big = false, heart = .5 } = {}) {
+    const seal = new PIXI.Container(), T = softTextures();
+    const layers = [["rim", .12, 1], ["runes", -.2, .75], ["heart", .09, heart]].filter((l) => l[2] > 0).map(([name, speed, a]) => {
+        const s = new PIXI.Sprite(sealTexture(name, big));
+        s.anchor.set(.5); s.width = s.height = size; s.blendMode = PIXI.BLEND_MODES.ADD;
+        seal.addChild(s);
+        return { s, name, speed, a };
+    });
+    const comets = [];
+    for (let k = 0; k < 2; k++) for (let i = 0; i < 9; i++) {
+        const f = new PIXI.Sprite(T.fleck);
+        f.anchor.set(.5); f.blendMode = PIXI.BLEND_MODES.ADD;
+        seal.addChild(f); comets.push({ f, k, i });
+    }
+    seal.eventMode = "none";
+    seal.update = (t, colour, strength, px = 1) => {
+        const pale = mixColour(colour, 0xfff4dc, .3), second = mixColour(colour, 0xb98cff, .65);
+        for (const { s, name, speed, a } of layers) { s.rotation = t * speed; s.tint = name === "heart" ? second : pale; s.alpha = a * strength; }
+        const R = size / 2 * .97, lap = big ? .5 : 1.1;
+        for (const { f, k, i } of comets) {
+            const a = t * lap + k * Math.PI - i * (big ? .022 : .075), q = 1 - i / 9;
+            f.position.set(Math.cos(a) * R, Math.sin(a) * R);
+            f.width = f.height = Math.max(3 * px, Math.min(16 * px, size * .07)) * (.35 + .65 * q) * (i ? 1 : 1.5);
+            f.tint = i < 2 ? 0xffffff : second;
+            f.alpha = q * q * strength;
+        }
+    };
+    return seal;
+}
+
+/** A lit bracket on each corner of the footprint, a lit bead at its elbow. Constant width on screen. */
 function drawBrackets(g, w, h, px, color, alpha = 1) {
     g.clear();
-    const t = Math.min(18 * px, Math.min(w, h) * .2), o = 2 * px, b = 3 * px;
+    const t = Math.min(24 * px, Math.min(w, h) * .24), o = 3 * px, b = 3 * px;
     for (const [cx, cy, sx, sy] of [[-o, -o, 1, 1], [w + o, -o, -1, 1], [w + o, h + o, -1, -1], [-o, h + o, 1, -1]]) {
         const arm = () => { g.moveTo(cx + sx * t, cy); g.quadraticCurveTo(cx + sx * t * .3, cy, cx, cy); g.quadraticCurveTo(cx, cy + sy * t * .3, cx, cy + sy * t); };
+        g.lineStyle({ width: 10 * px, color, alpha: .17 * alpha, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND }); arm();
         g.lineStyle({ width: 5 * px, color: VOID, alpha: .5 * alpha, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND }); arm();
         g.lineStyle({ width: 2.2 * px, color, alpha, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND }); arm();
         g.lineStyle(0);
@@ -257,7 +307,8 @@ export function createPlacementGhost({ width = null, height = null, circle = nul
     ghost.eventMode = "none";
     ghost.interactiveChildren = false;
 
-    let shadow = null, light = null, marks = null, figure = null, artAt = 0;
+    const src = placementArt(summon) ?? art;
+    let shadow = null, light = null, marks = null, seal = null, figure = null, artAt = 0;
     const mist = [], motes = [];
     if (square) {
         const T = softTextures();
@@ -269,7 +320,9 @@ export function createPlacementGhost({ width = null, height = null, circle = nul
         light.anchor.set(.5); light.position.set(w / 2, h / 2);
         light.blendMode = PIXI.BLEND_MODES.ADD;
         figure = new PIXI.Container();
-        body.addChild(shadow, light, figure);
+        seal = createSeal(Math.min(w, h) * 1.42, { heart: src ? .35 : .7, big: Math.min(w, h) >= grid * 2.5 });
+        seal.position.set(w / 2, h / 2);
+        body.addChild(shadow, light, seal, figure);
         // The mist at its feet: soft uneven lobes sliding past each other.
         for (const [x, y, sw, sh, v, ph] of [[.34, .95, .8, .26, .37, 0], [.66, .96, .8, .24, -.31, 2.1], [.5, 1, 1.1, .24, .23, 4.2]]) {
             const m = new PIXI.Sprite(T.light);
@@ -289,9 +342,14 @@ export function createPlacementGhost({ width = null, height = null, circle = nul
         body.addChild(marks);
     }
     const ring = new PIXI.Graphics(), ringFar = new PIXI.Graphics();
-    if (circle) { ringFar.alpha = 0; body.addChildAt(ring, 0); body.addChildAt(ringFar, 1); }
+    let area = null;
+    if (circle) {
+        ringFar.alpha = 0; body.addChildAt(ring, 0); body.addChildAt(ringFar, 1);
+        area = createSeal(circle.r * 1.94, { big: true, heart: square ? 0 : .5 });
+        area.position.set(circle.x, circle.y);
+        body.addChildAt(area, 1);
+    }
 
-    const src = placementArt(summon) ?? art;
     if (src && square) apparition(src).then((A) => {
         if (!A || ghost.destroyed) return;
         const put = (tex) => {
@@ -382,8 +440,11 @@ export function createPlacementGhost({ width = null, height = null, circle = nul
 
         const target = isFar ? 1 : 0;
         if (mix !== target) mix = m ? mixFrom + (target - mixFrom) * ease((t - mixAt) / (LOOK.fadeMs * 1.6)) : target;
-        if (circle) { ring.alpha = 1 - mix; ringFar.alpha = mix; }
+        const secs = m ? t / 1000 : 0, born = m && settleAt ? ease((t - settleAt) / 320) : 1;
+        if (circle) { ring.alpha = 1 - mix; ringFar.alpha = mix; area.update(secs, mixColour(square ? warm : LOOK.gold, COLD, mix), .8 - .5 * mix, px); }
         if (!square) return;
+        seal.update(secs * 2.2, mixColour(warm, COLD, mix), (.95 - .6 * mix) * (.6 + .4 * born), px);
+        seal.scale.set(1.1 - .1 * born + .12 * confirm);
         // A slow, uneven breath (about 4 s), never a pulse.
         const s = m ? t / 1000 : 0, b = m ? Math.sin(s * 1.55) * .6 + Math.sin(s * .71 + 1.1) * .4 : 0;
         const c = mixColour(warm, COLD, mix);
@@ -397,7 +458,7 @@ export function createPlacementGhost({ width = null, height = null, circle = nul
         const lift = .15 * settle + .3 * confirm;
         shadow.alpha = .95 - .35 * mix;
         light.alpha = (.5 - .4 * mix) * (1 + .08 * b + lift);
-        light.width = w * 1.75; light.height = h * 1.75;
+        light.width = w * 1.95; light.height = h * 1.95;
         if (figure.warm) {
             const a = m ? ease((t - artAt) / 220) : 1;
             figure.glow.tint = c;
@@ -558,11 +619,17 @@ export function attachGhostHUD(ghost, { width = canvas.grid.size, height = canva
         gloom.alpha = .6;
         const edge = far ? COLD : mixColour(warm, LOOK.gold, .35);
         plate.clear();
-        plate.beginFill(VOID, .9); plate.drawRoundedRect(-W / 2, 0, W, H, 7); plate.endFill();
-        plate.lineStyle(1.2, edge, far ? .5 : .9); plate.drawRoundedRect(-W / 2, 0, W, H, 7);
-        plate.lineStyle(.7, edge, far ? .15 : .3); plate.drawRoundedRect(-W / 2 + 3, 3, W - 6, H - 6, 5);
+        const round = Math.min(H / 2, 16), second = far ? COLD : mixColour(warm, 0xb98cff, .7);
+        if (!far) for (const [wd, a] of [[9, .07], [5, .12]]) { plate.lineStyle(wd, second, a); plate.drawRoundedRect(-W / 2, 0, W, H, round); }
         plate.lineStyle(0);
-        for (const x of [-W / 2, W / 2]) { plate.beginFill(far ? COLD : mixColour(edge, 0xfff4dc, .5)); plate.drawPolygon([x, H / 2 - 3.5, x + 3.5, H / 2, x, H / 2 + 3.5, x - 3.5, H / 2]); plate.endFill(); }
+        plate.beginFill(0x0d0820, .95); plate.drawRoundedRect(-W / 2, 0, W, H, round); plate.endFill();
+        // the glass catches the light at the top, and a few stars show through it
+        plate.beginFill(second, far ? .06 : .16); plate.drawRoundedRect(-W / 2 + 2, 2, W - 4, H * .46, round - 2); plate.endFill();
+        for (let i = 0; i < 9; i++) { const q = (n) => { const v = Math.sin(i * 57.3 + n) * 4375.5; return v - Math.floor(v); }; plate.beginFill(0xffffff, .25 + .4 * q(3)); plate.drawCircle(-W / 2 + 10 + (W - 20) * q(1), 5 + (H - 10) * q(2), .5 + .5 * q(4)); plate.endFill(); }
+        plate.lineStyle(1.5, edge, far ? .5 : 1); plate.drawRoundedRect(-W / 2, 0, W, H, round);
+        plate.lineStyle(.8, 0xffffff, far ? .08 : .16); plate.drawRoundedRect(-W / 2 + 2.5, 2.5, W - 5, H - 5, round - 2.5);
+        plate.lineStyle(0);
+        for (const x of [-W / 2, W / 2]) { plate.beginFill(far ? COLD : mixColour(edge, 0xfff4dc, .6)); plate.drawPolygon([0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => { const a = i * Math.PI / 4, q = i & 1 ? 1.7 : 7; return [x + Math.cos(a) * q, H / 2 + Math.sin(a) * q]; })); plate.endFill(); }
         let y = padY - 1;
         rule.clear();
         if (head) {
@@ -616,7 +683,7 @@ export function attachGhostHUD(ghost, { width = canvas.grid.size, height = canva
         const col = linkFar ? COLD : mixColour(warm, 0xfff4dc, .2), A = linkFar ? .16 : .34;
         const n = Math.max(12, Math.min(80, Math.round(len / (grid * .25))));
         const q = (u) => [(1 - u) * (1 - u) * ax + 2 * (1 - u) * u * cx + u * u * bx, (1 - u) * (1 - u) * ay + 2 * (1 - u) * u * cy + u * u * by];
-        for (const [wd, k] of [[5, .2], [1.1, 1]]) {
+        for (const [wd, k] of [[9, .16], [4, .3], [1.6, 1.5]]) {
             let [x0, y0] = q(0);
             for (let i = 1; i <= n; i++) {
                 const u = i / n, [x, y] = q(u);
@@ -844,7 +911,7 @@ export function createRangeIndicator(actor, rangeFeet, options = {}) {
             field.scale.set(F.scale);
             field.tint = tone;
             field.blendMode = PIXI.BLEND_MODES.ADD;
-            field.alpha = .085;
+            field.alpha = .13;
             rangeIndicator.addChildAt(field, 0);
             // It creeps out from the source as the line appears (a soft disc mask growing), then the mask goes.
             if (motion() && !mask) {
@@ -890,8 +957,9 @@ export function createRangeIndicator(actor, rangeFeet, options = {}) {
             }
         }
         // The glow under the thread, then its ink shadow.
-        glow.lineStyle({ width: 9 * px, color, alpha: .05, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND }); path(glow);
-        glow.lineStyle({ width: 4 * px, color, alpha: .08, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND }); path(glow);
+        glow.lineStyle({ width: 16 * px, color: mixColour(color, 0xb98cff, .6), alpha: .06, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND }); path(glow);
+        glow.lineStyle({ width: 9 * px, color, alpha: .09, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND }); path(glow);
+        glow.lineStyle({ width: 4 * px, color, alpha: .14, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND }); path(glow);
         line.lineStyle({ width: 4 * px, color: VOID, alpha: .55, join: PIXI.LINE_JOIN.ROUND }); path(line);
         // Stitches: 9 px of gold thread, 5 px apart, with a lit highlight along the middle of each.
         const dash = 9 * px, gap = 5 * px, hi = mixColour(color, 0xfff8e6, .65);
@@ -910,6 +978,15 @@ export function createRangeIndicator(actor, rangeFeet, options = {}) {
             line.moveTo(a.x + (b.x - a.x) * .25, a.y + (b.y - a.y) * .25);
             line.lineTo(a.x + (b.x - a.x) * .7, a.y + (b.y - a.y) * .7);
         }
+        // a small star every so often along it
+        line.lineStyle(0);
+        const every = Math.max(1, Math.round(total / Math.max(110 * px, total / 40)));
+        for (let i = 0; i < every && total > 0; i++) {
+            const p = pointAt((i + .5) / every * total);
+            if (!p) continue;
+            const star = (q, col, a) => { line.beginFill(col, a); line.drawPolygon([0, 1, 2, 3, 4, 5, 6, 7].flatMap((j) => { const w = j * Math.PI / 4, d = (j & 1 ? .24 : 1) * q * px; return [p.x + Math.cos(w) * d, p.y + Math.sin(w) * d]; })); line.endFill(); };
+            star(i % 3 ? 7.5 : 11, VOID, .8); star(i % 3 ? 5.5 : 8.5, hi, 1);
+        }
     };
     // The running light: two soft gleams travelling slowly round the thread (about 20 s a lap), never a blink.
     // Each is one strip of a ready-made texture laid along the thread: only its points move from frame to frame.
@@ -923,14 +1000,16 @@ export function createRangeIndicator(actor, rangeFeet, options = {}) {
             const rope = new PIXI.SimpleRope(gleamTexture(), pts);
             rope.blendMode = PIXI.BLEND_MODES.ADD;
             rope.tint = mixColour(color, 0xfff8e6, .45);
-            run.addChild(rope);
-            return { off, pts, rope };
+            const star = new PIXI.Sprite(softTextures().fleck);
+            star.anchor.set(.5); star.blendMode = PIXI.BLEND_MODES.ADD;
+            run.addChild(rope, star);
+            return { off, pts, rope, star };
         });
         const speed = Math.max(grid * .9, total / 20), tail = Math.min(grid * 2.2, total * .08);
-        for (const { off, pts, rope } of gleams) {
+        for (const { off, pts, rope, star } of gleams) {
             const head = ((t / 1000) * speed + off * total) % total;
             const p0 = pointAt(head);
-            rope.visible = !!p0;
+            rope.visible = star.visible = !!p0;
             if (!p0) continue;
             // From the head back along the thread; where the thread breaks off, the rest of the tail waits there.
             let at = p0, cut = false;
@@ -939,6 +1018,7 @@ export function createRangeIndicator(actor, rangeFeet, options = {}) {
                 if (p && p.r === p0.r) at = p; else cut = true;
                 pts[i].set(at.x, at.y);
             }
+            star.position.set(p0.x, p0.y); star.width = star.height = 22 * px;
             rope.geometry._width = GLEAM_PX * px;
         }
     };
@@ -1001,7 +1081,7 @@ export function createRangeIndicator(actor, rangeFeet, options = {}) {
  * removes and destroys it.
  */
 export function createPlacedMarker(x, y, label = null, { width = canvas.grid.size, height = canvas.grid.size, summon = null } = {}) {
-    const marker = new PIXI.Container();
+    const marker = new PIXI.Container(), src0 = placementArt(summon);
     const zoom = globalThis.canvas?.stage?.scale?.x || 1, px = 1 / zoom;
     const shadow = new PIXI.Sprite(softTextures().pool);
     shadow.anchor.set(.5); shadow.position.set(width / 2, height / 2);
@@ -1009,15 +1089,18 @@ export function createPlacedMarker(x, y, label = null, { width = canvas.grid.siz
     shadow.tint = VOID; shadow.alpha = .7;
     const g = new PIXI.Graphics();
     drawBrackets(g, width, height, px, TONES.gold, .75);
-    marker.addChild(shadow, g);
-    const src = placementArt(summon);
-    if (src) apparition(src).then((A) => {
+    const seal = createSeal(Math.min(width, height) * 1.3, { heart: src0 ? .3 : .7, big: Math.min(width, height) >= canvas.grid.size * 2.5 });
+    seal.position.set(width / 2, height / 2);
+    marker.addChild(shadow, seal, g);
+    const turn = () => { if (marker.destroyed) return void canvas.app?.ticker?.remove(turn); seal.update(motion() ? now() / 700 : 0, TONES.gold, .6, px); };
+    turn(); canvas.app?.ticker?.add(turn);
+    if (src0) apparition(src0).then((A) => {
         if (!A || marker.destroyed) return;
         const sp = new PIXI.Sprite(A.warm);
         sp.anchor.set(.5); sp.position.set(width / 2, height / 2);
         sp.scale.set(Math.min(width, height) * PAINTED_SCALE / A.warm.width);
         sp.alpha = .55;
-        marker.addChildAt(sp, 1);
+        marker.addChildAt(sp, 2);
     }).catch(() => {});
     marker.position.set(x, y);
     marker.zIndex = 2000;

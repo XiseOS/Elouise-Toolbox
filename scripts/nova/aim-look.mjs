@@ -25,7 +25,7 @@ const art=new Map();
 export function sealArt(layer,big,col){
  const key=layer+big+col;let e=art.get(key);if(e)return e;
  if(art.size>40)art.clear();
- const S=big?768:224,R=S/2-6,u=big?1:2.1;e=document.createElement("canvas");e.width=e.height=S;const c=e.getContext("2d");c.translate(S/2,S/2);c.lineCap=c.lineJoin="round";const L=(w,a)=>{c.lineWidth=w*u;c.strokeStyle=A(col,a);c.fillStyle=A(col,a);};
+ const S=big?768:384,R=S/2-6,u=big?1:2.2;e=document.createElement("canvas");e.width=e.height=S;const c=e.getContext("2d");c.translate(S/2,S/2);c.lineCap=c.lineJoin="round";const L=(w,a)=>{c.lineWidth=w*u;c.strokeStyle=A(col,a);c.fillStyle=A(col,a);};
  if(layer==="rim"){
   L(2.6,1);c.beginPath();c.arc(0,0,R-2,0,TAU);c.stroke();L(1.1,.6);c.beginPath();c.arc(0,0,R*.955,0,TAU);c.stroke();
   const n=big?120:36;for(let i=0;i<n;i++){const a=i*TAU/n,m=i%10===0?.09:i%5===0?.058:.026;L(i%10?1.1:2,i%5?.45:.95);c.beginPath();c.moveTo(Math.cos(a)*R*.955,Math.sin(a)*R*.955);c.lineTo(Math.cos(a)*R*(.955-m),Math.sin(a)*R*(.955-m));c.stroke();}

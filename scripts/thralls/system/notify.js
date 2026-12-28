@@ -54,6 +54,7 @@ export async function guardAction(fn) {
 // --- Placement hints: a small label that follows the cursor instead of a toast ---
 const HINT_TIMEOUT_MS = 20000;
 let hintEl = null;
+let hintText = null;
 let hintTimer = null;
 let hintObserver = null;
 let pointer = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
@@ -96,11 +97,20 @@ export function placementHint(msg) {
     if (!hintEl) {
         hintEl = document.createElement("div");
         hintEl.className = "necro-placement-hint";
-        // Thin gold hairline, violet-black ground, ivory text: the same look as the label on the canvas.
-        hintEl.style.cssText = "position: fixed; left: 0; top: 0; z-index: 10000; pointer-events: none; max-width: 230px; "
-            + "padding: 3px 9px 4px; border-radius: 10px; border: 1px solid rgba(220,200,147,.42); background: rgba(21,17,29,.86); "
-            + "color: #f4eedf; font: 400 12px/1.35 var(--font-primary, Signika, sans-serif); letter-spacing: .2px; "
-            + "text-shadow: 0 1px 2px rgba(21,17,29,.85); opacity: 0; transition: opacity 150ms ease-out;";
+        // Dark glass with a star, the same look as the label on the canvas.
+        hintEl.style.cssText = "position: fixed; left: 0; top: 0; z-index: 10000; pointer-events: none; max-width: 260px; "
+            + "padding: 6px 14px 7px 31px; border-radius: 17px; border: 1.5px solid transparent; "
+            + "background: radial-gradient(1px 1px at 72% 26%, #fff, transparent) padding-box, radial-gradient(1px 1px at 88% 68%, #ffd6f5, transparent) padding-box, "
+            + "radial-gradient(1.2px 1.2px at 48% 80%, #cfe8ff, transparent) padding-box, linear-gradient(120deg, #241345f5, #0d0820f7 65%) padding-box, "
+            + "linear-gradient(110deg, #ffd98a, #b98cff 55%, #ff9de0) border-box; "
+            + "box-shadow: 0 5px 18px #04010fa8, 0 0 18px #9a5cff52; "
+            + "color: #f7f1ff; font: 500 13px/1.35 var(--font-primary, Signika, sans-serif); letter-spacing: .2px; "
+            + "text-shadow: 0 1px 2px #0d0820; opacity: 0; transition: opacity 150ms ease-out;";
+        hintText = document.createElement("span");
+        const star = document.createElement("span");
+        star.textContent = "\u2726";
+        star.style.cssText = "position: absolute; left: 12px; top: 5px; color: #ffe0a0; text-shadow: 0 0 9px #ffc96a;";
+        hintEl.append(star, hintText);
         document.body.appendChild(hintEl);
         if (hintMotion()) requestAnimationFrame(() => { if (hintEl) hintEl.style.opacity = "1"; });
         else { hintEl.style.transition = "none"; hintEl.style.opacity = "1"; }
@@ -109,7 +119,7 @@ export function placementHint(msg) {
         hintObserver = new MutationObserver(() => { if (document.body.style.cursor !== "crosshair") clearPlacementHint(); });
         hintObserver.observe(document.body, { attributes: true, attributeFilter: ["style"] });
     }
-    hintEl.textContent = msg;
+    hintText.textContent = msg;
     positionHint();
     clearTimeout(hintTimer);
     hintTimer = setTimeout(clearPlacementHint, HINT_TIMEOUT_MS);
