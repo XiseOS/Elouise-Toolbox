@@ -21,11 +21,12 @@
 // (canvas-fx.js): the owner asked for this one by name. While it shows, ghost-form.js leaves that token alone.
 
 import { fxKit, switchNow } from "./canvas-fx.js";
-import { layer, primaryGroup, tokenObject, still, syncGhostActor, releaseGhost, emoteHides } from "./ghost-form.js";
+import { layer, primaryGroup, tokenObject, still, syncGhostActor, releaseGhost } from "./ghost-form.js";
 import { pinnedActor } from "../ui/wheel-pin.js";
 import { notify } from "./notify.js";
 import { playSpiritSound } from "./spirit-sound.js";
 import { isSpiritWalking } from "./spirit-walk.js";
+import { comesAlong } from "../../nova/carry.mjs";
 
 const MODULE = "elouise-toolbox";
 export const SPIRIT_FLAG = "spiritForm", MIST_FLAG = "spiritMist", FADE_FLAG = "spiritFade", AUTO_FLAG = "spiritFadeAuto";
@@ -586,6 +587,8 @@ function drawMask(g, m) {
 /** tokenId → state */
 const spirits = new Map();
 let ticker = null, clock = 0;
+// Nova's chains tug at her: her skin, her mist and her motes go with her. The trail she left stays where it is.
+comesAlong(id => { const g = spirits.get(id); return g && [g.backQuad, g.body, g.skin, g.motes]; });
 
 /** For tests and debugging: the spirit form of a token on this scene (null when none). */
 export function spiritState(tokenId) {
@@ -645,14 +648,16 @@ function make(id, shown) {
     const back = layer(-1), front = layer(+1);
     const backQuad = mistQuad();
     const over = layer(0), skin = skinQuad(); // among the tokens, just above her own
-    over.addChild(skin);
+    const body = new PIXI.Sprite(PIXI.Texture.EMPTY);
+    body.visible = false;
+    over.addChild(body, skin);
     const trail = new PIXI.Container(), motes = new PIXI.Container();
     back.addChild(trail, backQuad);
     front.addChild(motes);
     spirits.set(id, {
         id, on: true, pearl: null, k: shown ? 1 : 0, back, front, backQuad, trail, motes, bits: [], nextMote: 1.5, which: 0, gone: 0, seen: null,
         mask: null, maskOf: null, mesh: null, home: null, last: null, base: 1, lastAlpha: null,
-        phase: Math.random() * 40, over, skin,
+        phase: Math.random() * 40, over, skin, body, rest: 1, lit: 1, linger: 0, clear: null, hid: null, emote: false,
         time: 0, see: null, hurt: 0, stir: 0, gather: 0, pull: 0, look: 0, ask: 0, walks: false, fights: false, walk: 0
     });
     start();
@@ -661,10 +666,11 @@ function make(id, shown) {
 /** Hand the token back exactly as Foundry draws it, and drop our drawing. */
 function finish(g, { restore = true } = {}) {
     spirits.delete(g.id);
+    uncover(g);
     const m = g.mesh;
     if (restore && m && !m.destroyed) {
         if (g.home && g.last && m.position.x === g.last.x && m.position.y === g.last.y) m.position.set(g.home.x, g.home.y);
-        if (g.lastAlpha !== null && m.alpha === g.lastAlpha) m.alpha = g.base;
+        if (g.lastAlpha !== null && m.alpha === g.lastAlpha) m.alpha = g.rest;
         tokenObject(g.id)?.renderFlags?.set?.({ refreshState: true, refreshMesh: true, refreshPosition: true });
     }
     for (const c of [g.back, g.over, g.front]) {
@@ -674,6 +680,43 @@ function finish(g, { restore = true } = {}) {
     for (const f of g.field ?? []) f.destroy(true);
     g.field = null;
     if (!spirits.size) stop();
+}
+
+/* Emotes (Gambit's Emote Bar, through Sequencer) play a moving copy of the token's plain art, right over it; some also set
+ * the token's opacity to 0 meanwhile. Her skin is drawn over her, so she would stand still in front of her own emote.
+ * Instead she plays it herself: her skin, her mist and the art beneath them follow the copy, and the copy isn't seen.
+ * An emote that changes the copy's colours keeps its copy, and her skin steps aside. Copies with any other name (a Mirror
+ * Image, say) are none of our business. */
+const LINGER = .6;                         // seconds: an emote's copy comes a moment after her opacity goes, and leaves a moment before it returns
+function emoteCopy(obj) {
+    try {
+        const uuid = obj.document.uuid;
+        for (const e of globalThis.Sequencer?.EffectManager?.effects ?? []) {
+            if (e?.data?.copySprite?.uuid !== uuid || !String(e.data.name ?? "").startsWith("emoteBar")) continue;
+            const s = e.sprite?.managedSprite;
+            if (e.destroyed || !e.parent || e.renderable === false || !s || s.destroyed || !s.texture?.valid) continue;
+            return { e, s, own: Object.keys(e.effectFilters ?? {}).length > 0 };
+        }
+    } catch { /* another version of Sequencer: then there is no copy we know of */ }
+    return null;
+}
+/** Where the copy has the art now: its middle, its turn, and how large one pixel of her own art is (mirrored: below 0). */
+function copyPose({ e, s }, m) {
+    const M = new PIXI.Matrix();
+    for (let o = s; o; o = o.parent) {
+        o.transform.updateLocalTransform();
+        M.prepend(o.transform.localTransform);
+        if (o === e) break;
+    }
+    const w = s.texture.width, h = s.texture.height, at = M.apply({ x: (.5 - (s.anchor?.x ?? .5)) * w, y: (.5 - (s.anchor?.y ?? .5)) * h });
+    const flip = M.a * M.d - M.b * M.c < 0 ? -1 : 1;
+    const sx = flip * Math.hypot(M.a, M.b) * w / m.texture.width, sy = Math.hypot(M.c, M.d) * h / m.texture.height;
+    return [at.x, at.y, sx, sy].every(Number.isFinite) && sx && sy ? { x: at.x, y: at.y, sx, sy, r: Math.atan2(flip * M.b, flip * M.a), ax: .5, ay: .5 } : null;
+}
+/** The copy is hers no longer: it shows again as Sequencer has it. */
+function uncover(g) {
+    if (g.hid && !g.hid.s.destroyed && g.hid.s.alpha === 0) g.hid.s.alpha = g.hid.alpha;
+    g.hid = null;
 }
 
 /** Put the token and its mist where they belong for this moment. */
@@ -686,20 +729,40 @@ function pose(g, dt) {
     // Foundry moved or re-faded the art since our last frame: take its values as the new rest.
     if (g.mesh !== m || !g.last || m.position.x !== g.last.x || m.position.y !== g.last.y) g.home = { x: m.position.x, y: m.position.y };
     if (g.mesh !== m || g.lastAlpha === null || m.alpha !== g.lastAlpha) {
-        g.emote = emoteHides(obj);                       // an emote plays a copy of her: keep her rest values, leave its opacity alone
-        if (!g.emote) g.base = m.alpha;
+        g.rest = m.alpha;
     }
     g.mesh = m;
 
+    // An emote plays a copy of her: she follows it, or steps aside for it.
+    const copy = g.on ? emoteCopy(obj) : null, clear = obj.document?.alpha === 0;
+    const ride = copy && !copy.own && g.skin.visible ? copyPose(copy, m) : null;
+    if (copy || clear && g.clear === false) g.linger = LINGER; else g.linger = Math.max(0, g.linger - dt);
+    g.clear = clear;
+    if (!clear && !g.linger) g.lit = g.rest;             // her opacity before the emote took it
+    g.base = g.linger ? g.lit : g.rest;
+    g.emote = !!copy && !ride;
+    if (!ride || g.hid?.s !== copy.s) uncover(g);
+    if (ride) { g.hid ??= { s: copy.s, alpha: copy.s.alpha }; copy.s.alpha = 0; }
+
     feel(g, obj.document?.actor, dt, calm);
     const t = clock + g.phase;
-    const x = g.home.x, y = g.home.y - e * u * (LIFT + (calm ? 0 : BOB * (1 + Math.sin(t * TAU / PERIOD)) / 2));
-    if (!g.emote) m.position.set(x, y);
+    const x0 = g.home.x, y0 = g.home.y - e * u * (LIFT + (calm ? 0 : BOB * (1 + Math.sin(t * TAU / PERIOD)) / 2));
+    if (!g.emote) m.position.set(x0, y0);
+    // Where she is drawn: where her token is, or where the emote has her.
+    const v = ride ?? { x: x0, y: y0, sx: m.scale.x, sy: m.scale.y, r: m.rotation ?? 0, ax: m.anchor?.x ?? .5, ay: m.anchor?.y ?? .5 };
+    if (ride) v.y += y0 - g.home.y;
+    const { x, y } = v;
     g.last = { x: m.position.x, y: m.position.y };
     const ghost = 1 - WALK_THIN * g.walk;                                // Spirit Walk thins her body, not her mist
     const under = g.skin.visible ? 1 - .85 * g.walk : ghost;             // ...and the token beneath her skin nearly goes
-    if (!g.emote) m.alpha = g.base * (1 - e * (1 - (g.skin.visible ? ALPHA : .86) * g.see * under));
+    const body = g.base * (1 - e * (1 - (g.skin.visible ? ALPHA : .86) * g.see * under));
+    m.alpha = ride ? 0 : g.emote ? g.rest : body;
     g.lastAlpha = m.alpha;
+    g.body.visible = !!ride;                             // stands in for the token itself while she plays an emote
+    if (ride) {
+        g.body.texture = m.texture; g.body.anchor.set(v.ax, v.ay); g.body.position.set(x, y);
+        g.body.rotation = v.r; g.body.scale.set(v.sx, v.sy); g.body.alpha = body;
+    }
 
     const vis = m.visible !== false && m.renderable !== false && obj.visible !== false && g.base > 0;
     g.back.visible = g.front.visible = vis;
@@ -712,7 +775,7 @@ function pose(g, dt) {
         if (c.elevation !== undefined && c.elevation !== elev && primaryGroup()) { c.elevation = elev; c.parent.sortDirty = true; }
     }
 
-    const half = Math.max(Math.abs(m.scale.x) * m.texture.width, Math.abs(m.scale.y) * m.texture.height) / 2 || 50 * u;
+    const half = Math.max(Math.abs(v.sx) * m.texture.width, Math.abs(v.sy) * m.texture.height) / 2 || 50 * u;
     const drawn = artReady();
     g.backQuad.visible = g.skin.visible = drawn;
     if (!drawn) { loadArt(); return; }
@@ -724,8 +787,8 @@ function pose(g, dt) {
     {
         const n = g.skin.shader.uniforms, tex = m.texture, f = tex.frame, bt = tex.baseTexture;
         n.uArt = tex;
-        n.uFit[0] = 2 * half / (2 * Math.abs(m.scale.x) * tex.width); n.uFit[1] = 2 * half / (2 * Math.abs(m.scale.y) * tex.height);
-        n.uFit[2] = m.anchor?.x ?? .5; n.uFit[3] = m.anchor?.y ?? .5;
+        n.uFit[0] = half / (Math.abs(v.sx) * tex.width); n.uFit[1] = half / (Math.abs(v.sy) * tex.height);
+        n.uFit[2] = v.ax; n.uFit[3] = v.ay;
         n.uFrame[0] = f.x / bt.width; n.uFrame[1] = f.y / bt.height; n.uFrame[2] = f.width / bt.width; n.uFrame[3] = f.height / bt.height;
     }
     for (const q of [g.backQuad, g.skin]) {
@@ -740,9 +803,9 @@ function pose(g, dt) {
         n.uPearl = smooth(g.pearl) + (1 - smooth(g.pearl)) * WALK_PALE * g.walk;
         n.uWalk = smooth(g.walk);
         n.uA = g.base * Math.min(1, g.k * 3);
-        const r = m.rotation ?? 0;
+        const r = v.r;
         n.uTurn[0] = Math.cos(r); n.uTurn[1] = Math.sin(r);
-        n.uTurn[2] = Math.sign(m.scale.x) || 1; n.uTurn[3] = Math.sign(m.scale.y) || 1;
+        n.uTurn[2] = Math.sign(v.sx) || 1; n.uTurn[3] = Math.sign(v.sy) || 1;
     }
     g.skin.shader.uniforms.uA = g.base * e * g.see * ghost;
     const mistSee = MIST_LEFT + (1 - MIST_LEFT) * g.see; // the mist goes see-through with her

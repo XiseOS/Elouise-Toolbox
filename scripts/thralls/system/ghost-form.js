@@ -15,6 +15,7 @@
 
 import { NECRO_EFFECTS, isNecroEffect } from "./effect-catalog.js";
 import { fxKit, reducedMotion, switchNow, SUMMONS_ONLY } from "./canvas-fx.js";
+import { comesAlong } from "../../nova/carry.mjs";
 import { isSpiritToken } from "./spirit-form.js"; // her lasting spirit form; it takes over a token it shows on
 
 const MODULE = "elouise-toolbox";
@@ -126,6 +127,7 @@ function silhouette(colour, blur) {
 
 /** tokenId → state */
 const ghosts = new Map();
+comesAlong(id => { const g = ghosts.get(id); return g && [g.haze.s, g.rim.s]; });   // Nova's chains tug at it: its glow goes along
 let ticker = null, clock = 0;
 
 /** For tests and debugging: the ghost state of a token on this scene (null when none). */

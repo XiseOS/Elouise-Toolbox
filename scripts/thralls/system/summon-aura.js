@@ -20,6 +20,7 @@
 
 import { fxKit, reducedMotion, switchNow } from "./canvas-fx.js";
 import { riseKind, summonHolds } from "./summon-fx.js";
+import { comesAlong } from "../../nova/carry.mjs";
 
 const MODULE = "elouise-toolbox";
 
@@ -98,6 +99,7 @@ function silhouette(colour, blur) {
 
 /** tokenId → state */
 const glows = new Map();
+comesAlong(id => { const g = glows.get(id); return g && [g.haze.s, g.rim.s]; });   // Nova's chains tug at it: its glow goes along
 let ticker = null, clock = 0;
 
 /** For tests and debugging: the glow state of a token on this scene (null when none). */

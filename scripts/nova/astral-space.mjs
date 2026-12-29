@@ -7,6 +7,7 @@
 //   win       it hauls harder, the chains snap one after another, and it is free
 //   release   the chains let go and slide back into the cracks
 import {chainLook} from "./chain-look.mjs";
+import {carry,put} from "./carry.mjs";
 const SETTING="astralChainsQuality";
 let ID="",stage=null,loading=null,refused=false,began=0,lower=0,falls=0,rest=0;
 const bonds=new Map(),casts=new Map(),shifted=[];
@@ -383,12 +384,11 @@ function before(){
   const p=centre(b.token);if(!b.act||b.act.kind==="renew"){b.x=p.x;b.y=p.y;}b.r=p.r;
   if(b.hub)tether(b);const m=moment(b),d=binding(b,m);b.mx=m.x;b.my=m.y;b.now={q:m.q,busy:d.busy};show(b,d,t,look,dark);
   const mesh=b.token.mesh;if(!mesh||mesh.destroyed||!m.x&&!m.y&&!m.turn)continue;
-  shifted.push({mesh,x:mesh.position.x,y:mesh.position.y,r:mesh.rotation});
-  mesh.position.set(mesh.position.x+m.x*g,mesh.position.y+m.y*g);mesh.rotation+=m.turn;
+  shifted.push(...carry(b.token,{x:m.x*g,y:m.y*g,turn:m.turn}));
  }
 }
 function after(){settle();pace();}
-function settle(){for(const {mesh,x,y,r} of shifted.splice(0))if(!mesh.destroyed){mesh.position.set(x,y);mesh.rotation=r;}}
+const settle=()=>put(shifted);
 
 /* ---- keeping up ---- */
 let last=0,usual=17,now_=17,slow=0;
