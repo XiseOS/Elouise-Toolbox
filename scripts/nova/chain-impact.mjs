@@ -1,7 +1,7 @@
 // The blows of Astral Chains, the same for every style of chain: the place holds its breath, bursts, the chains are shot out, and
 // they slam shut. Under the tokens: the darkness, and the ground splitting. Over them: light and splinters.
 // Lengths in squares from the middle of the cast, y down.
-import {frontLayer,primaryLayer,still,compile} from "./scene-layers.mjs";
+import {frontLayer,primaryLayer,still,keepReady} from "./scene-layers.mjs";
 import {shake,calm} from "./space-laser.mjs";
 import {chainLook} from "./chain-look.mjs";
 const BODIES=8,JETS=24,OVER=3.9,F=n=>new Float32Array(n);
@@ -78,14 +78,10 @@ void main(){float R=length(l),a=atan(l.y,l.x);
    shards(p,s,r,float(i)+5.,10);}}
  col=min(col,vec3(1.));o=vec4(col,clamp(max(al,max(col.r,max(col.g,col.b))*.6),0.,1.));}`;
 const programs=()=>({ground:PIXI.Program.from(VERT,GROUND,"nova-impact-ground"),front:PIXI.Program.from(VERT,FRONT,"nova-impact-front")});
-let ready=false,failed=false,warming=null;const live=new Map();
-const fail=e=>{failed=true;console.warn("Elouise Toolbox | Astral Chains go without their impact on this system.",e);stopImpacts();};
+const live=new Map();
+const works=keepReady("The impact of Astral Chains",programs,()=>stopImpacts()),fail=works.fail;
 /** Have the graphics card prepare it while nobody waits for it. */
-export function prepareImpacts(){
- if(failed||!canvas?.app?.renderer)return Promise.resolve();
- if(canvas.app.renderer.context.webGLVersion!==2){failed=true;return Promise.resolve();}
- return warming??=compile(canvas.app.renderer,Object.values(programs())).then(()=>{ready=true;},fail);
-}
+export const prepareImpacts=()=>works.prepare();
 const low=()=>{let z=Infinity;for(const o of canvas.tokens.placeables)if(o.visible)z=Math.min(z,o.document.elevation??0);return Number.isFinite(z)?z:0;};
 class Blow{
  constructor({where,beats,age}){
@@ -111,7 +107,7 @@ class Blow{
 function tick(){const now=performance.now();for(const [id,s] of live){let on=false;try{on=canvas.ready&&s.draw(now);}catch(e){fail(e);return;}if(!on){s.end();live.delete(id);}}if(!live.size)canvas.app?.ticker?.remove(tick);}
 /** where(): {cast:{x,y,r}, bodies:[{x,y,r}], jets:[{x,y,a, at: when}]} in squares, or null while it must not be seen. */
 export function castImpact({id,where,beats,age=0}){
- if(!ready||failed||!canvas.ready||age>OVER)return false;
+ if(!works.ready||!canvas.ready||age>OVER)return false;
  try{live.get(id)?.end();live.set(id,new Blow({where,beats,age}));canvas.app.ticker.remove(tick);canvas.app.ticker.add(tick,undefined,-10);return true;}catch(e){fail(e);return false;}
 }
 export function stopImpacts(){for(const s of live.values())try{s.end();}catch{}live.clear();canvas?.app?.ticker?.remove(tick);}

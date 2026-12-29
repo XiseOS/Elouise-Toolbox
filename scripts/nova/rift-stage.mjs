@@ -107,6 +107,8 @@ function frame(t,view,draw,scale=1){
  cam.aspect=w/h;cam.position.set(cx,cy,cz);cam.near=Math.max(.05,cz*.05);cam.far=cz+8;cam.lookAt(cx,cy,0);U.uT.value=t;U.uCam.value.copy(cam.position);
  draw();
  if(!box)return null;
+ // Bands that only hold have no crack open and nothing in the air: then there is no picture to make.
+ if(!RU.rN.value&&!bent.length&&!waves.length&&!lampN&&!pane_[2]&&!pools.some(p=>p.n)&&!quadL.some(p=>p.n))return {empty:true,box,cam:cam.position};
  // the part of the window it needs, in steps, so that the pictures behind it are not made anew at every zoom
  const X0=Math.max(0,box[0]*unit+view.x),X1=Math.min(w,box[2]*unit+view.x),Y0=Math.max(0,view.y-box[3]*unit),Y1=Math.min(h,view.y-box[1]*unit);
  if(X1-X0<2||Y1-Y0<2)return null;

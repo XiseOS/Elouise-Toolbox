@@ -8,7 +8,7 @@
 //   release   the chains let go and slide back into the cracks
 import {chainLook,recolour} from "./chain-look.mjs";
 const SETTING="astralChainsQuality";
-let ID="",S=null,stage=null,floor=null,bands=null,loading=null,refused=false,began=0,scale=1;
+let ID="",S=null,stage=null,floor=null,bands=null,loading=null,refused=false,began=0,scale=1,falls=0,rest=0;
 const bonds=new Map(),casts=new Map(),shifted=[];
 const seconds=()=>performance.now()/1000;
 
@@ -24,7 +24,7 @@ const VIO=[1.0,.55,2.6],PNK=[2.0,.6,1.7],ICE=[.6,1.1,2.8],WHT=[2,1.8,2.4],TAU=Ma
 /* ---- which drawing this computer gets ---- */
 export function init(moduleId){ID=moduleId;}
 /** Another level was chosen. */
-export function again(){refused=false;scale=1;shut();}
+export function again(){refused=false;falls=rest=0;scale=1;shut();}
 /** Another look was chosen: the next picture has it. */
 export function restyle(){}
 export function level(){
@@ -47,24 +47,26 @@ function shapesOf(){
 let shapes=null;
 /** Get everything ready while nobody is waiting for it. */
 export function prepareRifts(){
- if(stage||refused||level()==="simple")return Promise.resolve();
+ if(stage||refused||level()==="simple"||performance.now()<rest)return loading??Promise.resolve();
  return loading??=(async()=>{
   let made=null,under=null,wraps=null;
   try{
    const [mod,F,B,sh]=await Promise.all([import("./rift-stage.mjs"),import("./rift-floor.mjs"),import("./star-bands.mjs"),shapes??=shapesOf()]);S=mod;
    const quality=level();if(quality==="simple"||!canvas.app?.renderer)return;
-   if(canvas.app.renderer.context.webGLVersion!==2)throw Error("WebGL 2 is needed");
+   if(canvas.app.renderer.context.webGLVersion!==2)return give("WebGL 2 is needed");
    made=S.createStage({shapes:sh,quality});under=F.createFloor(canvas.app.renderer,sh,quality);wraps=B.createBands(canvas.app.renderer);
-   made.el.addEventListener("webglcontextlost",()=>{if(stage===made)give("the graphics card took its memory back");});
+   made.el.addEventListener("webglcontextlost",()=>{if(stage===made)stumble("the graphics card took its memory back");});
    await Promise.all([made.warm(),under.warm(),wraps.warm()]);
    if(made.lost)throw Error("a shader did not compile");
    if(level()!==quality){made.dispose();under.dispose();wraps.dispose();return;}
    stage=made;floor=under;bands=wraps;
-  }catch(e){try{under?.dispose();wraps?.dispose();made?.dispose();}catch{}refused=true;console.warn("Astral Chains | 3D is not available here; using the simple drawing.",e);}
+  }catch(e){try{under?.dispose();wraps?.dispose();made?.dispose();}catch{}made=null;console.warn("Astral Chains |",e);stumble("it could not be got ready");}
   finally{loading=null;}
  })();
 }
 function shut(){settle();for(const b of bonds.values())b.gone=true;bonds.clear();casts.clear();const s=stage,f=floor,w=bands;stage=floor=bands=null;try{f?.dispose();w?.dispose();}catch{}try{s?.dispose();}catch{}}
+/** Something went wrong that may well pass: start afresh, a few times, before turning to the simple drawing for good. */
+function stumble(why){if(++falls>4)return give(why);console.warn("Astral Chains | starting afresh: "+why+".");rest=performance.now()+400*4**(falls-1);shut();}
 function give(why){refused=true;console.warn("Astral Chains | using the simple drawing: "+why+".");shut();}
 export function stopRifts(){settle();bonds.clear();casts.clear();clear();}
 function clear(){floor?.hide();bands?.show([]);}
@@ -350,7 +352,7 @@ function drawExtra(s,b,m,kind){
  }
 }
 const darkness=()=>Math.max(0,Math.min(1,canvas.environment?.darknessLevel??canvas.darknessLevel??canvas.scene?.environment?.darknessLevel??0));
-let was="",skip=false;
+let was="",drew=0;
 const seenHere=b=>!b.token.destroyed&&b.token.visible;
 /** The chains and the floor for the picture that is about to be drawn. */
 function picture(){
@@ -358,7 +360,7 @@ function picture(){
  const v=view(),look=chainLook(),key=[v.x,v.y,v.unit,v.w,v.h,v.dpr,look.colour,look.effect,look.chains].join(),live=[...bonds.values()].filter(seenHere);
  const busy=casts.size||live.some(b=>b.act||seconds()-b.born<b.beats.lock+1);
  // Chains that only hold are drawn at half the rate, unless the map is being moved.
- skip=!skip;if(!busy&&skip&&key===was)return;was=key;
+ const tick=performance.now();if(!busy&&key===was&&tick-drew<29)return;was=key;drew=tick;
  if(!began)began=seconds();
  const t=seconds()-began,g=grid();v.colour=recolour(look);
  const sky=["bands","rising"].includes(look.chains),wrapped=[];
@@ -371,10 +373,11 @@ function picture(){
   for(const [b,m] of all){if(sky)wrapped.push([b,drawBands(stage,b,m,look.effect)]);else for(const r of b.rifts)drawChain(stage,b,r,m);drawBody(stage,b,m);drawExtra(stage,b,m,look.effect);}
  },scale);
  if(!f){clear();return;}
+ if(f.empty)floor.hide();
  // Under everyone who stands near it, on whatever height: nobody's picture may be bent.
  let low=Infinity;const bodies=[];
  for(const q of canvas.tokens.placeables){if(!q.visible)continue;const c=centre(q);if(c.x+c.r<f.box[0]||c.x-c.r>f.box[2]||c.y+c.r<f.box[1]||c.y-c.r>f.box[3])continue;low=Math.min(low,q.document.elevation??0);const b=bonds.get(q.id);bodies.push([b?.px??c.x,b?.py??c.y,c.r,0]);}
- floor.set({f,el:stage.el,grid:g,elevation:Number.isFinite(low)?low:0,t,colour:v.colour,dark:S.ph(.1,.65,darkness()),bodies:bodies.slice(0,16)});
+ if(!f.empty)floor.set({f,el:stage.el,grid:g,elevation:Number.isFinite(low)?low:0,t,colour:v.colour,dark:S.ph(.1,.65,darkness()),bodies:bodies.slice(0,16)});
  const lift=f.cam.z/(f.cam.z-S.ZR),seen=(x,y)=>[f.cam.x+(x-f.cam.x)*lift,f.cam.y+(y-f.cam.y)*lift];   // the cracks stand a little above the floor
  bands.show(wrapped.filter(([,d])=>d).map(([b,d])=>[b.id,{...d,x:b.px,y:-b.py,r:b.r,grid:g,elevation:Number.isFinite(low)?low:0,height:Math.max(b.token.document.elevation??0,b.token.mesh?.elevation??0),t,pal:look.pal,dark:S.ph(.1,.65,darkness()),bodies:bodies.map(([x,y,r])=>[x,-y,r]).sort((p,q)=>Math.hypot(p[0]-b.px,p[1]+b.py)-Math.hypot(q[0]-b.px,q[1]+b.py)),bands:d.bands.map(q=>{const [x,y]=seen(q.x,q.y);return {...q,x:x-b.px,y:b.py-y};})}]));
 }
@@ -386,11 +389,11 @@ function shiftOf(b,m){
  return {x:Math.cos(b.dir)*far+Math.sin(t*67)*sh+lock,y:-Math.sin(b.dir)*far-Math.cos(t*73)*sh-lock*.6,turn:-.05*Math.sin(t*21)*m.quake+.1*m.haul*Math.sin(t*3.1)};
 }
 /** Nothing here may ever stop Foundry's own clock. */
-const safely=f=>()=>{try{f();}catch(e){console.error("Astral Chains |",e);give("an error while drawing");}};
+const safely=f=>()=>{try{f();}catch(e){console.error("Astral Chains |",e);stumble("an error while drawing");}};
 /** Before Foundry draws: get this moment ready, and move the pictures of those who struggle.
  *  settle() puts them back as soon as they have been drawn. Nothing else ever sees them moved. */
 function before(){
- settle();if(stage?.lost){give("the graphics card took its memory back");return;}
+ settle();if(stage?.lost){stumble("the graphics card took its memory back");return;}
  if(!riftsReady()||!canvas.ready){clear();return;}
  const g=grid();
  for(const b of bonds.values()){
@@ -408,7 +411,8 @@ function settle(){for(const {mesh,x,y,r,sx,sy} of shifted.splice(0))if(!mesh.des
 /* ---- keeping up ---- */
 let last=0,usual=17,now_=17,slow=0;
 function pace(){
- if(globalThis.novaKeepDetail)return;                                  // for testing: full quality however slow it is
+ if(globalThis.novaKeepDetail)return;
+ if(document.querySelector(".elouise-radial")){last=performance.now();now_=usual;slow=0;return;}   // the wheel has work of its own, which says nothing about the chains                                  // for testing: full quality however slow it is
  const n=performance.now(),d=Math.min(400,n-last);last=n;if(d<=0)return;
  const on=stage&&(casts.size||bonds.size);
  if(!on){usual+=(d-usual)*Math.min(.3,d/900);now_=usual;slow=0;return;}
@@ -418,7 +422,6 @@ function pace(){
  if(slow<1300)return;                                              // that long without a break
  slow=0;now_=usual;
  if(scale>.45){scale=scale>.8?.7:.45;return;}
- give("this computer cannot keep up with it. Set Astral Chains animation to Low, or try again after reloading");
 }
 let ticker=null;
 const first=safely(before),then=safely(after);

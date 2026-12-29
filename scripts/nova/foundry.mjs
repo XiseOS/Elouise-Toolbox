@@ -18,11 +18,11 @@ import {novaLink} from "../shared/nova-link.js";
 import {adoptNova} from "./adopt.mjs";
 import {regatherSpirit} from "../thralls/system/spirit-form.js";
 import {projectCast} from "./geometry.mjs";
-import {prepareLaser,fireLaser} from "./space-laser.mjs";
+import {prepareLaser,fireLaser,laserFailed} from "./space-laser.mjs";
 import {askWilling} from "./invitation.mjs";
 import {prepareImpacts,castImpact} from "./chain-impact.mjs";
-import {prepareGlobs,spitGlobs} from "./healing-glob.mjs";
-import {initRifts,prepareRifts,castRifts,struggle,letGo,holdRifts,boundInFull,startRifts,haltRifts,BEATS,FAIL_HIT,winSnaps,WIN_BURST,chainVolume,riftSpots} from "./astral-rifts.mjs";
+import {prepareGlobs,spitGlobs,globsFailed} from "./healing-glob.mjs";
+import {initRifts,prepareRifts,level as chainLevel,castRifts,struggle,letGo,holdRifts,boundInFull,startRifts,haltRifts,BEATS,FAIL_HIT,winSnaps,WIN_BURST,chainVolume,riftSpots} from "./astral-rifts.mjs";
 const ID="elouise-toolbox",base="modules/"+ID+"/assets/nova/",portrait=base+"nova.webp";
 // The standalone nova-axiom module does all of this too. While it is on, this copy stays asleep.
 let awake=true;
@@ -431,7 +431,8 @@ Hooks.once("ready",async()=>{
   // Foundry closed while Nova was on her way home: finish it.
   for(const scene of game.scenes)for(const d of Array.from(scene.tokens))if(mark(d)?.ending)enqueue(()=>farewell(d));
  }
- preloadFX(base);void prepareMenu();
+ // Foundry is busy enough while it opens. Those who may dismiss her have that window made ready once she is here.
+ setTimeout(()=>preloadFX(base),5000);
  if(lead()&&!game.macros.some(m=>m.getFlag(ID,"novaLauncher")))await Macro.create({name:"Summon Nova",type:"chat",command:"/nova-axiom",img:portrait,ownership:{default:2},flags:{[ID]:{novaLauncher:true}}});
 });
 on("chatMessage",(_,text)=>{
@@ -468,7 +469,8 @@ on("deleteToken",d=>{if(lead())enqueue(async()=>{
 // Chains that break, or that Nova lifts. Where a creature's chains are drawn in full they end there, each in its own way.
 function freeOf({ids,escape,start},visible){
  const solid=ids.filter(boundInFull),flat=ids.filter(id=>!solid.includes(id));
- if(flat.length)playFX("unbind",()=>{const all=visible();return all.length?flat.map(id=>canvas.scene.tokens.get(id)?.object).filter(t=>t?.visible).map(screen):[];},base,Math.max(0,now()-start),solid.length>0);
+ if(flat.length&&chainLevel()!=="simple"){if(!solid.length)liftSound();}
+ else if(flat.length)playFX("unbind",()=>{const all=visible();return all.length?flat.map(id=>canvas.scene.tokens.get(id)?.object).filter(t=>t?.visible).map(screen):[];},base,Math.max(0,now()-start),solid.length>0);
  if(!solid.length)return;
  if(!escape){for(const id of solid)letGo(id);liftSound();return;}
  for(const id of solid){
@@ -510,7 +512,7 @@ function cue(d){
  }
  const old=age(bornKey(d),s.born),key="wake"+d.uuid+s.born;
  if(old<3800&&!seen.has(key)){
-  void prepareRifts();void prepareLaser();void prepareGlobs();void prepareImpacts();
+  preloadFX(base);if(owns(d,game.user))setTimeout(prepareMenu,4000);void prepareRifts();void prepareLaser();void prepareGlobs();void prepareImpacts();
   seen.add(key);mask(t,3540-old);playFX("wake",()=>t.visible?[screen(t)]:[],base,old);
  }
  const c=s.cast;
@@ -519,20 +521,36 @@ function cue(d){
  if(c.kind==="heal"&&!visible().length)return;
  seen.add(c.id);
  const round=o=>({x:o.center.x,y:o.center.y,r:Math.min(o.w,o.h)/2}),globs=()=>{const v=visible();return !t.visible||!v.length?null:{source:round(t),targets:v.map(d=>round(d.object))};};
- const chains=c.kind==="bind",began=performance.now()-age(c.id,c.start),since=()=>(performance.now()-began)/1000,
-  solid=chains?castRifts({id:c.id,shape:c.shape,ids:c.ids,nova:d.id,age:since()}):c.kind==="heal"?spitGlobs({id:c.id,where:globs,count:visible().length,stacked:c.ids.length===2&&c.ids[0]===c.ids[1],age:since()}):c.kind==="laser"&&fireLaser({id:c.id,shape:c.shape,age:since(),seen:()=>t.visible,targets:visible().map(v=>({x:v.object.center.x,y:v.object.center.y,r:Math.min(v.object.w,v.object.h)/2}))});
- if(c.kind==="laser"&&solid)playScore(base,[{clip:"laser",at:powers.laser.impact/1000}],since);
- if(c.kind==="heal"&&solid)playScore(base,[{clip:"heal",at:powers.heal.impact/1000}],since);
- if(chains&&solid)castImpact({id:c.id,beats:BEATS,age:since(),where:()=>{
-  const v=visible();if(!canvas.ready||canvas.scene.id!==d.parent.id||!t.visible&&!v.length)return null;const G=canvas.dimensions?.size??canvas.grid.size;
+ const kind=c.kind,chains=kind==="bind",began=performance.now()-age(c.id,c.start),since=()=>(performance.now()-began)/1000;
+ // Each has its full drawing, and a plain one only for those who chose it or whose computer has no other.
+ const plain=()=>chains?chainLevel()==="simple":kind==="laser"?laserFailed():kind==="heal"?globsFailed():true;
+ const start=()=>chains?castRifts({id:c.id,shape:c.shape,ids:c.ids,nova:d.id,age:since()})
+  :kind==="heal"?spitGlobs({id:c.id,where:globs,count:visible().length,stacked:c.ids.length===2&&c.ids[0]===c.ids[1],age:since()})
+  :kind==="laser"&&fireLaser({id:c.id,shape:c.shape,age:since(),seen:()=>t.visible,targets:visible().map(v=>({x:v.object.center.x,y:v.object.center.y,r:Math.min(v.object.w,v.object.h)/2}))});
+ const here=()=>canvas.ready&&canvas.scene.id===d.parent.id,last=chains?2:powers[kind].duration/1000-.5;let blow=false;
+ const strike=()=>{blow=castImpact({id:c.id,beats:BEATS,age:since(),where:()=>{
+  const v=visible();if(!here()||!t.visible&&!v.length)return null;const G=canvas.dimensions?.size??canvas.grid.size;
   return {cast:{x:c.shape.end.x/G,y:c.shape.end.y/G,r:c.shape.r/G},bodies:v.map(d=>{const o=round(d.object);return {x:o.x/G,y:o.y/G,r:Math.max(.25,o.r/G)};}),jets:riftSpots(v.map(d=>d.id))};
- }});
- if(chains)playScore(base,[...(solid?[{clip:"open",at:BEATS.burst},{clip:"boom",at:BEATS.burst,volume:.40},{clip:"boom",at:BEATS.lock,volume:.95}]:[]),{clip:"lock",at:powers.bind.impact/1000}],()=>(performance.now()-began)/1000);
- if(!solid)playFX(c.kind,()=>{
-  if(!canvas.ready||canvas.scene.id!==d.parent.id||!t.visible)return [];
-  const targets=visible();
-  return c.kind==="heal"&&!targets.length?[]:castPoints(c.shape,targets);
- },base,age(c.id,c.start),chains);
+ }});};
+ const full=!plain();
+ if(full)playScore(base,chains?[{clip:"open",at:BEATS.burst},{clip:"boom",at:BEATS.burst,volume:.40},{clip:"boom",at:BEATS.lock,volume:.95},{clip:"lock",at:powers.bind.impact/1000}]:[{clip:kind,at:powers[kind].impact/1000}],since);
+ else if(chains)playScore(base,[{clip:"lock",at:powers.bind.impact/1000}],since);
+ let drawn=false;
+ const begin=()=>{
+  if(!here()||since()>last)return;
+  if(!drawn&&plain()){
+   playFX(kind,()=>{
+    if(!here()||!t.visible)return [];
+    const targets=visible();
+    return kind==="heal"&&!targets.length?[]:castPoints(c.shape,targets);
+   },base,age(c.id,c.start),chains||full);return;
+  }
+  drawn||=!!start();if(chains&&!blow)strike();
+  if(drawn&&(!chains||blow||since()>1))return;
+  // Something is still being made ready: it joins in as soon as it is.
+  void(chains?prepareRifts():kind==="laser"?prepareLaser():prepareGlobs());if(chains)void prepareImpacts();setTimeout(begin,40);
+ };
+ begin();
 }
 on("drawToken",t=>cue(t.document));
 on("refreshToken",t=>{if(mark(t.document)&&!seen.has("wake"+t.document.uuid+mark(t.document).born)&&age(bornKey(t.document),mark(t.document).born)<3800)cue(t.document);});
@@ -729,34 +747,47 @@ document.addEventListener("pointerdown",e=>{
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&aim?.kind==="summon"&&aim.spot&&!e.target.closest?.("input,textarea,button,[contenteditable]")){e.preventDefault();e.stopImmediatePropagation();arrive(aim.spot);return;}
  if(e.key==="Escape"){if(liveOffer)answer(liveOffer.event.type==="waiting"?{cancel:true}:{point:null});stopAim();close();}});
 document.addEventListener("contextmenu",e=>{if(aim||liveOffer?.event.type==="waiting"){if(liveOffer)answer({cancel:true});stopAim();e.preventDefault();e.stopImmediatePropagation();}},true);
+const REACH=2;                                                  // how far her light goes, in her own radii
+let held=new Set(),looked=-1e9,shown="",painted=-1e9;
 function paint(ms){
  frame=requestAnimationFrame(paint);if(!canvas.ready)return;
  if(menu&&wheelOpen())close();
- const held=new Set();
- for(const t of canvas.tokens.placeables)if(t.visible&&t.actor?.itemTypes?.condition?.some(i=>i.getFlag(ID,"novaChain")))held.add(t.id);
+ if(ms-looked>90){                                               // who is in chains: ten times a second is plenty
+  looked=ms;held=new Set();
+  for(const t of canvas.tokens.placeables)if(t.visible&&t.actor?.itemTypes?.condition?.some(i=>i.getFlag(ID,"novaChain")))held.add(t.id);
+ }
  if(held.size)void prepareRifts();
  if(holdRifts(held))liftSound(.4);
  const tokens=canvas.tokens.placeables.filter(t=>t.visible&&(ready(t.document)||isPlaying(t.id)));
  if(!tokens.length&&liveOffer?.event.type!=="offer"&&aim?.kind!=="summon"){hud?.remove();hud=null;stopAim();close();clearFloor("nova");return;}
- if(!hud){hud=document.createElement("canvas");hud.style.cssText="position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none";overMap(hud);}
- const dpr=aim||liveOffer?Math.min(2,Math.max(1,devicePixelRatio||1)):1,W=Math.round(innerWidth*dpr),H=Math.round(innerHeight*dpr);   // sharp while choosing
- if(hud.width!==W||hud.height!==H){hud.width=W;hud.height=H;}
- const c=hud.getContext("2d");c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,innerWidth,innerHeight);
- for(const t of tokens){
-  if(masked.has(t.mesh))continue;
-  const p=drawn(t),doc=t.document,tex=doc.texture;
-  if(!p||p.alpha<=0)continue;
+ if(!hud){hud=document.createElement("canvas");hud.style.cssText="position:fixed;pointer-events:none";overMap(hud);shown="";}
+ const whole=!!(aim||liveOffer),lit=[],bound=[];let x0=innerWidth,y0=innerHeight,x1=0,y1=0;
+ const place=(t,list)=>{
+  const p=drawn(t),r=p&&p.r*REACH+4;if(!p||p.alpha<=0||p.x+r<0||p.y+r<0||p.x-r>innerWidth||p.y-r>innerHeight)return;
+  list.push([t,p]);x0=Math.min(x0,p.x-r);y0=Math.min(y0,p.y-r);x1=Math.max(x1,p.x+r);y1=Math.max(y1,p.y+r);
+ };
+ for(const t of tokens)if(!masked.has(t.mesh))place(t,lit);
+ for(const t of canvas.tokens.placeables)if(held.has(t.id)&&!boundInFull(t.id))place(t,bound);
+ // The picture is only as large as what is in it, unless somebody is choosing.
+ if(whole){x0=y0=0;x1=innerWidth;y1=innerHeight;}
+ else if(!lit.length&&!bound.length){if(shown!=="none"){shown="none";hud.style.display="none";}clearFloor("nova");return;}
+ else{x0=Math.max(0,Math.floor(x0));y0=Math.max(0,Math.floor(y0));x1=Math.min(innerWidth,x1);y1=Math.min(innerHeight,y1);}
+ const key=[...lit,...bound].map(([,p])=>[p.x,p.y,p.r]).join()+whole+innerWidth+"x"+innerHeight;
+ if(!whole&&key===shown&&ms-painted<12)return;                  // a fast screen needs no more than this while nothing moves
+ shown=key;painted=ms;hud.style.display="";
+ const dpr=whole?Math.min(2,Math.max(1,devicePixelRatio||1)):1,step=n=>whole?n:Math.ceil(n/64)*64,cw=step(x1-x0),ch=step(y1-y0),W=Math.round(cw*dpr),H=Math.round(ch*dpr);   // sharp while choosing
+ if(hud.width!==W||hud.height!==H){hud.width=W;hud.height=H;hud.style.width=cw+"px";hud.style.height=ch+"px";}
+ hud.style.left=x0+"px";hud.style.top=y0+"px";
+ const c=hud.getContext("2d");c.setTransform(dpr,0,0,dpr,-x0*dpr,-y0*dpr);c.clearRect(x0,y0,cw,ch);
+ for(const [t,p] of lit){
+  const doc=t.document,tex=doc.texture;
   drawAura(c,p.x,p.y,p.r,ms/1000,{
    angle:p.angle+(doc.lockRotation?0:(doc.rotation||0)*Math.PI/180),face:p.face,
    sx:tex?.scaleX??1,sy:tex?.scaleY??1,alpha:(doc.alpha??1)*p.alpha,
    portrait:tex?.src?.split("?")[0].endsWith("nova.webp")??false
   });
  }
- for(const t of canvas.tokens.placeables){
-  if(!held.has(t.id)||boundInFull(t.id))continue;
-  const p=drawn(t);if(!p||p.alpha<=0)continue;
-  drawBonds(c,p,ms/1000,1,p.alpha);
- }
+ for(const [,p] of bound)drawBonds(c,p,ms/1000,1,p.alpha);
  const shapes=aim||liveOffer?paintAim(c,ms,tokens):null;
  if(shapes?.length)layFloor("nova",{shapes});else clearFloor("nova");
 }
@@ -818,7 +849,7 @@ function paintAim(c,ms,tokens){
   drawAim(c,"heal",[screen(t),{...mouse,r:16}],ms/1000,false,undefined,reachOf(t,kind));
  }
 }
-on("canvasReady",()=>{setTimeout(()=>{if(canvas.ready)floorWorks();},4000);startRifts();if(Array.from(canvas.scene.tokens).some(mark))setTimeout(()=>{void prepareRifts();void prepareLaser();void prepareGlobs();void prepareImpacts();},2500);cancelAnimationFrame(frame);frame=requestAnimationFrame(paint);for(const d of canvas.scene.tokens)cue(d);});
+on("canvasReady",()=>{setTimeout(()=>{if(canvas.ready)floorWorks();},1200);startRifts();if(Array.from(canvas.scene.tokens).some(mark))setTimeout(()=>{if(canvas.scene?.tokens.some(d=>mark(d)&&owns(d,game.user)))void prepareMenu();void prepareRifts();void prepareLaser();void prepareGlobs();void prepareImpacts();},2500);cancelAnimationFrame(frame);frame=requestAnimationFrame(paint);for(const d of canvas.scene.tokens)cue(d);});
 on("canvasTearDown",()=>{haltRifts();cancelAnimationFrame(frame);hud?.remove();hud=null;close();stopAim();seen.clear();
  for(const cue of cues.values())clearTimeout(cue);
  cues.clear();

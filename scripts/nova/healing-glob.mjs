@@ -2,7 +2,7 @@
 // Another rift opens above the creature: the saliva wells out of it, drips, stretches and drops. It bursts over them, coats them
 // like clear gel, drips off, and sinks in as light. The liquid is a handful of round drops, moved here and run together by the
 // graphics card. Tokens are never bent or changed. fx.mjs keeps a plain drawing for systems where this cannot run.
-import {primaryLayer,frontLayer,still,compile} from "./scene-layers.mjs";
+import {primaryLayer,frontLayer,still,keepReady} from "./scene-layers.mjs";
 import {powers} from "./geometry.mjs";
 /** Seconds from the click. The first glob lands as the rules apply. */
 export const GLOB_BEATS=Object.freeze({spit:.56,through:.74,open:.76,well:.90,fall:1.60,land:powers.heal.impact/1000,soak:.85,soaked:1.80});
@@ -145,14 +145,12 @@ void main(){vec3 col=vec3(0.);float al=0.;vec3 tint=cMint;
   float in_=smoothstep(0.,.10,s)*left,rim=smoothstep(.30,.05,s)*in_;al=max(al,in_*.34);col+=mix(tint,cViolet,.25)*(in_*.10+rim*.14);col+=tint*exp(-max(R-.8,0.)*2.4)*(exp(-a*4.)*.40+.07*(1.-uSoak));}
  o=vec4(min(col,vec3(1.)),clamp(al,0.,1.));}`;
 const programs=()=>({liquid:PIXI.Program.from(VERT,LIQUID,"nova-glob-liquid"),under:PIXI.Program.from(VERT,UNDER,"nova-glob-under")});
-let ready=false,failed=false,warming=null;const live=new Map();
-const fail=e=>{failed=true;console.warn("Elouise Toolbox | Healing Bubble keeps its plain look on this system.",e);stopGlobs();};
+const live=new Map();
+const works=keepReady("Healing Bubble",programs,()=>stopGlobs()),fail=works.fail;
 /** Have the graphics card prepare it while nobody waits for it. */
-export function prepareGlobs(){
- if(failed||!canvas?.app?.renderer)return Promise.resolve();
- if(canvas.app.renderer.context.webGLVersion!==2){failed=true;return Promise.resolve();}
- return warming??=compile(canvas.app.renderer,Object.values(programs())).then(()=>{ready=true;},fail);
-}
+export const prepareGlobs=()=>works.prepare();
+/** True when this computer has only the plain look. */
+export const globsFailed=()=>works.failed;
 const floorOf=()=>{let low=Infinity;for(const o of canvas.tokens.placeables)if(o.visible)low=Math.min(low,o.document.elevation??0);const level=canvas.level?.elevation?.bottom;if(Number.isFinite(level))low=Math.max(low,level);return Number.isFinite(low)?low:0;};
 const heightOf=()=>{let top=0;for(const o of canvas.tokens.placeables)if(o.visible)top=Math.max(top,o.document.elevation??0,o.mesh?.elevation??0);return top;};
 const darkness=()=>clamp(canvas.environment?.darknessLevel??canvas.darknessLevel??canvas.scene?.environment?.darknessLevel??0);
@@ -197,7 +195,7 @@ function tick(){const now=performance.now();for(const [id,s] of live){let on=fal
 /** where(): {source, targets} on the map now, each {x,y,r}, or null while it must not be seen | count: one or two globs | stacked: both for the same creature
  *  age: seconds since the click. False when it cannot be drawn here. */
 export function spitGlobs({id,where,count,stacked=false,age=0}){
- if(!ready||failed||!canvas.ready||!count)return false;
+ if(!works.ready||!canvas.ready||!count)return false;
  try{live.get(id)?.end();live.set(id,new Spit({where,age,count,stacked}));canvas.app.ticker.remove(tick);canvas.app.ticker.add(tick,undefined,-10);return true;}catch(e){fail(e);return false;}
 }
 export function stopGlobs(){for(const s of live.values())try{s.end();}catch{}live.clear();canvas?.app?.ticker?.remove(tick);}

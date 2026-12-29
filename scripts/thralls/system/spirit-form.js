@@ -191,24 +191,69 @@ vec2 mist(vec2 at) {
     float n = fog(q + flow * .55 + fold * 1.25, uT * .085);
     return vec2(n + uThick, clamp(.50 + (n - .5) * 1.9 + fold.x * .9 - fold.y * .5 + max(uThick, 0.) * .7, 0., 1.));
 }
+`;
+// The mist is soft and slow, and working it out takes many layers of noise. So that is done in small pictures of its own
+// (SPAN across, FIELD_RATE times a second), and what is drawn at full size only reads them. Her art is never in them.
+//   0: how thick, how lit, gold, threads   1: how deep, the wave through her, and for Spirit Walk the mist that streams up (thick, lit)
+//   2, only in Spirit Walk: the front that climbs her, the wisps inside her, the patches that drift out
+const SPAN = 1.9, FIELD_RATE = 30;
+const FIELD_VERT = `
+precision highp float;
+attribute vec2 aVertexPosition;
+varying vec2 p;
+void main() { p = aVertexPosition * ${SPAN.toFixed(2)}; gl_Position = vec4(aVertexPosition, 0., 1.); }`;
+const FIELD = MIST + `
+uniform float uPart, uFine;                 // uFine 0: only 8 bits to keep it in, so the steps are scattered
+float grain(vec2 c) { return fract(52.9829189 * fract(dot(c, vec2(.06711056, .00583715)))) - .5; }
+void main() {
+    vec4 o = vec4(0.);
+    if (length(p) < 2.16) {                 // the skin reaches into the corners of 1.5
+        if (uPart < .5) o = vec4(mist(p), noise(vec3(p * 2.1 + 200., uT * .08)), noise(vec3(p * 1.6 + 260., uT * .08)));
+        else if (uPart < 1.5) o = vec4(noise(vec3(p * 1.05 + 80., uT * .07)), noise(vec3(p * 1.1 + 140., uT * .11)), uWalk > .001 ? mist(p + vec2(0., uT * .09)) : vec2(0.));
+        else {
+            vec2 r = p + (vec2(noise(vec3(p * 1.7 + 610., uT * .12)), noise(vec3(p * 1.7 + 650., uT * .12))) - .5) * .35;
+            float f1 = noise(vec3(r * vec2(2.4, 1.3) + vec2(0., uT * .42), uT * .10));
+            float f2 = noise(vec3(r * vec2(4.2, 2.2) + vec2(7., uT * .70), uT * .16));
+            o = vec4(noise(vec3(p * 2.4 + 520., uT * .3)), f1 * .65 + f2 * .45, noise(vec3(p * 1.25 + 80., uT * .16)), 1.);
+        }
+    }
+    gl_FragColor = o * .5 + .25 + (1. - uFine) * grain(gl_FragCoord.xy) / 255.;
+}`;
+const SOFT = `
+precision highp float;
+varying vec2 p;
+uniform sampler2D uMask, uF0, uF1, uF2;
+uniform float uT, uK, uA, uPearl;
+uniform float uWalk;
+uniform vec4 uTurn;
+vec4 f1;
+vec4 field(sampler2D s) { return texture2D(s, p / ${(SPAN * 2).toFixed(2)} + .5) * 2. - .5; }
+float sil(vec2 q) {
+    q = vec2(uTurn.x * q.x + uTurn.y * q.y, -uTurn.y * q.x + uTurn.x * q.y) * uTurn.zw;
+    vec2 u = q / ${(MASK * 2).toFixed(2)} + .5;
+    vec2 in01 = step(vec2(0.), u) * step(u, vec2(1.));
+    return texture2D(uMask, u).a * in01.x * in01.y;
+}
 // Lilac through and through, or almost white with lilac only in its shade; in both, here and there a breath of gold.
-vec3 mistColour(float lit, vec2 at) {
+vec3 mistColour(float lit) {
     vec3 c = mix(mix(vec3(.42, .31, .72), vec3(.62, .52, .82), uPearl), mix(vec3(.70, .57, .96), vec3(.87, .80, .99), uPearl), smoothstep(.05, .50, lit));
     c = mix(c, mix(vec3(.90, .83, 1.), vec3(1., .97, 1.), uPearl), smoothstep(.45, .95, lit));
     // (In the lilac, which would swallow it, also as a few faint threads along the folds. Only a hint: the owner wanted less.)
-    float gold = smoothstep(mix(.52, .54, uPearl), .82, noise(vec3(at * 2.1 + 200., uT * .08)));
-    float thread = smoothstep(.10, .0, abs(lit - .60)) * (1. - uPearl) * smoothstep(.44, .68, noise(vec3(at * 1.6 + 260., uT * .08)));
+    float gold = smoothstep(mix(.52, .54, uPearl), .82, f1.z);
+    float thread = smoothstep(.10, .0, abs(lit - .60)) * (1. - uPearl) * smoothstep(.44, .68, f1.w);
     c = mix(c, mix(vec3(1., .83, .52), vec3(1., .86, .62), uPearl), gold * mix(.12 + .26 * lit, .12 + .38 * lit, uPearl));
     return mix(c, vec3(1., .88, .60), thread * .32);
 }
 `;
-const FRAG = MIST + `
+const FRAG = SOFT + `
 void main() {
-    vec2 m = mist(p);
-    if (uWalk > .001) m = mix(m, mist(p + vec2(0., uT * .09)), uWalk);   // Spirit Walk: it streams up past her
+    f1 = field(uF0);
+    vec4 more = field(uF1);
+    vec2 m = mix(f1.xy, more.zw, uWalk > .001 ? uWalk : 0.);   // Spirit Walk: it streams up past her
     // It hangs close to her, deeper in some places than others, and those places wander.
-    float deep = noise(vec3(p * 1.05 + 80., uT * .07));
+    float deep = more.x;
     vec2 at = p * (1. + (.5 - deep) * .26);
+    if (dot(p, p) >= 3.5344) { gl_FragColor = vec4(0.); return; }
     float near = sil(at) * .32 + sil(at * .87) * .27 + sil(at * .75) * .23 + sil(at * .64) * .18;
     if (near <= 0.) { gl_FragColor = vec4(0.); return; }   // clear of her: no mist, so none is worked out
     near *= .5 + .5 * uK;
@@ -216,11 +261,11 @@ void main() {
     float al = (thick * .74 + smoothstep(0., .8, near) * .20) * smoothstep(1.88, 1.5, length(p)) * uA;
     al *= 1. - uWalk * .78 * smoothstep(.55, .95, sil(p));   // Spirit Walk: nothing behind her body, so the floor shows through her
     al *= 1. - .22 * uWalk;   // and less of it all round: there is less of her
-    gl_FragColor = vec4(mistColour(m.y * (.55 + .45 * thick) + .14, p) * mix(vec3(1.), vec3(.82, .92, 1.10), uWalk) * al, al);   // colder while she walks
+    gl_FragColor = vec4(mistColour(m.y * (.55 + .45 * thick) + .14) * mix(vec3(1.), vec3(.82, .92, 1.10), uWalk) * al, al);   // colder while she walks
 }`;
 
 // The skin: her art, made of spirit, with the same mist passing through it.
-const SKIN = MIST + `
+const SKIN = SOFT + `
 uniform sampler2D uArt;
 uniform vec4 uFit, uFrame;   // position → place in the art (scale, anchor); the art's frame in its texture
 void main() {
@@ -232,11 +277,13 @@ void main() {
     vec3 art = t.rgb / t.a;
     float lum = dot(art, vec3(.30, .55, .15)), here = sil(p);
 
-    vec2 m = mist(p);
+    f1 = field(uF0);
+    vec4 more = field(uF1), walks = uWalk > .001 ? field(uF2) : vec4(.5);
+    vec2 m = f1.xy;
     float v = smoothstep(.26, .74, m.x);
 
     // Spirit Walk comes over her from her feet up (and leaves from her head down): wl is how far it has her here.
-    float front = mix(1.45, -1.45, uWalk) + (noise(vec3(p * 2.4 + 520., uT * .3)) - .5) * .35;
+    float front = mix(1.45, -1.45, uWalk) + (walks.x - .5) * .35;
     float wl = smoothstep(-.28, .28, p.y - front);
 
     // Where she thins: her lower part most, her whole edge a little. The mist decides which parts hold.
@@ -247,7 +294,7 @@ void main() {
     hold = mix(hold, 1., .80 * smoothstep(.72, .98, here));   // inside she stays whole: no holes onto the floor
 
     // Where the mist passes she goes from flesh to moonlight, and back as it moves on.
-    float wave = smoothstep(.20, .80, noise(vec3(p * 1.1 + 140., uT * .11)));
+    float wave = smoothstep(.20, .80, more.y);
     vec3 moon = mix(mix(vec3(.19, .12, .35), vec3(.24, .18, .36), uPearl), mix(vec3(.60, .51, .89), vec3(.68, .61, .86), uPearl), smoothstep(.04, .52, lum));
     moon = mix(moon, vec3(.98, .96, 1.), smoothstep(.52, .98, lum));
     // What is vivid in her (gold threads, her eyes, the blue fire) keeps its colour.
@@ -274,12 +321,9 @@ void main() {
         c = mix(c, min(c * 1.26 + vec3(.06, .06, .08), 1.), wl * face);   // moonlit, not grey
         c = mix(c, art * vec3(1.06, 1., .90), wl * .55 * keep);   // her gold and eyes back to their own warmth
         // mist flowing up inside her: two layers of soft fog, the near one quicker
-        vec2 r = p + (vec2(noise(vec3(p * 1.7 + 610., uT * .12)), noise(vec3(p * 1.7 + 650., uT * .12))) - .5) * .35;
-        float f1 = noise(vec3(r * vec2(2.4, 1.3) + vec2(0., uT * .42), uT * .10));
-        float f2 = noise(vec3(r * vec2(4.2, 2.2) + vec2(7., uT * .70), uT * .16));
-        wisp = smoothstep(.30, .72, f1 * .65 + f2 * .45);
+        wisp = smoothstep(.30, .72, walks.y);
         // patches of her that drift out of the world and back
-        gone = smoothstep(.10, .55, noise(vec3(p * 1.25 + 80., uT * .16))) * (1. - keep) * (1. - .8 * smoothstep(.62, .92, lum));
+        gone = smoothstep(.10, .55, walks.z) * (1. - keep) * (1. - .8 * smoothstep(.62, .92, lum));
         float breathe = .72 + .28 * sin(uT * 1.5 + p.y * 1.2);   // slow, and it climbs her
         vec3 shine = mix(vec3(.66, .62, 1.), vec3(.90, .90, 1.), uPearl);
         float ring = smoothstep(.22, .55, here) * (1. - smoothstep(.55, .95, here));
@@ -290,7 +334,7 @@ void main() {
 
     // A veil of it crosses in front of her lower part; her face stays clear.
     float veil = smoothstep(.40, .80, m.x + low * .10) * smoothstep(-.15, .95, p.y) * .62 * uK;
-    c = mix(c, mistColour(m.y + .14, p), veil * (1. - .5 * vivid) * (1. - .6 * wl * keep));
+    c = mix(c, mistColour(m.y + .14), veil * (1. - .5 * vivid) * (1. - .6 * wl * keep));
 
     // She thins: her shadows and middle tones go clear (the floor shows through her), the drifting patches thinner
     // still; only her brightest parts, the wisps and her gold hold.
@@ -395,7 +439,7 @@ function skinQuad() {
     skinProgram ??= PIXI.Program.from(VERT, SKIN);
     const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", [-1.5, -1.5, 1.5, -1.5, 1.5, 1.5, -1.5, 1.5], 2).addIndex([0, 1, 2, 0, 2, 3]);
     const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(skinProgram, {
-        uMask: PIXI.Texture.EMPTY, uArt: PIXI.Texture.EMPTY, uT: 0, uK: 0, uA: 0, uPearl: 0, uThick: 0, uWalk: 0,
+        uMask: PIXI.Texture.EMPTY, uArt: PIXI.Texture.EMPTY, uF0: PIXI.Texture.EMPTY, uF1: PIXI.Texture.EMPTY, uF2: PIXI.Texture.EMPTY, uT: 0, uK: 0, uA: 0, uPearl: 0, uWalk: 0,
         uFit: new Float32Array(4), uFrame: new Float32Array([0, 0, 1, 1]), uTurn: new Float32Array([1, 0, 1, 1])
     }));
     mesh.eventMode = "none";
@@ -408,7 +452,7 @@ function mistQuad() {
         .addAttribute("aVertexPosition", [X0, Y0, X1, Y0, X1, Y1, X0, Y1], 2)
         .addIndex([0, 1, 2, 0, 2, 3]);
     const shader = new PIXI.Shader(program, {
-        uMask: PIXI.Texture.EMPTY, uT: 0, uK: 0, uA: 1, uPearl: 0, uThick: 0, uWalk: 0,
+        uMask: PIXI.Texture.EMPTY, uF0: PIXI.Texture.EMPTY, uF1: PIXI.Texture.EMPTY, uT: 0, uK: 0, uA: 1, uPearl: 0, uWalk: 0,
         uTurn: new Float32Array([1, 0, 1, 1])
     });
     const mesh = new PIXI.Mesh(geometry, shader);
@@ -478,6 +522,44 @@ function wallRipples(g, a, b, half) {
     }
 }
 
+/** The small pictures the mist is worked out in: as large as she is shown, within reason. */
+let fieldProgram = null, fieldMesh = null, fine = null;
+const SIZES = [96, 128, 160, 192, 256];
+function drawField(g, half) {
+    const r = canvas.app.renderer, shown = SPAN * 2 * half * (Math.abs(canvas.stage?.scale?.x ?? 1) || 1) * (r.resolution || 1);
+    const walking = g.walk > .001, now = clock, at = g.phase + g.time, thick = .07 * g.stir + .20 * g.gather - .13 * g.hurt + .04 * g.walk;
+    // A little slack, so that zooming to and fro does not make them anew each time.
+    let N = SIZES.find(n => n >= shown * .5) ?? SIZES.at(-1);
+    if (g.fieldN && N < g.fieldN && shown * .5 > SIZES[SIZES.indexOf(g.fieldN) - 1] * .85) N = g.fieldN;
+    const parts = walking ? 3 : 2, have = g.field?.length ?? 0;
+    if (g.fieldN === N && have >= parts && g.fieldOn === r && (now - g.fieldAt < 1 / FIELD_RATE - .003 || g.fieldT === at && g.fieldThick === thick && g.fieldWalk === g.walk)) return;
+    if (fine === null) {
+        const gl = r.gl, two = r.context?.webGLVersion === 2;
+        fine = !!(two && (gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float")));
+    }
+    if (g.fieldN !== N || g.fieldOn !== r) { for (const f of g.field ?? []) f.destroy(true); g.field = []; g.fieldN = N; g.fieldOn = r; }
+    while (g.field.length < parts) g.field.push(PIXI.RenderTexture.create({ width: N, height: N, resolution: 1, scaleMode: PIXI.SCALE_MODES.LINEAR, mipmap: PIXI.MIPMAP_MODES.OFF, ...(fine ? { type: PIXI.TYPES.HALF_FLOAT, format: PIXI.FORMATS.RGBA } : {}) }));
+    if (!fieldMesh || fieldMesh.destroyed) {
+        fieldProgram ??= PIXI.Program.from(FIELD_VERT, FIELD);
+        const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", [-1, -1, 1, -1, 1, 1, -1, 1], 2).addIndex([0, 1, 2, 0, 2, 3]);
+        fieldMesh = new PIXI.Mesh(geometry, new PIXI.Shader(fieldProgram, { uT: 0, uThick: 0, uWalk: 0, uPart: 0, uFine: 1 }));
+        fieldMesh.state.blend = false;
+        fieldMesh.state.culling = false;
+    }
+    const u = fieldMesh.shader.uniforms;
+    u.uT = at; u.uThick = thick; u.uWalk = g.walk; u.uFine = fine ? 1 : 0;
+    for (let i = 0; i < parts; i++) { u.uPart = i; r.render(fieldMesh, { renderTexture: g.field[i], clear: true }); }
+    g.fieldAt = now; g.fieldT = at; g.fieldThick = thick; g.fieldWalk = g.walk;
+}
+
+/** Is any of her on the screen? */
+function inSight(x, y, reach) {
+    const s = canvas.stage, k = Math.abs(s?.scale?.x ?? 1) || 1, r = canvas.app?.renderer?.screen;
+    if (!s?.worldTransform || !r) return true;
+    const at = s.worldTransform.apply({ x, y }), d = reach * k;
+    return at.x + d > 0 && at.y + d > 0 && at.x - d < r.width && at.y - d < r.height;
+}
+
 /** The art's silhouette, softened, in a small texture of its own (redrawn only when the art changes). */
 function drawMask(g, m) {
     const N = 192, unit = N / (MASK * 2);
@@ -543,11 +625,12 @@ function feel(g, actor, dt, calm) {
     const see = 1 - (trying.get(actor?.id) ?? fadeOf(actor).now) / 100;
     const hurt = fxKit.smooth((.6 - hpShare(actor)) / .6);
     if ((g.look -= dt) <= 0) { g.look = .5; g.fights = fighting(g.id); }
+    if ((g.ask -= dt) <= 0 || calm) { g.ask = .1; g.walks = isSpiritWalking(actor); }   // it goes through all she carries: not on every frame
     if (g.see === null || calm) {
-        Object.assign(g, { see, hurt, stir: calm || !g.fights ? 0 : 1, gather: 0, pull: 0, walk: isSpiritWalking(actor) ? 1 : 0 });
+        Object.assign(g, { see, hurt, stir: calm || !g.fights ? 0 : 1, gather: 0, pull: 0, walk: g.walks ? 1 : 0 });
         return;
     }
-    g.walk += Math.max(-dt / 1.3, Math.min(dt / 1.3, (isSpiritWalking(actor) ? 1 : 0) - g.walk));   // Spirit Walk: climbs her evenly in 1.3 s
+    g.walk += Math.max(-dt / 1.3, Math.min(dt / 1.3, (g.walks ? 1 : 0) - g.walk));   // Spirit Walk: climbs her evenly in 1.3 s
     g.see = ease(g.see, see, dt, trying.has(actor?.id) ? .12 : .7);
     g.hurt = ease(g.hurt, hurt, dt, .9);
     g.stir = ease(g.stir, g.fights ? 1 : 0, dt, 1.6);
@@ -570,7 +653,7 @@ function make(id, shown) {
         id, on: true, pearl: null, k: shown ? 1 : 0, back, front, backQuad, trail, motes, bits: [], nextMote: 1.5, which: 0, gone: 0, seen: null,
         mask: null, maskOf: null, mesh: null, home: null, last: null, base: 1, lastAlpha: null,
         phase: Math.random() * 40, over, skin,
-        time: 0, see: null, hurt: 0, stir: 0, gather: 0, pull: 0, look: 0, fights: false, walk: 0
+        time: 0, see: null, hurt: 0, stir: 0, gather: 0, pull: 0, look: 0, ask: 0, walks: false, fights: false, walk: 0
     });
     start();
 }
@@ -588,6 +671,8 @@ function finish(g, { restore = true } = {}) {
         if (c && !c.destroyed) { c.parent?.removeChild(c); c.destroy({ children: true }); } // shared textures stay
     }
     g.mask?.destroy(true);
+    for (const f of g.field ?? []) f.destroy(true);
+    g.field = null;
     if (!spirits.size) stop();
 }
 
@@ -632,6 +717,8 @@ function pose(g, dt) {
     g.backQuad.visible = g.skin.visible = drawn;
     if (!drawn) { loadArt(); return; }
     if (g.maskOf !== m.texture) drawMask(g, m);
+    if (vis && (inSight(x, y, half * 2) || !g.field)) drawField(g, half);
+    if (!g.field) { g.backQuad.visible = g.skin.visible = false; return; }
     const pearl = mistOf(obj.document?.actor) === "pearl" ? 1 : 0; // one colour melts into the other
     g.pearl = g.pearl === null || calm ? pearl : g.pearl + Math.max(-dt / 1.2, Math.min(dt / 1.2, pearl - g.pearl));
     {
@@ -647,7 +734,8 @@ function pose(g, dt) {
         const n = q.shader.uniforms;
         n.uMask = g.mask;
         n.uT = g.phase + g.time;
-        n.uThick = .07 * g.stir + .20 * g.gather - .13 * g.hurt + .04 * g.walk;
+        n.uF0 = g.field[0]; n.uF1 = g.field[1];
+        if (q === g.skin) n.uF2 = g.field[2] ?? g.field[1];
         n.uK = e;
         n.uPearl = smooth(g.pearl) + (1 - smooth(g.pearl)) * WALK_PALE * g.walk;
         n.uWalk = smooth(g.walk);

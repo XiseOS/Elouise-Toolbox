@@ -9,7 +9,7 @@
 //   {kind:"mark",x,y,r,tears,twice}  the ground round a creature. tears: small cracks round it
 //   {kind:"vein",x,y,x2,y2}          a crack of light running from one place to the next
 //   {kind:"range",x,y,radii}         how far one can reach: a radius for every step of the way round
-import {primaryLayer,frontLayer,still,floorCopy,compile} from "./scene-layers.mjs";
+import {primaryLayer,frontLayer,still,floorCopy,keepReady} from "./scene-layers.mjs";
 const MAX=32,ROWS=6,BODIES=24,STEPS=360,KIND={circle:1,lane:2,tile:3,mark:4,vein:5,range:6};
 export const COLOURS={
  nova:[[.52,.24,1],[1,.42,.86]],heal:[[.10,.72,.82],[.45,1,.72]],bad:[[1,.12,.22],[1,.38,.20]],gold:[[1,.60,.18],[1,.86,.45]],
@@ -92,7 +92,7 @@ void main(){PP=vec2(1./dFdx(g.x),1./dFdy(g.y));
   vec3 dye=pow(glow/max(gm,.001),vec3(1.25))*.92+.05,ink=pow(burn/max(bm,.001),vec3(1.9))*.62;
   q*=mix(vec3(1.),dye,clamp(gm*.42,0.,.80));q=mix(q,ink,clamp(bm*.62,0.,.94));c=mix(c,q,pale);}
  c=mix(c,hole,open);o=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),1.);}`;
-const laid=new Map();let stage=null,failed=false,ready=false,warming=null;
+const laid=new Map();let stage=null;
 const now=()=>performance.now()/1000,calm=()=>globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 function build(){
  const r=canvas.app.renderer,copier=floorCopy(r),F=n=>new Float32Array(n),radii=F(STEPS*ROWS*4);
@@ -116,6 +116,7 @@ function tick(){
   if(e.ends){if(t-e.ends>.22)laid.delete(k);}
  }
  if(!laid.size){canvas.app.ticker.remove(tick);if(stage){stage.layer(stage.z??0).visible=false;stage.above(0,1,false);}return;}
+ if(!works.ready){void works.prepare();for(const e of laid.values())if(!e.ends)e.at=t;return;}   // it opens as soon as it is prepared
  try{
   stage??=build();const G=canvas.dimensions?.size??canvas.grid.size,u=stage.u,H=canvas.dimensions??{};let n=0,row=0,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,z=0;
   const all=[...laid.values()].flatMap(e=>e.shapes.map(s=>({s,e}))).sort((p,q)=>(KIND[q.s.kind]===6)-(KIND[p.s.kind]===6));
@@ -137,22 +138,21 @@ function tick(){
   const mid=[(x0+x1)/2,(y0+y1)/2],who=canvas.tokens.placeables.filter(o=>o.visible).map(o=>[o.center.x/G,o.center.y/G,Math.min(o.w,o.h)/2/G]).sort((p,q)=>Math.hypot(p[0]-mid[0],p[1]-mid[1])-Math.hypot(q[0]-mid[0],q[1]-mid[1])).slice(0,BODIES);
   u.uBody.fill(0);who.forEach((b,i)=>u.uBody.set([...b,0],i*4));
   const dark=Math.max(0,Math.min(1,(darkness()-.1)/.55));stage.above(Math.max(dark*.7,canvas.visibility?.visible?.22:0),G,n>0);
- }catch(err){failed=true;console.error("Elouise Toolbox | the aiming light could not start",err);canvas.app.ticker.remove(tick);laid.clear();}
+ }catch(err){works.fail(err);}
 }
 /** Put these shapes on the floor under this name, in place of the ones that were there. */
 export function layFloor(name,{shapes,colour="nova"}){
- if(failed||!canvas.ready||!shapes?.length)return clearFloor(name);
+ if(works.failed||!canvas.ready||!shapes?.length)return clearFloor(name);
  if(!laid.size){canvas.app.ticker.remove(tick);canvas.app.ticker.add(tick,undefined,-10);}   // after whoever moves something, before the picture is drawn
  const old=laid.get(name);laid.set(name,{shapes,colour,at:old&&!old.ends?old.at:now(),ends:0});
 }
 export function clearFloor(name){const e=laid.get(name);if(e&&!e.ends){if(calm())laid.delete(name);else e.ends=now();}}
 const program=()=>PIXI.Program.from(VERT,FRAG,"nova-aim-floor");
+const works=keepReady("The aiming light",()=>[program()],()=>{const s=stage;stage=null;s?.dispose();if(works.failed){canvas.app?.ticker?.remove(tick);laid.clear();}});
 /** Have the graphics card prepare it while nobody waits for it. */
-export function warmFloor(){
- return warming??=compile(canvas.app.renderer,[program()]).then(()=>{ready=true;},err=>{failed=true;console.warn("Elouise Toolbox | aiming keeps its plain look on this system.",err);});
-}
-/** Whether it can be drawn right now. Until it is prepared, whoever asks draws the plain look. */
-export function floorWorks(){if(!ready&&!failed&&canvas.ready)void warmFloor();return ready&&!failed;}
+export const warmFloor=()=>works.prepare();
+/** Whether this computer can draw it. What is laid before it is prepared shows as soon as it is. */
+export function floorWorks(){if(canvas.ready)void works.prepare();return !works.failed;}
 /** The ground everybody stands on: under the lowest creature in sight, never under the floor of this level. */
 function ground(){
  let low=Infinity;for(const o of canvas.tokens.placeables)if(o.visible)low=Math.min(low,o.document.elevation??0);

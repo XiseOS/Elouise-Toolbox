@@ -8,7 +8,7 @@
 //   release   the chains let go and slide back into the cracks
 import {chainLook} from "./chain-look.mjs";
 const SETTING="astralChainsQuality";
-let ID="",stage=null,loading=null,refused=false,began=0,lower=0;
+let ID="",stage=null,loading=null,refused=false,began=0,lower=0,falls=0,rest=0;
 const bonds=new Map(),casts=new Map(),shifted=[];
 const seconds=()=>performance.now()/1000;
 const TAU=Math.PI*2,V=Math.hypot,sat=x=>Math.max(0,Math.min(1,x)),lin=(a,b,t)=>sat((t-a)/(b-a)),ph=(a,b,t)=>{const x=lin(a,b,t);return x*x*(3-2*x);},lerp=(a,b,k)=>a+(b-a)*k;
@@ -27,7 +27,7 @@ const WIN=[[0,0],[.2,.18],[.34,.08],[.56,.32],[.7,.2],[.94,.5],[1.14,.56],[1.2,.
 const LEVELS=["high","medium","low"];
 export function init(moduleId){ID=moduleId;}
 /** Another level was chosen. */
-export function again(){refused=false;lower=0;shut();}
+export function again(){refused=false;falls=rest=0;lower=0;shut();}
 /** Another look was chosen. */
 export function restyle(){if(stage)stage.prepare(chainLook()).catch(e=>give(e.message));}
 export function level(){
@@ -42,7 +42,7 @@ export function level(){
 export const riftsReady=()=>!!stage&&!stage.lost&&!refused&&level()!=="simple";
 /** Get everything ready while nobody is waiting for it. */
 export function prepareRifts(){
- if(refused||level()==="simple"||stage&&stage.quality===level())return Promise.resolve();
+ if(refused||level()==="simple"||stage&&stage.quality===level()||performance.now()<rest)return loading??Promise.resolve();
  return loading??=(async()=>{
   let made=null;
   try{
@@ -50,13 +50,15 @@ export function prepareRifts(){
    made=mod.createStage(canvas.app.renderer,{quality});await made.warm(chainLook());
    if(level()!==quality||made.lost){made.dispose();return;}
    strip();stage?.dispose();stage=made;                             // whatever is on screen goes on with the new one
-  }catch(e){made?.dispose();if(stage)return;refused=true;console.warn("Astral Chains | the full drawing is not available here; using the simple one.",e);}
+  }catch(e){made?.dispose();if(stage)return;console.warn("Astral Chains |",e);stumble("it could not be got ready");}
   finally{loading=null;}
  })();
 }
 /** Forget what was drawn, not what is happening. */
 function strip(){for(const b of [...bonds.values(),...hubs,...casts.values()]){b.view?.destroy();b.view=null;}}
 function shut(){settle();strip();bonds.clear();hubs.clear();casts.clear();const s=stage;stage=null;if(s)try{s.dispose();}catch{}}
+/** Something went wrong that may well pass: start afresh, a few times, before turning to the simple drawing for good. */
+function stumble(why){if(++falls>4)return give(why);console.warn("Astral Chains | starting afresh: "+why+".");rest=performance.now()+400*4**(falls-1);shut();}
 function give(why){refused=true;console.warn("Astral Chains | using the simple drawing: "+why+".");shut();}
 export function stopRifts(){settle();strip();bonds.clear();hubs.clear();casts.clear();}
 
@@ -365,11 +367,11 @@ function show(o,d,t,look,dark){
  (o.view??=stage.view()).set({...d,x:o.x*g,y:o.y*g,grid:g,scale:k*canvas.app.renderer.resolution,elevation:low,t,look,dark,bodies,keep,box:[-d.half,-d.half,2*d.half,2*d.half]});
 }
 /** Nothing here may ever stop Foundry's own clock. */
-const safely=f=>()=>{try{f();}catch(e){console.error("Astral Chains |",e);give("an error while drawing");}};
+const safely=f=>()=>{try{f();}catch(e){console.error("Astral Chains |",e);stumble("an error while drawing");}};
 /** Before Foundry draws: get this moment ready, and move the pictures of those who struggle.
  *  settle() puts them back as soon as they have been drawn. Nothing else ever sees them moved. */
 function before(){
- settle();if(stage?.lost){give("the graphics card took its memory back");return;}
+ settle();if(stage?.lost){stumble("the graphics card took its memory back");return;}
  if(!riftsReady()||!canvas.ready)return;
  if(!bonds.size&&!casts.size)return;
  if(!began)began=seconds();
@@ -391,7 +393,8 @@ function settle(){for(const {mesh,x,y,r} of shifted.splice(0))if(!mesh.destroyed
 /* ---- keeping up ---- */
 let last=0,usual=17,now_=17,slow=0;
 function pace(){
- if(globalThis.novaKeepDetail)return;                              // for testing: full detail however slow it is
+ if(globalThis.novaKeepDetail)return;
+ if(document.querySelector(".elouise-radial")){last=performance.now();now_=usual;slow=0;return;}   // the wheel has work of its own, which says nothing about the chains                              // for testing: full detail however slow it is
  const n=performance.now(),d=Math.min(400,n-last);last=n;if(d<=0)return;
  if(loading&&(casts.size||bonds.size)){now_=usual;slow=0;return;}   // getting the next level ready is slow by itself
  if(!stage||!casts.size&&!bonds.size){usual+=(d-usual)*Math.min(.3,d/900);now_=usual;slow=0;return;}
@@ -400,8 +403,7 @@ function pace(){
  slow=now_>Math.max(30,usual*1.7,cap)?slow+d:Math.max(0,slow-2*d);
  if(slow<1300)return;                                              // that long without a break
  slow=0;now_=usual;
- if(level()!=="low"){lower++;void prepareRifts();return;}
- give("this computer cannot keep up with it. Set Astral Chains animation to Low, or try again after reloading");
+ if(level()!=="low"){lower++;void prepareRifts();}
 }
 let ticker=null;
 const first=safely(before),then=safely(after);

@@ -64,3 +64,24 @@ export async function compile(renderer,progs){
   }
  }finally{for(const [o,s] of made){for(const x of s)gl.deleteShader(x);gl.deleteProgram(o);}renderer.shader.reset();}
 }
+
+/** Keeps one effect's shaders ready. A failure that may well pass, such as a busy graphics card, is tried again a few times;
+ *  only when that does not help either is it `failed`, and whoever asks turns to the plain look. */
+export function keepReady(name,programs,stop=()=>{}){
+ let ready=false,failed=false,warming=null,falls=0,rest=0;
+ const me={
+  get ready(){return ready&&!failed;},get failed(){return failed;},
+  prepare(){
+   const r=globalThis.canvas?.app?.renderer;if(failed||ready||!r)return Promise.resolve();
+   if(r.context.webGLVersion!==2){failed=true;return Promise.resolve();}
+   if(!warming&&performance.now()<rest)return Promise.resolve();
+   return warming??=compile(r,Object.values(programs())).then(()=>{ready=true;},me.fail).finally(()=>{warming=null;});
+  },
+  fail(e){
+   ready=false;failed=++falls>4;const wait=400*4**(falls-1);rest=performance.now()+wait;
+   console.warn("Elouise Toolbox | "+name+(failed?" keeps its plain look on this system.":" starts afresh."),e);
+   try{stop();}catch(err){console.warn("Elouise Toolbox |",err);}
+   if(!failed)setTimeout(()=>void me.prepare(),wait+20);
+  }};
+ return me;
+}

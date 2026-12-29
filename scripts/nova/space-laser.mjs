@@ -2,7 +2,7 @@
 //   under the tokens   the floor: bent round the orb, struck by the beam, torn open, and slowly closing again
 //   above the tokens   a small black hole in front of Nova, and the beam it lets go
 // Tokens, names and bars are never bent. fx.mjs keeps a plain drawing for systems where this cannot run.
-import {primaryLayer,frontLayer,still,floorCopy,compile} from "./scene-layers.mjs";
+import {primaryLayer,frontLayer,still,floorCopy,keepReady} from "./scene-layers.mjs";
 import {powers} from "./geometry.mjs";
 /** Seconds from the click. The beam leaves at the moment the rules apply. */
 export const LASER_BEATS=Object.freeze({first:.95,second:1.75,strain:1.90,fire:powers.laser.impact/1000,hold:1.05,rip:1.21,heal:1.7,healed:5.6});
@@ -258,14 +258,12 @@ void main(){
 const programs=()=>({floor:PIXI.Program.from(VERT,FLOOR,"nova-laser-floor"),beam:PIXI.Program.from(VERT,BEAM,"nova-laser-beam"),
  orb:PIXI.Program.from(VERT,ORB,"nova-laser-orb")});
 const F=n=>new Float32Array(n);
-let ready=false,failed=false,warming=null,copier=null;const live=new Map();
-const fail=e=>{failed=true;console.warn("Elouise Toolbox | Space Laser keeps its plain look on this system.",e);stopLasers();};
+let copier=null;const live=new Map();
+const works=keepReady("Space Laser",programs,()=>stopLasers()),fail=works.fail;
 /** Have the graphics card prepare it while nobody waits for it. */
-export function prepareLaser(){
- if(failed||!canvas?.app?.renderer)return Promise.resolve();
- if(canvas.app.renderer.context.webGLVersion!==2){failed=true;return Promise.resolve();}
- return warming??=compile(canvas.app.renderer,Object.values(programs())).then(()=>{ready=true;},fail);
-}
+export const prepareLaser=()=>works.prepare();
+/** True when this computer has only the plain look. */
+export const laserFailed=()=>works.failed;
 const darkness=()=>canvas.environment?.darknessLevel??canvas.darknessLevel??canvas.scene?.environment?.darknessLevel??0;
 const floorOf=()=>{let low=Infinity;for(const o of canvas.tokens.placeables)if(o.visible)low=Math.min(low,o.document.elevation??0);const level=canvas.level?.elevation?.bottom;if(Number.isFinite(level))low=Math.max(low,level);return Number.isFinite(low)?low:0;};
 // The blow is felt: the whole picture jolts a few pixels, as one. Nothing in the scene itself moves, and those who asked for calm are left alone.
@@ -321,7 +319,7 @@ class Shot{
 function tick(){const now=performance.now();for(const [id,s] of live){let on=false;try{on=canvas.ready&&s.draw(now);}catch(e){fail(e);return;}if(!on){s.end();live.delete(id);}}if(!live.size)canvas.app?.ticker?.remove(tick);}
 /** shape: from geometry.mjs | targets: [{x,y,r}] on the map | seen(): whether to show it now | age: seconds since the click. False when it cannot be drawn here. */
 export function fireLaser({id,shape,targets=[],seen=()=>true,age=0}){
- if(!ready||failed||!canvas.ready||!shape?.valid)return false;
+ if(!works.ready||!canvas.ready||!shape?.valid)return false;
  try{live.get(id)?.end();live.set(id,new Shot({shape,targets,seen,age}));canvas.app.ticker.remove(tick);canvas.app.ticker.add(tick,undefined,-10);return true;}catch(e){fail(e);return false;}
 }
 export function stopLasers(){for(const s of live.values())try{s.end();}catch{}live.clear();canvas?.app?.ticker?.remove(tick);}

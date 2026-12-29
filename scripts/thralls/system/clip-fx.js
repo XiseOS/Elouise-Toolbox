@@ -293,7 +293,7 @@ export async function films(seq, only = null) {
     const out = new Map();
     await Promise.all(want.map(async (name) => {
         try {
-            const video = await loadVideo(name);
+            const video = await loadVideo(name).catch(() => loadVideo(name)); // one hiccup of the network is no reason for the drawn way
             if (!out.has(name)) out.set(name, []);
             out.get(name).push({ video });
         } catch (err) { console.warn(`${K().MODULE} |`, err.message); }
