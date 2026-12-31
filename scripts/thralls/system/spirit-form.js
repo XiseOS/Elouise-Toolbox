@@ -122,7 +122,9 @@ export const isSpiritToken = (doc) => wanted(doc) || spirits.has(doc?.id);
 /* ---------------------------------------------------------------- art */
 
 let art = null, loading = null;
-const artReady = () => !!art?.puffs[0].baseTexture;
+// When a scene is loaded Foundry throws away pictures that were loaded more than a quarter of an hour ago, this one too:
+// then it is there still, but empty, and has to be loaded again.
+const artReady = () => { const b = art?.puffs[0].baseTexture; return !!b && !b.destroyed; };
 function loadArt() {
     if (artReady()) return;
     loading ??= foundry.canvas.loadTexture(`modules/${MODULE}/assets/fx/spirit/puffs.webp`).then(sheet => {
@@ -779,9 +781,8 @@ function pose(g, dt) {
     }
 
     const half = Math.max(Math.abs(v.sx) * m.texture.width, Math.abs(v.sy) * m.texture.height) / 2 || 50 * u;
-    const drawn = artReady();
-    g.backQuad.visible = g.skin.visible = drawn;
-    if (!drawn) { loadArt(); return; }
+    if (!artReady()) loadArt();                          // only for the mist she trails: she herself doesn't wait for it
+    g.backQuad.visible = g.skin.visible = true;
     if (g.maskOf !== m.texture) drawMask(g, m);
     if (vis && (inSight(x, y, half * 2) || !g.field)) drawField(g, half);
     if (!g.field) { g.backQuad.visible = g.skin.visible = false; return; }
@@ -832,7 +833,7 @@ function drift(g, dt, { x, y, half, e, calm, vis }) {
     const { textures, rand, swell, ADD } = fxKit;
     const at = g.home, dx = g.seen ? at.x - g.seen.x : 0, dy = g.seen ? at.y - g.seen.y : 0, step = Math.hypot(dx, dy);
     if (g.on && !calm && vis && g.k > .6) {
-        if (step > 0 && step < half * 3) { // a jump across the map leaves nothing
+        if (step > 0 && step < half * 3 && artReady()) { // a jump across the map leaves nothing
             const every = half * .20;
             for (g.gone += step; g.gone >= every; g.gone -= every) {
                 const back = Math.min(1, (g.gone - every) / step), side = rand(-.55, .55) * half; // spread across her path, evenly along it
@@ -889,7 +890,7 @@ function tick() {
         g.k = Math.max(0, Math.min(1, g.k + (want ? dt / IN : -dt / OUT)));
         try { pose(g, dt); } catch (err) {
             console.warn(`${MODULE} | Spirit form failed:`, err);
-            finish(g);
+            try { finish(g); } catch { /* half gone already */ }
             const b = broken.get(g.id) ?? { n: 0, at: 0 }, id = g.id;
             broken.set(id, { n: b.n + 1, at: performance.now() / 1000 });
             if (b.n + 1 < 3) setTimeout(() => { const doc = canvas?.scene?.tokens?.get(id); if (doc) syncSpiritToken(doc, { shown: true }); }, (RETRY * (b.n + 1) + .1) * 1000);
@@ -907,7 +908,8 @@ const broken = new Map(), RETRY = 8;
 let wallsBroken = false;
 const mayTry = (id) => { const b = broken.get(id); return !b || (b.n < 3 && performance.now() / 1000 - b.at >= RETRY * b.n); };
 function start() {
-    if (ticker || !canvas?.app?.ticker) return;
+    if (!canvas?.app?.ticker) return;
+    ticker?.remove(tick);                                // added anew each time: whatever became of the old one, she moves
     ticker = canvas.app.ticker;
     // NORMAL priority: after Foundry applies its render flags (OBJECTS), before the frame is drawn (LOW).
     ticker.add(tick, null, PIXI.UPDATE_PRIORITY?.NORMAL ?? 0);
@@ -983,7 +985,18 @@ export function setupSpiritForms() {
         if (g) { try { pose(g, 0); } catch { /* the next frame tries again */ } }
     });
     Hooks.on("deleteToken", (doc) => { const g = spirits.get(doc.id); if (g) finish(g, { restore: false }); });
-    Hooks.on("canvasTearDown", () => { for (const g of [...spirits.values()]) finish(g, { restore: false }); broken.clear(); });
-    Hooks.on("canvasReady", () => syncSpiritForms({ shown: true }));
+    const clear = () => {
+        for (const g of [...spirits.values()]) try { finish(g, { restore: false }); } catch { /* the canvas has taken it down */ }
+        spirits.clear(); broken.clear(); wallsBroken = false; stop();
+        if (!artReady()) loading = null;                 // a load that failed gets another chance
+    };
+    Hooks.on("canvasTearDown", clear);
+    Hooks.on("canvasReady", () => {
+        // Anything still here was made for the scene before.
+        if ([...spirits.values()].some(g => !g.back || g.back.destroyed || g.over.destroyed || g.front.destroyed)) clear();
+        syncSpiritForms({ shown: true });
+        if (spirits.size) start();
+        setTimeout(() => syncSpiritForms({ shown: true }), 1500);   // and whoever wasn't ready yet
+    });
     if (canvas?.ready) syncSpiritForms({ shown: true });
 }

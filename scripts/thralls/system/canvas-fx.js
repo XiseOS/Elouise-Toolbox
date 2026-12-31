@@ -110,20 +110,24 @@ function radialTexture(size, stops) {
     return PIXI.Texture.from(el);
 }
 function textures() {
-    if (TEX) return TEX;
+    if (TEX) { if (TEX.petals.some(t => !t.baseTexture || t.baseTexture.destroyed)) { TEX.petals = []; loadPetals(); } return TEX; }
     TEX = {
         mote: radialTexture(64, [[0, "rgba(255,255,255,1)"], [.22, "rgba(255,255,255,.65)"], [.55, "rgba(255,255,255,.18)"], [1, "rgba(255,255,255,0)"]]),
         glow: radialTexture(256, [[0, "rgba(255,255,255,.85)"], [.35, "rgba(255,255,255,.35)"], [.7, "rgba(255,255,255,.08)"], [1, "rgba(255,255,255,0)"]]),
         petals: []
     };
-    // The deck's petals. Until they load (or if they can't), effects use motes only.
+    loadPetals();
+    return TEX;
+}
+/** The deck's petals. Until they load (or if they can't), effects use motes only. Loaded again when Foundry has thrown them
+ *  away: it does that to pictures older than a quarter of an hour when a scene is loaded. */
+function loadPetals() {
     const load = globalThis.foundry?.canvas?.loadTexture ?? globalThis.loadTexture;
     if (load) {
         Promise.all([1, 2, 3, 4].map(n => Promise.resolve(load(`${ART}petal-${n}.webp`)).catch(() => null)))
             .then(list => { TEX.petals = list.filter(t => t?.valid !== false && t?.width > 1); })
             .catch(() => {});
     }
-    return TEX;
 }
 
 /* ---------------------------------------------------------------- the running set and its ticker */
