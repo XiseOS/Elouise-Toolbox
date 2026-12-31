@@ -339,7 +339,7 @@ export function confirmEnd(){
  dlg.setAttribute("aria-describedby","nova-release-note");
  const title=el("h2","nova-release-copy","Dismiss Nova?");
  title.id="nova-release-title";
- const note=el("p","nova-release-copy","Nova will return to the stars. Elouise will fall unconscious when the Axiom ends.");
+ const note=el("p","nova-release-copy","Nova will return to the stars. Elouise will be paralyzed when the Axiom ends.");
  note.id="nova-release-note";
  const picture=image(asset(artNames.original),"nova-release-picture");
  const layer=el("canvas","nova-release-live");

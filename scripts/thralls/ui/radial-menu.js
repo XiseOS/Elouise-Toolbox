@@ -173,7 +173,7 @@ function novaItems(nova) {
             children: [
                 { id: "nova-find", label: "Find Nova", sign: "find", desc: "Select her and bring her into view.", run: () => nova.find() },
                 { id: "nova-sheet", label: "Her Sheet", sign: "sheet", desc: "Open Nova's character sheet.", run: () => nova.sheet() },
-                nova.dismiss && { id: "nova-dismiss", label: "Dismiss Nova", sign: "dismiss", tone: "rose", desc: "She returns to the stars and Elouise falls unconscious. It asks once more first.", disabled: !!nova.busy, why: nova.busy, run: () => nova.dismiss() }
+                nova.dismiss && { id: "nova-dismiss", label: "Dismiss Nova", sign: "dismiss", tone: "rose", desc: "She returns to the stars and Elouise is paralyzed. It asks once more first.", disabled: !!nova.busy, why: nova.busy, run: () => nova.dismiss() }
             ].filter(Boolean)
         }
     ];

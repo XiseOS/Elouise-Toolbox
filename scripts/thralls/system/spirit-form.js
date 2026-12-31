@@ -27,6 +27,7 @@ import { notify } from "./notify.js";
 import { playSpiritSound } from "./spirit-sound.js";
 import { isSpiritWalking } from "./spirit-walk.js";
 import { comesAlong } from "../../nova/carry.mjs";
+import { axiomParalysis } from "../../nova/toll.mjs";
 
 const MODULE = "elouise-toolbox";
 export const SPIRIT_FLAG = "spiritForm", MIST_FLAG = "spiritMist", FADE_FLAG = "spiritFade", AUTO_FLAG = "spiritFadeAuto";
@@ -37,6 +38,7 @@ const IN = 1.8, OUT = 1.4;             // seconds to gather and to thin away
 const MIST_LEFT = .12;                 // the share of the mist that her transparency never takes
 const ALPHA = .26;                     // the token's own opacity beneath its ghostly skin
 const WALK_THIN = .12, WALK_PALE = .05;  // Spirit Walk (spirit-walk.js): how much more see-through her body, how much paler the mist
+const TOLL = .38, TOLL_LEAST = .15;      // Paralyzed by the Axiom: the share of her that is left, and what always stays to be seen
 const LIFT = 1.5, BOB = 3, PERIOD = 4.6; // px at a 100 px grid
 const TAU = Math.PI * 2;
 // The quad, in halves of the token's width: the mist fades out well inside it.
@@ -112,7 +114,7 @@ function allowed() {
 /** The same, asked on every frame. */
 const allowedNow = () => { try { return switchNow("canvasAnimations") !== false; } catch { return false; } };
 let suspended = false;
-const wanted = (doc) => !suspended && allowed() && (isSpiritActor(doc?.actor) || isSpiritWalking(doc?.actor)); // Spirit Walk shows it even when switched off
+const wanted = (doc) => !suspended && allowed() && (isSpiritActor(doc?.actor) || isSpiritWalking(doc?.actor) || !!axiomParalysis(doc?.actor)); // Spirit Walk and the Axiom's paralysis show it even when switched off
 
 /** Does this token show the spirit form on this screen? (ghost-form.js then stays off it.) */
 export const isSpiritToken = (doc) => wanted(doc) || spirits.has(doc?.id);
@@ -625,10 +627,11 @@ function fighting(id) {
 
 /** What the game does to her, followed slowly: how see-through (see), combat (stir), a farewell (gather), wounds (hurt). */
 function feel(g, actor, dt, calm) {
-    const see = 1 - (trying.get(actor?.id) ?? fadeOf(actor).now) / 100;
+    if ((g.ask -= dt) <= 0 || calm) { g.ask = .1; g.walks = isSpiritWalking(actor); g.toll = !!axiomParalysis(actor); }   // it goes through all she carries: not on every frame
+    let see = 1 - (trying.get(actor?.id) ?? fadeOf(actor).now) / 100;
+    if (g.toll) see = Math.max(Math.min(see, TOLL_LEAST), see * TOLL);
     const hurt = fxKit.smooth((.6 - hpShare(actor)) / .6);
     if ((g.look -= dt) <= 0) { g.look = .5; g.fights = fighting(g.id); }
-    if ((g.ask -= dt) <= 0 || calm) { g.ask = .1; g.walks = isSpiritWalking(actor); }   // it goes through all she carries: not on every frame
     if (g.see === null || calm) {
         Object.assign(g, { see, hurt, stir: calm || !g.fights ? 0 : 1, gather: 0, pull: 0, walk: g.walks ? 1 : 0 });
         return;
@@ -658,7 +661,7 @@ function make(id, shown) {
         id, on: true, pearl: null, k: shown ? 1 : 0, back, front, backQuad, trail, motes, bits: [], nextMote: 1.5, which: 0, gone: 0, seen: null,
         mask: null, maskOf: null, mesh: null, home: null, last: null, base: 1, lastAlpha: null,
         phase: Math.random() * 40, over, skin, body, rest: 1, lit: 1, linger: 0, clear: null, hid: null, emote: false,
-        time: 0, see: null, hurt: 0, stir: 0, gather: 0, pull: 0, look: 0, ask: 0, walks: false, fights: false, walk: 0
+        time: 0, see: null, hurt: 0, stir: 0, gather: 0, pull: 0, look: 0, ask: 0, walks: false, toll: false, fights: false, walk: 0
     });
     start();
 }

@@ -22,6 +22,7 @@ import { registerGhostFormSetting, setupGhostForms, syncGhostForms } from "./sys
 import { registerSpiritSounds } from "./system/spirit-sound.js";
 import { registerSpiritForm, setupSpiritForms, syncSpiritForms } from "./system/spirit-form.js";
 import { registerSpiritWalk, setupSpiritWalk } from "./system/spirit-walk.js";
+import { watchToll } from "../nova/toll.mjs";
 import { setupSummonGlows, syncSummonGlows } from "./system/summon-aura.js";
 import { setupNightmareField } from "./system/nightmare-field.js";
 
@@ -240,6 +241,7 @@ Hooks.once("ready", () => {
     if (game.user.isGM || game.user.character) warmPlacement(); // so the first Raise opens without a hitch
     setupSpiritForms(); // before the ghost forms: they leave a token in spirit form alone
     setupSpiritWalk(() => syncSpiritForms());
+    watchToll(() => syncSpiritForms());
     setupGhostForms();
     setupSummonGlows(); // the Perfected Thrall's lasting gold glow (system/summon-aura.js)
     setupHerSheet().catch(err => console.error("Elouise Toolbox | Her character sheet could not start:", err));

@@ -4,6 +4,7 @@ import {chooseArrival,choosePassage,waitingPassage,paintPassage} from "./passage
 import {travelMs,travelling,isLanding,isPlaying,poseOf,clockOf,MAX_STOPS,goHome,homeBeats,initTravel,depart} from "./travel.mjs";
 import {powers,planCast,shapeOf,vacant,landingSpots} from "./rules.mjs";
 import {resolve,rollBeam,rollBubbles,expireChains,bonds,ownBonds,releasePlan,actionRecord,spend} from "./actions.mjs";
+import {helpless,payToll} from "./toll.mjs";
 import {escapeDC,penalties,resultLine,outcome} from "./chain-check.mjs";
 import {escapeBonds,escapeState,offerFor,matchOffer} from "./escape.mjs";
 import {escapePanel} from "./escape-ui.mjs";
@@ -115,7 +116,7 @@ async function activate(){
  const d=selected();if(!d?.actor||!owns(d,game.user))return warn("Select Elouise or her Nova.");
  const nova=mark(d)?d:novaFor(d);
  if(nova)return dismiss(nova);
- if(d.actor.hasCondition("unconscious"))warn("Elouise must be conscious to summon Nova.");
+ const why=helpless(d.actor);if(why)warn(why+".");
  else beginSummon(d);
 }
 /* ---- where she arrives: one of the places next to Elouise, chosen before anything plays ---- */
@@ -144,7 +145,7 @@ function clickArrival(p){
 }
 function paintArrival(c,ms){
  const d=aim.t.document;
- if(d.parent!==canvas.scene||!d.parent.tokens.get(d.id)||!aim.t.visible||novaFor(d)||d.actor?.hasCondition("unconscious")){stopAim();return;}
+ if(d.parent!==canvas.scene||!d.parent.tokens.get(d.id)||!aim.t.visible||novaFor(d)||helpless(d.actor)){stopAim();return;}
  const g=d.parent.grid.size,all=arrivals(d),at=mouse&&scenePoint({clientX:mouse.x,clientY:mouse.y}),over=at&&all.find(s=>inside(s,at,g));
  if(over)aim.spot=over;                                              // the last one pointed at stays chosen for the button and Enter
  else if(aim.spot)aim.spot=all.find(s=>s.x===aim.spot.x&&s.y===aim.spot.y)??null;
@@ -155,7 +156,7 @@ function paintArrival(c,ms){
  drawArrivals(c,screen(aim.t),shown,shown[all.indexOf(pick)]??null,ms/1000);
 }
 async function summon(d,user,at){
- if(novaFor(d)||mark(d)||d.actor.hasCondition("unconscious"))return;
+ if(novaFor(d)||mark(d)||helpless(d.actor))return;
  const spots=landingSpots(d),want=at&&Number.isFinite(at.x)&&Number.isFinite(at.y)?spots.find(s=>Math.hypot(s.x-at.x,s.y-at.y)<1):null;
  if(!spots.some(s=>s.free))return whisper(user,"Nova needs an empty space next to Elouise.");
  if(at&&!want?.free)return whisper(user,"Nova cannot arrive there. Summon her again and choose another space next to Elouise.");
@@ -200,8 +201,7 @@ async function releaseChains(d,ids,user,s,record){
 }
 async function farewell(d){
  if(d.parent?.tokens.get(d.id)!==d||!mark(d)?.ending)return;
- const actor=d.parent.tokens.get(mark(d).caster)?.actor;
- if(actor&&!actor.hasCondition("unconscious"))await actor.increaseCondition("unconscious");
+ await payToll(d.parent.tokens.get(mark(d).caster)?.actor);
  await d.delete();
 }
 async function handle(q,user){
@@ -212,7 +212,7 @@ async function handle(q,user){
  const caster=d.parent.tokens.get(s.caster);if(!caster?.actor||!owns(caster,user))return;
  if(q.kind==="dismiss"){
   if(!ready(d)||casting(d)||!releaseOwner(caster,s,user))return;
-  // Nova goes home first. Elouise falls once her light has sunk in.
+  // Nova goes home first. Elouise is paralyzed once her light has sunk in.
   await d.setFlag(ID,"novaSummon",{...s,nonce:uid(),ending:now()});
   setTimeout(()=>enqueue(()=>farewell(d)),d.hidden?0:homeBeats(d,caster).fall);
   return;
@@ -706,7 +706,7 @@ novaLink.state=actorId=>{
  const mine=Array.from(canvas.scene.tokens).filter(d=>d.actorId===actorId&&owns(d,game.user)&&!mark(d));if(!mine.length)return null;
  const d=mine.find(novaFor)??mine[0],nova=novaFor(d);
  if(!nova){
-  const why=d.actor?.hasCondition("unconscious")?"Elouise must be conscious to summon Nova":!game.users.activeGM?"The GM has to be online":!d.object?.visible?"Elouise is out of sight":"";
+  const why=helpless(d.actor)?helpless(d.actor):!game.users.activeGM?"The GM has to be online":!d.object?.visible?"Elouise is out of sight":"";
   return {here:false,why,summon:()=>beginSummon(d)};
  }
  const t=nova.object,hp=nova.actor?.system?.attributes?.hp,record=actionRecord(nova),left=record?Math.max(0,3-record.spent):null,travelled=!!record&&mark(nova).lastPassage?.turn===record.turn,held=caught(nova).length;
